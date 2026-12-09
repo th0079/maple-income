@@ -10,6 +10,7 @@
 
 [![최신 버전 다운로드](https://img.shields.io/badge/%EC%B5%9C%EC%8B%A0%20%EB%B2%84%EC%A0%84%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Releases-0284c7?style=for-the-badge&logo=github)](https://github.com/th0079/maplestory-income-releases/releases/latest)
 [![웹 가이드](https://img.shields.io/badge/%EC%9B%B9%20%EA%B0%80%EC%9D%B4%EB%93%9C-GitHub%20Pages-2563eb?style=for-the-badge&logo=github)](https://th0079.github.io/maplestory-income-releases/)
+[![릴리스 저장소](https://img.shields.io/badge/%EB%A6%B4%EB%A6%AC%EC%8A%A4%20%EC%A0%80%EC%9E%A5%EC%86%8C-maplestory--income--releases-334155?style=for-the-badge&logo=github)](https://github.com/th0079/maplestory-income-releases)
 
 ---
 
