@@ -1,41 +1,40 @@
 # Maple Income
 
-메이플스토리 보스 결정 수익, 드롭 아이템, 가계부, 사냥 기록, 캐릭터 스펙을 한곳에서 관리하는 Windows 데스크톱 앱입니다.
+메이플스토리 수익 정산 · 보스 · 캐릭터 통합 관리 Windows 데스크톱 앱
 
-## 다운로드
+[![Windows 설치 파일 다운로드](https://img.shields.io/badge/Windows%20%EC%84%A4%EC%B9%98%20%ED%8C%8C%EC%9D%BC%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-%EC%B5%9C%EC%8B%A0%20%EB%B2%84%EC%A0%84-0284c7?style=for-the-badge)](https://github.com/th0079/maplestory-income-releases/releases/latest)
+[![웹 가이드](https://img.shields.io/badge/%EC%9B%B9%20%EA%B0%80%EC%9D%B4%EB%93%9C-GitHub%20Pages-2563eb?style=for-the-badge&logo=github)](https://th0079.github.io/maplestory-income-releases/)
 
-**[다운로드 및 사용 안내 페이지 →](https://th0079.github.io/maplestory-income-releases/)**
+---
 
-- 전체 버전 목록: [Releases](https://github.com/th0079/maplestory-income-releases/releases)
-- 설치 후에는 앱 안에서 자동으로 업데이트됩니다.
-- 넥슨 Open API 키가 필요합니다. ([openapi.nexon.com](https://openapi.nexon.com/)에서 발급)
+## 바로가기
 
-<img src="docs/screenshots/dashboard.png" alt="메인 대시보드" width="720" />
+| 메뉴 | 설명 |
+| :--- | :--- |
+| **[기능별 세부 설명](https://th0079.github.io/maplestory-income-releases/#guide/p01)** | 15개 화면별 기능 안내 및 스크린샷 |
+| **[최신 업데이트](https://th0079.github.io/maplestory-income-releases/#changelog)** | 최근 릴리스 변경 내역 |
+| **[시작 · API 안내](https://th0079.github.io/maplestory-income-releases/#info)** | 설치·API 키 등록 3단계 및 보안 안내 |
+| **[전체 릴리스](https://github.com/th0079/maplestory-income-releases/releases)** | 설치 파일(.exe) 및 버전별 배포 이력 |
 
-## 주요 기능
+---
 
-- **보스 수익**: 캐릭터별 주간·월간 보스 설정, 결정 수익 자동 계산, 스케줄러 연동
-- **드롭 아이템 · 파티 분배**: 드롭 보관함, 판매·분배 정산
-- **가계부 · 사냥 기록**: 수입·지출 기록, 사냥 효율, 항상 위 사냥 위젯
-- **캐릭터 정보**: 장비·스펙·성장 히스토리·강화 기록 조회
-- **데이터**: 이 PC에만 저장, 백업 파일·자동 백업 지원
+## 보안 및 출처 안내
+
+- **API 키 OS 암호화 보관**: NEXON Open API 키는 Electron `safeStorage`를 통해 사용자 PC 내부에만 암호화 보관됩니다.
+- **로컬 SQLite 저장**: 모든 데이터는 PC 로컬 SQLite DB에 저장되며 JSON 백업·복원을 지원합니다.
+- **Data based on NEXON Open API**: 본 프로그램은 NEXON Open API를 활용하여 제작된 개인 개발 애플리케이션입니다.
+
+---
 
 ## 개발
 
-Node.js 20 이상, npm 10 이상
-
 ```bash
 npm install
-npm run dev        # 개발 실행
-npm run typecheck  # 타입 검사
-npm run lint:app   # 린트
-npm test           # 단위 테스트
+npm run dev
 ```
+
+---
 
 ## 문의
 
-[mapleincome@gmail.com](mailto:mapleincome@gmail.com)
-
-## 저작권
-
-Data based on NEXON Open API. 메이플스토리 관련 게임 데이터 및 이미지의 저작권은 (주)넥슨코리아에 있습니다.
+- 이메일: [mapleincome@gmail.com](mailto:mapleincome@gmail.com)
