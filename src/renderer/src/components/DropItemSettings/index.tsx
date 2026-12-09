@@ -21,11 +21,13 @@ import {
   QUICK_REGISTER_ITEM_NAMES,
   getBossNamesWithDrops,
   getBossesForDropItem,
-  getDropItemsForBoss
+  getDropItemsForBoss,
+  getDropsByDifficultyForBoss
 } from '../../registries/drop'
 import { getBossImageUrl } from '../../registries/boss'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { getDropImage } from '../../utils/dropItemImage'
+import { RETIRED_BOSS_DROP_NAMES } from '../../utils/bossDropData'
 import {
   DARK_ACCESSORY_ITEMS,
   BRIGHT_ACCESSORY_ITEMS,
@@ -2013,6 +2015,8 @@ export default function DropItemSettings({
   const [historyItemId, setHistoryItemId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
   const [selectedBoss, setSelectedBoss] = useState<string | null>(null)
+  // 고른 보스의 드롭 아이템을 볼 난이도 ('all' = 모든 난이도)
+  const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all')
   const [bossImportOpen, setBossImportOpen] = useState(true)
   const [isPartySplitOpen, setIsPartySplitOpen] = useState(false)
   /** 아이템 직접 등록의 [스샷 입력] 창 */
@@ -2079,9 +2083,17 @@ export default function DropItemSettings({
 
   const bossNames = getBossNamesWithDrops()
   const registeredNames = new Set(items.map((i) => i.name))
+  const registeredByName = new Map(items.map((i) => [i.name, i]))
+  const selectedBossDifficulties = selectedBoss ? getDropsByDifficultyForBoss(selectedBoss) : []
+  const selectedBossDrops = selectedBoss
+    ? (selectedBossDifficulties.find((d) => d.difficulty === selectedDifficulty)?.items ??
+      getDropItemsForBoss(selectedBoss))
+    : []
   // 빠른 등록·보스 드롭 목록에 없는 이름은 직접 등록한 아이템
   const isCatalogItem = (name: string): boolean =>
-    QUICK_REGISTER_ITEM_NAMES.includes(name) || getBossesForDropItem(name).length > 0
+    QUICK_REGISTER_ITEM_NAMES.includes(name) ||
+    getBossesForDropItem(name).length > 0 ||
+    RETIRED_BOSS_DROP_NAMES.includes(name)
   const catalogItems = items.filter((item) => isCatalogItem(item.name))
   const customItems = items.filter((item) => !isCatalogItem(item.name))
   const listedItems = itemListTab === 'catalog' ? catalogItems : customItems
@@ -2111,8 +2123,7 @@ export default function DropItemSettings({
     showToast(`${name} 추가 완료`)
   }
 
-  async function importAllFromBoss(bossName: string): Promise<void> {
-    const drops = getDropItemsForBoss(bossName)
+  async function importAllDrops(drops: string[]): Promise<void> {
     const toAdd = drops.filter((name) => !registeredNames.has(name))
     for (const name of toAdd) {
       await addItem(name, 0, undefined, getDropImage(name))
@@ -2539,7 +2550,10 @@ export default function DropItemSettings({
                   return (
                     <button
                       key={boss}
-                      onClick={() => setSelectedBoss(selectedBoss === boss ? null : boss)}
+                      onClick={() => {
+                        setSelectedBoss(selectedBoss === boss ? null : boss)
+                        setSelectedDifficulty('all')
+                      }}
                       className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border-2 transition ${
                         selectedBoss === boss
                           ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
@@ -2568,43 +2582,71 @@ export default function DropItemSettings({
               {/* 선택한 보스의 드롭 아이템 */}
               {selectedBoss && (
                 <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 dark:bg-gray-700/50 dark:border-gray-600">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">
                       {selectedBoss} 드롭 아이템
                     </span>
+                    {selectedBossDifficulties.length > 1 && (
+                      <FilterTabs
+                        size="sm"
+                        options={[
+                          { value: 'all', label: '전체' },
+                          ...selectedBossDifficulties.map(({ difficulty }) => ({
+                            value: difficulty,
+                            label: difficulty
+                          }))
+                        ]}
+                        value={selectedDifficulty}
+                        onChange={setSelectedDifficulty}
+                        aria-label={`${selectedBoss} 난이도`}
+                      />
+                    )}
                     <Button
                       tone="green"
                       size="xs"
                       weight="normal"
                       icon={Plus}
                       iconSize={11}
-                      onClick={() => importAllFromBoss(selectedBoss)}
+                      className="ml-auto"
+                      onClick={() => importAllDrops(selectedBossDrops)}
                     >
                       미등록 전체 추가
                     </Button>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {getDropItemsForBoss(selectedBoss).map((itemName) => {
-                      const alreadyIn = registeredNames.has(itemName)
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-1.5">
+                    {selectedBossDrops.map((itemName) => {
+                      const registered = registeredByName.get(itemName)
+                      const alreadyIn = registered !== undefined
                       return (
                         <div
                           key={itemName}
-                          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs border ${
+                          className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${
                             alreadyIn
                               ? 'border-gray-200 bg-white text-gray-400 dark:border-gray-600 dark:bg-gray-700/50 dark:text-gray-500'
                               : 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-700/50 dark:bg-blue-900/30 dark:text-blue-400'
                           }`}
                         >
-                          <span>{itemName}</span>
+                          <DropItemListIcon name={itemName} iconUrl={registered?.iconUrl} />
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate" title={itemName}>
+                              {itemName}
+                            </span>
+                            {registered && registered.price > 0 && (
+                              <span className="text-[11px] tabular-nums text-gray-500 dark:text-gray-400">
+                                {formatMeso(registered.price)}
+                              </span>
+                            )}
+                          </span>
                           {alreadyIn ? (
-                            <Check size={11} className="text-gray-400" />
+                            <Check size={13} className="shrink-0 text-gray-400" />
                           ) : (
                             <button
                               onClick={() => importItem(itemName)}
-                              className="text-blue-600 hover:text-blue-800 ml-0.5"
+                              className="shrink-0 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
                               title="추가"
+                              aria-label={`${itemName} 추가`}
                             >
-                              <Plus size={11} />
+                              <Plus size={13} />
                             </button>
                           )}
                         </div>

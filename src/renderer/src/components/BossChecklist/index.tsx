@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { changeBossDifficulty } from '../../utils/bossEntryEdit'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useBossMap } from '../../hooks/useBossMap'
@@ -14,6 +14,8 @@ import { formatMeso, calcCrystalIncome } from '../../utils/incomeCalculator'
 import { getEntryClearState } from '../../utils/resetTracker'
 import { sideBySideSections } from './sections'
 import { Check, Lock, RefreshCw, AlertTriangle } from 'lucide-react'
+import BossRewardBubble from './BossRewardBubble'
+import { getBossRewardSummary } from '../../utils/bossRewardData'
 import {
   Button,
   Callout,
@@ -59,6 +61,11 @@ function BossCard({
   const bossMap = useBossMap()
   // 인장 애니메이션은 사용자가 직접 클리어/잠금했을 때만 재생한다 (카드를 펼칠 때 재마운트되면 생략)
   const [playStampAnimation, setPlayStampAnimation] = useState(false)
+  // 마우스를 올린 카드 위에 보상 말풍선을 띄운다
+  const [hoverAnchor, setHoverAnchor] = useState<HTMLElement | null>(null)
+  // 카드 위를 지나가기만 할 때는 띄우지 않게 잠깐 머물러야 띄운다
+  const hoverTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
   const isAutoMode = character.bossMode === 'auto'
   const template = getBossRegistryEntry(entry.bossKey, bossMap)
   if (!template) return <></>
@@ -99,6 +106,15 @@ function BossCard({
 
   return (
     <div
+      onMouseEnter={(e) => {
+        const card = e.currentTarget
+        window.clearTimeout(hoverTimer.current)
+        hoverTimer.current = window.setTimeout(() => setHoverAnchor(card), 350)
+      }}
+      onMouseLeave={() => {
+        window.clearTimeout(hoverTimer.current)
+        setHoverAnchor(null)
+      }}
       onClick={() => {
         if (isAutoMode) return
         if (isLocked) return
@@ -194,6 +210,14 @@ function BossCard({
             {formatMeso(income)}
           </span>
 
+          {template.resetType === 'seasonal' && maxParty <= 1 && (
+            <span
+              className="rounded-lg border border-white/15 bg-black/60 px-2.5 py-0.5 text-[11px] font-bold text-white"
+              style={{ textShadow: '0 1px 2px rgba(0,0,0,0.9)' }}
+            >
+              1인
+            </span>
+          )}
           {maxParty > 1 && (!isLocked || isAutoMode) && (
             <div className="flex items-center gap-1 bg-black/60 px-1.5 py-0.5 rounded-lg border border-white/15">
               {!isCleared || isAutoMode ? (
@@ -299,6 +323,13 @@ function BossCard({
             LOCKED
           </div>
         </div>
+      )}
+      {hoverAnchor && getBossRewardSummary(template.name, template.difficulty).length > 0 && (
+        <BossRewardBubble
+          bossName={template.name}
+          difficulty={template.difficulty}
+          anchor={hoverAnchor}
+        />
       )}
     </div>
   )
