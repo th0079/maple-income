@@ -122,7 +122,7 @@ export const BUTTON_OUTLINE = {
   /** 흰 바탕 보조 액션 (EnhanceHistory 새로고침) */
   surface:
     'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700',
-  /** 회청색 바탕 보조 액션 (Settings 백업 파일 내보내기·가져오기, 클라우드 불러오기) */
+  /** 회청색 바탕 보조 액션 (Settings 백업 파일 내보내기·가져오기) */
   slate:
     'border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700',
   /** 옅은 앰버 강조 액션 (DropItemSettings 파티 분배금 계산, 샘플 데이터 월 경계 재현) */
@@ -154,16 +154,16 @@ export type GhostTone = keyof typeof BUTTON_GHOST
 
 /**
  * 빛나는 채움 버튼 — 그림자로 띄우고 hover에서 한 단계 밝아진다(500). 항상 어두운 모달의 주 액션과
- * 어두운 글자의 앰버 버튼(클라우드 저장·덮어쓰기)이 쓴다.
+ * 어두운 글자의 앰버 버튼(덮어쓰기)이 쓴다.
  */
 export const BUTTON_GLOW = {
-  /** 종료 확인 (ExitConfirmModal), 업데이트 (UpdateModal) */
+  /** 업데이트 (UpdateModal) */
   blue: 'bg-blue-600 text-white shadow-md shadow-blue-500/20 hover:bg-blue-500',
   /** 프로필 저장·이미지 적용 (ProfileEditModal, AvatarCropModal) */
   cyan: 'bg-cyan-600 text-white shadow-md shadow-cyan-500/20 hover:bg-cyan-500',
   /** 이미지 저장 (SharePreviewModal) */
   emerald: 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20 hover:bg-emerald-500',
-  /** 데이터 덮어쓰기 (DataOverwriteConfirmModal), 클라우드 저장 (Settings) */
+  /** 데이터 덮어쓰기 (DataOverwriteConfirmModal) */
   amber: 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20 hover:bg-amber-400'
 } as const
 

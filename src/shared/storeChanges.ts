@@ -59,7 +59,7 @@ const CHANNEL_KEYS: Record<string, StoreDataKey[]> = {
   'store:patch-reset-timestamps': ['resetTimestamps'],
   'store:set-notes-data': ['notesData'],
   'store:set-bootstrap-data': ALL_KEYS,
-  // Main이 직접 전체 상태를 바꾼 경우 (클라우드 불러오기·백업 가져오기)
+  // Main이 직접 전체 상태를 바꾼 경우 (백업 가져오기·자동 백업 복원)
   'store:replace-app-state': ALL_KEYS,
   // 퀘스트를 끝내거나 업적·칭호가 바뀐 경우
   [PROGRESS_CHANGED_CHANNEL]: ['userProgress']

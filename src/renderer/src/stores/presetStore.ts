@@ -5,7 +5,6 @@ import type { BossPreset, CharacterBossEntry } from '@shared/types'
 import { migratePresetsSeasonBoss } from '@shared/seasonBossMigration'
 import { storeApi } from '../services/bridge'
 import { assertLoaded } from './storeGuards'
-import { useAuthStore } from './authStore'
 
 interface PresetState {
   presets: BossPreset[]
@@ -31,7 +30,6 @@ export const usePresetStore = create<PresetState>((set, get) => ({
   persist: async () => {
     assertLoaded(get().loaded)
     await storeApi.setBossPresets(get().presets)
-    useAuthStore.getState().markDataChanged()
   },
 
   savePreset: (name, bosses) => {

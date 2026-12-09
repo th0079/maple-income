@@ -27,7 +27,7 @@ import {
  * 파일 형식은 설정 → 백업 가져오기와 같으므로 그대로 복원할 수 있다. 이름·보관 규칙은 ./autoBackupPolicy.
  * - 변경 후(처음 바뀐 뒤 10분)·종료 시·주간 결산 직전: 자동 백업을 켰을 때만, 직전 백업과 내용이 같으면 건너뛴다
  * - 복원·가져오기 직전, 저장 데이터 보정 직전: 꺼져 있어도 항상 남긴다
- * 켜기와 폴더는 이 PC 설정이라 계정 데이터(백업·클라우드에 함께 실리는 설정)가 아닌 userData/auto-backup.json에 둔다.
+ * 켜기와 폴더는 이 PC 설정이라 계정 데이터(백업에 함께 실리는 설정)가 아닌 userData/auto-backup.json에 둔다.
  */
 
 const logger = createLogger('autoBackup')

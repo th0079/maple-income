@@ -31,11 +31,6 @@ import type {
   OverallRankingQuery,
   SchedulerCharacterStateResponse,
   UnionRankingQuery,
-  AuthResponse,
-  AuthSession,
-  AuthUser,
-  SyncResult,
-  CloudSavedAtResult,
   BackupFileResult,
   AutoBackupActionResult,
   AutoBackupStatus,
@@ -354,24 +349,6 @@ const updaterApi = {
   }
 }
 
-const authApi = {
-  isConfigured: (): Promise<boolean> => ipcRenderer.invoke('auth:is-configured'),
-  getSession: (): Promise<AuthSession | null> => ipcRenderer.invoke('auth:get-session'),
-  getUser: (): Promise<AuthUser | null> => ipcRenderer.invoke('auth:get-user'),
-  signUp: (email: string, password: string): Promise<AuthResponse> =>
-    ipcRenderer.invoke('auth:sign-up', email, password),
-  signIn: (email: string, password: string): Promise<AuthResponse> =>
-    ipcRenderer.invoke('auth:sign-in', email, password),
-  signOut: (): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('auth:sign-out')
-}
-
-const syncApi = {
-  uploadLocal: (): Promise<SyncResult> => ipcRenderer.invoke('sync:upload-local'),
-  pullCloud: (): Promise<SyncResult> => ipcRenderer.invoke('sync:pull-cloud'),
-  checkCloudHasData: (): Promise<boolean> => ipcRenderer.invoke('sync:check-cloud-has-data'),
-  getCloudSavedAt: (): Promise<CloudSavedAtResult> => ipcRenderer.invoke('sync:get-cloud-saved-at')
-}
-
 const backupApi = {
   exportBackup: (): Promise<BackupFileResult> => ipcRenderer.invoke('backup:export'),
   saveImage: (dataUrl: string, defaultFileName: string): Promise<BackupFileResult> =>
@@ -509,8 +486,6 @@ const api = {
   ...nexonApi,
   ...devApi,
   ...updaterApi,
-  ...authApi,
-  ...syncApi,
   ...backupApi,
   ...appApi,
   ...pipApi,
@@ -524,8 +499,6 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld('nexonApi', nexonApi)
     contextBridge.exposeInMainWorld('devApi', devApi)
     contextBridge.exposeInMainWorld('updaterApi', updaterApi)
-    contextBridge.exposeInMainWorld('authApi', authApi)
-    contextBridge.exposeInMainWorld('syncApi', syncApi)
     contextBridge.exposeInMainWorld('backupApi', backupApi)
     contextBridge.exposeInMainWorld('appApi', appApi)
     contextBridge.exposeInMainWorld('pipApi', pipApi)
@@ -544,10 +517,6 @@ if (process.contextIsolated) {
   window.devApi = devApi
   // @ts-ignore (define in dts)
   window.updaterApi = updaterApi
-  // @ts-ignore (define in dts)
-  window.authApi = authApi
-  // @ts-ignore (define in dts)
-  window.syncApi = syncApi
   // @ts-ignore (define in dts)
   window.backupApi = backupApi
   // @ts-ignore (define in dts)

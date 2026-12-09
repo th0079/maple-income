@@ -46,8 +46,6 @@ jobs:
         id: publish_release
         env:
           GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
-          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: npm run release
 
       - name: 앱 스크린샷 캡처

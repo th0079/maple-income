@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Camera, ImagePlus, Loader2, Trash2, User, UserPen, X } from 'lucide-react'
 import { useSettingsStore, type UserProfilePatch } from '../../stores/settingsStore'
-import { useAuthStore } from '../../stores/authStore'
 import { useAvatarPicker } from '../../hooks/useAvatarPicker'
 import { AVATAR_SIZE } from '../../utils/avatar'
 import { Button, IconButton } from '../../design-system'
@@ -26,9 +25,6 @@ export default function ProfileEditModal({ onClose }: { onClose: () => void }): 
       setUserProfile: state.setUserProfile
     }))
   )
-  const accountEmail = useAuthStore((state) =>
-    state.isAuthenticated ? (state.user?.email ?? null) : null
-  )
 
   const [nicknameInput, setNicknameInput] = useState(userNickname)
   const [draftAvatar, setDraftAvatar] = useState(userAvatar)
@@ -44,7 +40,7 @@ export default function ProfileEditModal({ onClose }: { onClose: () => void }): 
 
   const nextNickname = truncateNickname(nicknameInput.trim())
   const isDirty = nextNickname !== userNickname || draftAvatar !== userAvatar
-  const fallbackName = resolveDisplayName('', accountEmail)
+  const fallbackName = resolveDisplayName('')
 
   useEffect(() => {
     // 자르기 창이 열려 있으면 Esc는 자르기 창만 닫는다 (AvatarCropModal이 직접 처리)

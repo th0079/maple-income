@@ -1350,38 +1350,6 @@ export interface SchedulerCharacterStateResponse {
   weekly_boss_clear_limit_count: number
 }
 
-// ─── 인증 및 클라우드 동기화 관련 타입 ───────────────────────────
-
-export interface AuthUser {
-  id: string
-  email: string
-  createdAt?: string
-}
-
-export interface AuthSession {
-  user: AuthUser
-  accessToken: string
-  refreshToken?: string
-  expiresAt?: number
-}
-
-export interface AuthResponse {
-  success: boolean
-  error?: string
-  user?: AuthUser
-  session?: AuthSession | null
-}
-
-export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'offline' | 'pending'
-
-export interface SyncResult {
-  success: boolean
-  error?: string
-  syncedAt?: string
-  /** 보호 정책 등으로 실제 업로드를 건너뛴 경우 true */
-  skipped?: boolean
-}
-
 // ─── 백업 파일 (내보내기/가져오기) ───────────────────────────────
 
 export const BACKUP_FILE_APP_ID = 'maplestory-income'
@@ -1400,7 +1368,7 @@ export interface BackupData {
   ledgerEntries: LedgerEntry[]
   characterProgressHistory: CharacterProgressSnapshot[]
   potionSessionEntries: PotionSessionEntry[]
-  /** 드롭 보관함. 예전 버전 백업·클라우드 데이터에는 없다 (없으면 빈 보관함) */
+  /** 드롭 보관함. 예전 버전 백업에는 없다 (없으면 빈 보관함) */
   dropStorage?: DropStorageItem[]
   /** 노트 데이터 (자유 노트·보스 클리어 타임·착용 장비 메모). 예전 버전 백업에는 없다 */
   notesData?: NotesData
@@ -1412,13 +1380,6 @@ export interface BackupFile {
   appVersion: string
   exportedAt: string
   data: BackupData
-}
-
-export interface CloudSavedAtResult {
-  success: boolean
-  /** 클라우드에 마지막으로 저장된 시간. 저장 기록이 없으면 null */
-  savedAt: string | null
-  error?: string
 }
 
 export interface BackupFileResult {

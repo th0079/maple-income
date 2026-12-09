@@ -96,9 +96,6 @@ jobs:
       - name: 앱 빌드
         if: steps.capture_check.outputs.should_capture == 'true'
         working-directory: app-repo
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: npm run build
 
       - name: 앱 스크린샷 캡처

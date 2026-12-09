@@ -23,7 +23,6 @@ import {
   type SeasonBossPrices
 } from '@shared/bossRegistry'
 import { profileApi, storeApi } from '../services/bridge'
-import { useAuthStore } from './authStore'
 import { useNoticeStore } from './noticeStore'
 import type { CardStyle, SummaryCardColors, ThemeId, ThemePalette } from '../design-system'
 import {
@@ -168,7 +167,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     if (next === get().ledgerCategories) return false
     await storeApi.patchSettings({ ledgerCategories: next })
     set({ ledgerCategories: next })
-    useAuthStore.getState().markDataChanged()
     return true
   }
 
@@ -177,7 +175,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     if (next === get().ledgerPresets) return false
     await storeApi.patchSettings({ ledgerPresets: next })
     set({ ledgerPresets: next })
-    useAuthStore.getState().markDataChanged()
     return true
   }
 
@@ -256,7 +253,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       // 빈 키는 Main이 저장하지 않는다 (저장된 키 유지). 저장 결과의 표시 값으로 맞춘다
       const saved = await storeApi.patchSettings({ apiKey })
       set({ hasApiKey: saved.hasApiKey, apiKeyHint: saved.apiKeyHint })
-      useAuthStore.getState().markDataChanged()
     },
 
     // 닉네임과 이미지를 함께 바꿔도 한 요청으로 보내 한쪽만 저장되는 일이 없게 한다 (계정 공통 프로필)
@@ -266,26 +262,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         ...(profile.userAvatar !== undefined ? { avatar: profile.userAvatar } : {})
       })
       set({ userNickname: saved.nickname, userAvatar: saved.avatar })
-      useAuthStore.getState().markDataChanged()
     },
 
     setGoalAsset: async (goalAsset: number) => {
       await storeApi.patchSettings({ goalAsset })
       set({ goalAsset })
-      useAuthStore.getState().markDataChanged()
     },
 
     setCurrentAsset: async (currentAsset: number) => {
       const goalStartDate = new Date().toISOString()
       await storeApi.patchSettings({ currentAsset, goalStartAsset: currentAsset, goalStartDate })
       set({ currentAsset, goalStartAsset: currentAsset, goalStartDate })
-      useAuthStore.getState().markDataChanged()
     },
 
     setCashPerHundredMillionWon: async (cashPerHundredMillionWon: number) => {
       await storeApi.patchSettings({ cashPerHundredMillionWon })
       set({ cashPerHundredMillionWon })
-      useAuthStore.getState().markDataChanged()
     },
 
     setBossPriceOverride: async (key: string, price: number | null) => {
@@ -300,7 +292,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       }
       await storeApi.patchSettings({ bossPriceOverrides: next })
       set({ bossPriceOverrides: next })
-      useAuthStore.getState().markDataChanged()
     },
 
     setMapleIdName: async (mapleIdGroup: string, name: string | null) => {
@@ -314,7 +305,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       else delete next[group]
       await storeApi.patchSettings({ mapleIdNames: next })
       set({ mapleIdNames: next })
-      useAuthStore.getState().markDataChanged()
     },
 
     addLedgerCategory: (type, name) =>
@@ -346,7 +336,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       if (current.lastSeenNoticeId !== null && current.lastSeenNoticeId >= maxNoticeId) return
       const next = { ...current, lastSeenNoticeId: maxNoticeId }
       set({ eventNotices: next })
-      // 본 기록만 바뀐 것이라 클라우드 동기화 표시는 하지 않는다
       await storeApi.patchSettings({ eventNotices: next })
     },
 
@@ -364,21 +353,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       if (areCubePricesEqual(get().cubePrices, next)) return
       await storeApi.patchSettings({ cubePrices: next })
       set({ cubePrices: next })
-      useAuthStore.getState().markDataChanged()
     },
 
     clearBossPriceOverrides: async () => {
       if (Object.keys(get().bossPriceOverrides).length === 0) return
       await storeApi.patchSettings({ bossPriceOverrides: {} })
       set({ bossPriceOverrides: {} })
-      useAuthStore.getState().markDataChanged()
     },
 
     setSeasonBossPrices: async (prices: SeasonBossPrices) => {
       const seasonBossPrices = normalizeSeasonBossPrices(prices)
       await storeApi.patchSettings({ seasonBossPrices })
       set({ seasonBossPrices })
-      useAuthStore.getState().markDataChanged()
     },
 
     setSolErdaFragmentPrice: async (price: number) => {
@@ -393,7 +379,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         solErdaFragmentPriceHistory: nextHistory
       })
       set({ solErdaFragmentPrice: nextPrice, solErdaFragmentPriceHistory: nextHistory })
-      useAuthStore.getState().markDataChanged()
     },
 
     removeSolErdaFragmentPriceHistory: async (index: number) => {
@@ -407,7 +392,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         solErdaFragmentPriceHistory: next.history
       })
       set({ solErdaFragmentPrice: next.price, solErdaFragmentPriceHistory: next.history })
-      useAuthStore.getState().markDataChanged()
     },
 
     setGoalTracking: async (goalAsset: number, startAsset: number, mode = 'reset') => {
@@ -424,7 +408,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
         goalStartDate
       })
       set({ goalAsset, currentAsset: startAsset, goalStartAsset, goalStartDate })
-      useAuthStore.getState().markDataChanged()
     },
 
     setTheme: (theme: ThemeId) => {

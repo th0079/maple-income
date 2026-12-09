@@ -26,17 +26,13 @@ export function truncateNickname(value: string, maxWidth: number = NICKNAME_MAX_
   return result
 }
 
-/** 닉네임도 로그인 계정도 없을 때의 표시명 */
+/** 닉네임이 없을 때의 표시명 */
 export const DEFAULT_DISPLAY_NAME = '캐릭터'
 
 /**
  * 대시보드·설정·공유 이미지에 보이는 표시명
- * - 닉네임 → 로그인 계정 이메일의 @ 앞부분 → 기본 표시명 순으로 고른다
- * - 로그인하지 않았으면 accountEmail을 넘기지 않는다
+ * - 닉네임이 비었으면 기본 표시명을 쓴다
  */
-export function resolveDisplayName(
-  nickname: string | undefined,
-  accountEmail?: string | null
-): string {
-  return nickname?.trim() || accountEmail?.split('@')[0] || DEFAULT_DISPLAY_NAME
+export function resolveDisplayName(nickname: string | undefined): string {
+  return nickname?.trim() || DEFAULT_DISPLAY_NAME
 }

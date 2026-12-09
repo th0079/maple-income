@@ -51,7 +51,7 @@ export interface PotionSessionPersistenceInput {
   ledgerEntries: LedgerEntry[]
 }
 
-/** 저장소 전체 상태 (클라우드 불러오기·백업 가져오기로 한 번에 교체할 때 쓴다) */
+/** 저장소 전체 상태 (백업 가져오기로 한 번에 교체할 때 쓴다) */
 export interface AppStateSnapshot {
   settings: AppSettings
   characters: Character[]

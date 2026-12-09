@@ -35,7 +35,6 @@ import { migrateCharacterBossEntries } from '@shared/seasonBossMigration'
 import { mapSchedulerBossesToEntries } from '../utils/schedulerBossMapper'
 import { nexonApi, storeApi } from '../services/bridge'
 import { useDropStore } from './dropStore'
-import { useAuthStore } from './authStore'
 import { useNoticeStore } from './noticeStore'
 import { useResetNoticeStore } from './resetNoticeStore'
 import { isNeverReset } from '../utils/resetNotice'
@@ -785,7 +784,6 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
           staleWriteCount++
           return
         }
-        useAuthStore.getState().markDataChanged()
       })
     await persistQueuePromise
     if (reloadAfterStaleWrite) {

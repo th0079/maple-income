@@ -21,15 +21,9 @@ import {
 } from '@shared/types'
 
 /**
- * 전체 로컬 데이터 스냅샷 (백업 파일 · 클라우드 저장 공용)
+ * 전체 로컬 데이터 스냅샷 (백업 파일)
  * API 키는 기기 로컬 전용이므로 스냅샷에 포함하지 않는다.
- * 프로필 이미지는 용량이 커 클라우드에는 올리지 않고 백업 파일에만 담는다.
  */
-
-export interface SnapshotOptions {
-  /** 클라우드 업로드용 스냅샷이면 true (프로필 이미지 제외) */
-  forCloud?: boolean
-}
 
 const ARRAY_KEYS = [
   'characters',
@@ -42,7 +36,7 @@ const ARRAY_KEYS = [
   'potionSessionEntries'
 ] as const satisfies ReadonlyArray<keyof BackupData>
 
-export function collectSnapshotData({ forCloud = false }: SnapshotOptions = {}): BackupData {
+export function collectSnapshotData(): BackupData {
   // 유저 프로필은 계정 공통(profiles.json)이라 계정 설정이 아닌 그 값을 담는다 (예전 버전도 읽을 수 있는 자리)
   const user = getUserProfile()
   const settings = {
@@ -51,7 +45,6 @@ export function collectSnapshotData({ forCloud = false }: SnapshotOptions = {}):
     userNickname: user.nickname,
     userAvatar: user.avatar
   }
-  if (forCloud) settings.userAvatar = ''
 
   return {
     settings,
@@ -70,14 +63,14 @@ export function collectSnapshotData({ forCloud = false }: SnapshotOptions = {}):
   }
 }
 
-export function buildSnapshotFile(exportedAt: string, options: SnapshotOptions = {}): BackupFile {
+export function buildSnapshotFile(exportedAt: string): BackupFile {
   return {
     app: BACKUP_FILE_APP_ID,
     formatVersion: BACKUP_FILE_FORMAT_VERSION,
     appVersion: app.getVersion(),
     exportedAt,
-    // 식별자에 섞인 API 키 조각은 백업 파일·클라우드에 남기지 않는다 (불러올 때 applySnapshotData가 되돌린다)
-    data: redactApiKeyFragment(collectSnapshotData(options), store.getSettings().apiKey)
+    // 식별자에 섞인 API 키 조각은 백업 파일에 남기지 않는다 (불러올 때 applySnapshotData가 되돌린다)
+    data: redactApiKeyFragment(collectSnapshotData(), store.getSettings().apiKey)
   }
 }
 
@@ -157,7 +150,7 @@ function fillUserProfileFrom(settings: BackupData['settings']): void {
 
 /**
  * 스냅샷으로 로컬 데이터를 교체한다. 새로 추가된 설정 필드와 API 키는 현재 기기 값을 유지한다.
- * 프로필 이미지는 클라우드 스냅샷에 비어 있으므로, 비어 있으면 현재 기기 값을 지키지 않고 덮지 않는다.
+ * 프로필 이미지가 비어 있으면 현재 기기 값을 덮지 않는다.
  */
 export function applySnapshotData(snapshot: BackupData): void {
   const currentSettings = store.getSettings()

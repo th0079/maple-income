@@ -12,7 +12,7 @@ import {
  * 넥슨 식별자(ocid·ouid)는 Main에만 둔다 (넥슨 Open API AI 에이전트 가이드 「식별자는 비밀로 취급합니다」).
  * Renderer에는 원문 대신 대리 값(hashIdentifier)을 보내고, Renderer가 보낸 대리 값은 넥슨을 부르기 직전이나
  * 저장하기 직전에 원문으로 되돌린다. 대리 값은 원문이 같으면 같으므로 Renderer의 같은 캐릭터 판정은 그대로 된다.
- * 저장소·백업·클라우드에는 지금처럼 원문을 둔다 (Main 쪽 저장)
+ * 저장소·백업에는 지금처럼 원문을 둔다 (Main 쪽 저장)
  */
 
 const logger = createLogger('nexonIdentifiers')

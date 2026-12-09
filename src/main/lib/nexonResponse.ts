@@ -96,12 +96,12 @@ export function mapIdentifierFields(
   return next ?? value
 }
 
-/** 앱 밖으로 나가는 데이터(백업 파일·클라우드)에서 API 키 조각 자리에 넣는 표시 */
+/** 앱 밖으로 나가는 데이터(백업 파일)에서 API 키 조각 자리에 넣는 표시 */
 export const API_KEY_FRAGMENT_PLACEHOLDER = '{{NXOPEN_KEY_TAIL}}'
 
 /**
  * 앱 밖으로 내보낼 데이터에서 식별자 칸의 API 키 조각을 표시로 바꾼 사본. 64자 식별자는 뒤 32자가 API 키 뒤 32자와
- * 같은 경우가 있어, 그대로 내보내면 키의 절반이 백업 파일·클라우드에 남는다. 식별자 칸만 바꾸므로 다른 글
+ * 같은 경우가 있어, 그대로 내보내면 키의 절반이 백업 파일에 남는다. 식별자 칸만 바꾸므로 다른 글
  * (메모·JSON 문법 문자)은 키가 짧아도 깨지지 않는다. 바뀐 곳이 없으면 같은 객체를 돌려준다
  */
 export function redactApiKeyFragment<T>(value: T, apiKey: string | null | undefined): T {

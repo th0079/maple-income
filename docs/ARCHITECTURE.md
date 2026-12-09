@@ -32,7 +32,7 @@
 | 소스 규모     | TS/TSX 134개 파일, 약 41,000줄 (Main 4.0k · Preload 0.5k · Shared 0.9k · Renderer 35.6k, 그중 컴포넌트 26.4k)                                                                                                                       | `git ls-files src`                                                 |
 | 상태 관리     | Renderer의 Zustand 스토어 8개가 화면 상태의 기준, Main은 영속화·외부 호출·주간 초기화 담당                                                                                                                                          | `src/renderer/src/stores/`                                         |
 | 영속화        | SQLite 파일 1개(`app-data.db`)를 **key-value 문서 저장소**로 사용. 11개 키에 JSON 전체를 통째로 덮어쓴다                                                                                                                            | `src/main/repository/sqliteRepository.ts`                          |
-| 외부 연동     | Nexon Open API(Main에서만 호출), Supabase(Auth + 사용자당 스냅샷 1행), GitHub Releases(업데이트)                                                                                                                                    | `src/main/lib/nexonClient.ts`, `src/main/repository/syncEngine.ts` |
+| 외부 연동     | Nexon Open API(Main에서만 호출), GitHub Releases(업데이트)                                                                                                                                    | `src/main/lib/nexonClient.ts`, `src/main/repository/syncEngine.ts` |
 | 품질 게이트   | Vitest 단위 테스트(`npm test`) + `npm run typecheck && npm run lint:app`. 브랜치 푸시·PR마다 `ci.yml`이 세 가지를 모두 돌린다                                                                                                       | `package.json` scripts, `.github/workflows/ci.yml`                 |
 | 가장 큰 위험  | 업데이트 피드는 토큰 없는 공개 릴리스 저장소로 옮겼지만, 이미 배포된 설치본(v2.31.0 이하)에는 비공개 저장소 읽기 토큰이 들어 있다. 옛 설치본이 새 버전으로 넘어온 뒤 그 토큰을 폐기해야 한다 ([6.4](#64-기술-부채-및-위험-현재) #3) | `package.json#build.publish`, `.github/workflows/release.yml`      |
 
@@ -47,7 +47,7 @@
 1. **보스 결정 수익**: 캐릭터별 보스 클리어 체크 → 판매 한도를 반영한 이번 주 실현/예상 수익 → 매주 목요일 자동 결산.
 2. **부가 수익/지출**: 보스 드롭 아이템(파티 분배), 메소 가계부, 재물 획득의 비약 사냥 기록(메소 + 솔 에르다 조각 환산).
 3. **캐릭터 정보 조회**: Nexon Open API로 장비·스펙·유니온·HEXA/V 매트릭스·성장 히스토리·강화(스타포스/잠재/큐브) 기록 조회.
-4. **데이터 이동**: 로컬 우선 저장 + 선택적 클라우드 스냅샷(다른 기기에서 이어하기) + 백업 파일.
+4. **데이터 이동**: 로컬 우선 저장 + 백업 파일(수동 내보내기·자동 백업).
 
 ### 1.2 코드를 읽기 전에 알아야 할 도메인 규칙
 
@@ -78,13 +78,12 @@
 | 차트/아이콘/DnD | recharts `^3.8`, lucide-react, `@dnd-kit/*`                | 수익·히스토리 차트, 아이콘, 캐릭터 순서 드래그                                                                                |
 | 로컬 DB         | better-sqlite3 `^12.10` (네이티브 모듈)                    | `app-data.db`, `enhance-history-cache.db`. 동기 API                                                                           |
 | 레거시 저장소   | electron-store `^11`                                       | SQLite 도입 이전 저장소. 현재는 마이그레이션 원본 겸, SQLite 저장 파일이 없는 첫 실행에서 SQLite를 열지 못할 때의 대체 저장소 |
-| 클라우드        | `@supabase/supabase-js` `^2.112`                           | 이메일/비밀번호 인증 + `user_snapshots` 테이블 (Main 프로세스에서만 사용)                                                     |
 | 로깅            | electron-log `^5.4`                                        | `main/lib/logger.ts`로 Main 전체와 Renderer console을 `userData/logs/main.log`에 기록                                         |
 | 테스트          | Vitest `^5`                                                | `src/**/*.test.ts` 순수 로직·스토어 단위 테스트. `TZ=UTC` 고정, 스토어는 `src/renderer/src/test/fakeWindow.ts`                |
 | ID              | uuid `^14`                                                 | 모든 엔티티 id                                                                                                                |
 | 개발 도구       | ESLint 9(flat config) + Prettier 3, markdownlint           | `eslint.config.mjs`, `.prettierrc.yaml`                                                                                       |
 
-> **의존성 배치 규칙**: electron-vite 5는 `build.externalizeDeps` 기본값이 `true`라 Main/Preload에서 쓰는 라이브러리(`better-sqlite3`, `electron-store`, `@supabase/supabase-js`, `electron-updater` 등)는 반드시 `dependencies`에 있어야 설치 파일의 `node_modules`에 포함된다. Renderer 라이브러리는 Vite가 번들하므로 `devDependencies`에 둔다(`react`, `zustand`, `recharts`, `@dnd-kit/*`, `tailwindcss` 등). 그래야 설치 파일의 `node_modules`에 다시 들어가지 않는다.
+> **의존성 배치 규칙**: electron-vite 5는 `build.externalizeDeps` 기본값이 `true`라 Main/Preload에서 쓰는 라이브러리(`better-sqlite3`, `electron-store`, `electron-updater` 등)는 반드시 `dependencies`에 있어야 설치 파일의 `node_modules`에 포함된다. Renderer 라이브러리는 Vite가 번들하므로 `devDependencies`에 둔다(`react`, `zustand`, `recharts`, `@dnd-kit/*`, `tailwindcss` 등). 그래야 설치 파일의 `node_modules`에 다시 들어가지 않는다.
 
 ### 1.4 개발 환경 빠른 시작
 
@@ -98,9 +97,8 @@ npm run gsd          # 위 검사 + 테스트 + src 변경 시 CHANGELOG.md 수�
 
 개발 모드(`!app.isPackaged`)는 운영 데이터와 격리된다.
 
-- `userData`를 `<userData>/dev`로 옮기고(`src/main/index.ts`), DB 파일명에 `.dev`를 붙인다(`app-data.dev.db`, `enhance-history-cache.dev.db`, `supabase-auth.dev.json`).
+- `userData`를 `<userData>/dev`로 옮기고(`src/main/index.ts`), DB 파일명에 `.dev`를 붙인다(`app-data.dev.db`, `enhance-history-cache.dev.db`).
 - 개발 DB가 없으면 상위 폴더의 운영 DB(`app-data.db`)를 읽기 전용으로 열어 `VACUUM INTO`로 한 번 복제해 시작한다(WAL의 최근 변경 포함, `resolveDatabasePath()`).
-- `.env`에 `VITE_SUPABASE_DEV_URL`/`VITE_SUPABASE_DEV_ANON_KEY`가 없으면 개발 모드의 클라우드 저장/불러오기는 Main(`SyncEngine`)과 Renderer(`isCloudSyncBlocked()`) 양쪽에서 차단된다.
 - `.env`, `token.txt`는 비밀값 파일이다. 읽거나 문서·로그에 옮기지 않는다.
 
 ---
@@ -116,7 +114,7 @@ npm run gsd          # 위 검사 + 테스트 + src 변경 시 CHANGELOG.md 수�
 | **선언형 IPC 레지스트리**              | `{ channel, handler }` 배열을 루프로 `ipcMain.handle` 등록 (`storeHandlers.ts`, `apiHandlers.ts`)                                                                              |
 | **스마트 클라이언트(두꺼운 Renderer)** | 도메인 규칙과 상태 전이의 대부분이 Renderer 스토어·유틸에 있고, Main은 저장·외부 호출·주간 초기화만 한다. 영속화는 "Renderer가 계산한 전체 배열을 Main이 그대로 저장"하는 방식 |
 | **시간 기반 상태 판정**                | 클리어 여부를 플래그가 아니라 `clearedAt` 타임스탬프와 "현재 주기"의 비교로 매번 계산한다(`getBossClearState()`). 초기화가 늦거나 중복돼도 표시값이 스스로 맞춰지는 이유       |
-| **Local-first + 수동 스냅샷 동기화**   | 평소에는 로컬 SQLite만 사용. 클라우드는 사용자가 누를 때만 전체 데이터를 gzip 스냅샷 1행으로 업로드/다운로드(`SyncEngine`). 실시간 동기화는 의도적으로 제거됨                  |
+| **Local-first**   | 로컬 SQLite만 사용. 다른 PC로 옮길 때는 백업 파일을 쓴다                  |
 | **파생 스토어(Derived store)**         | `incomeStore`는 자체 원천 데이터 없이 `useCharacterStore.subscribe`로 캐릭터 변경마다 수익을 다시 계산한다                                                                     |
 
 ### 2.2 시스템 구성도
@@ -135,7 +133,7 @@ flowchart LR
     ST --> BR
   end
   subgraph P["Preload - contextBridge"]
-    PL["preload/index.ts<br/>storeApi · nexonApi · authApi · syncApi · backupApi<br/>updaterApi · appApi · pipApi · devApi · api(통합)"]
+    PL["preload/index.ts<br/>storeApi · nexonApi · backupApi<br/>updaterApi · appApi · pipApi · devApi · api(통합)"]
   end
   subgraph M["Main 프로세스 - Node.js"]
     direction TB
@@ -144,14 +142,11 @@ flowchart LR
     REPO["repository/*<br/>SqliteRepository · ElectronStoreRepository"]
     LIB["lib/*<br/>nexonClient · enhanceHistoryService<br/>skillIconCache · updater · weeklyReset"]
     SCH["resetScheduler.ts<br/>30초마다 주간 경계 감시"]
-    SYN["syncEngine.ts · supabaseClient.ts"]
     IPC --> FAC
     IPC --> LIB
-    IPC --> SYN
     FAC --> REPO
     SCH --> LIB
     SCH --> FAC
-    SYN --> FAC
   end
   SH["src/shared<br/>types · bossRegistry · incomeCalculator"]
   BR -- "ipcRenderer.invoke" --> PL
@@ -159,7 +154,6 @@ flowchart LR
   M -- "webContents.send 이벤트" --> R
   REPO --> DB[("userData/app-data.db")]
   LIB --> NX[("Nexon Open API")]
-  SYN --> SB[("Supabase")]
   LIB --> GH[("GitHub Releases")]
   SH -.-> R
   SH -.-> M
@@ -173,12 +167,11 @@ src/
 │   ├── index.ts             조립(composition root). 오류 로그 → 핸들러 등록 → 시작 보정 → 스케줄러 → 메인 창
 │   ├── store.ts             AppRepository 지연 해석 파사드 (모든 Main 코드의 저장소 진입점, 부분 갱신 patch*)
 │   ├── resetScheduler.ts    KST 주간 경계 감시, 놓친 주차 결산, 가상 시간 IPC(dev:get/set-virtual-now)
-│   ├── ipc/                 채널 등록 (store: / api: / auth: sync: / backup:), handleTrusted(요청 출처 확인),
+│   ├── ipc/                 채널 등록 (store: / api: / backup:), handleTrusted(요청 출처 확인),
 │   │                        validators(저장 인자 검사), storeNotifications(창 간 store:changed)
 │   ├── lib/                 도메인 서비스: Nexon 클라이언트·오류 분류, 강화 기록 캐시, 스킬 아이콘 캐시,
 │   │                        주간 결산(weeklyReset), 시작 보정·자동 백업, 가상 시간, 로거, 업데이터, 창
-│   ├── repository/          AppRepository 계약과 구현, 전환(resolver), 스냅샷 직렬화, 클라우드 동기화
-│   └── services/            Supabase 클라이언트와 세션 파일 저장 어댑터
+│   ├── repository/          AppRepository 계약과 구현, 전환(resolver), 스냅샷 직렬화
 ├── preload/                 contextBridge로 노출하는 API 객체(index.ts)와 window 타입(index.d.ts)
 ├── shared/                  Main·Renderer 공용: 도메인/DTO 타입, 보스 템플릿과 data/boss_data.json(가격 원천),
 │                            crystalIncome(수익 규칙), kstTime(KST 시각), bossLock(월간 잠금), storeChanges(채널 변경 키)
@@ -195,7 +188,6 @@ src/
         ├── test/            fakeWindow.ts (스토어 단위 테스트용 가짜 preload 브리지)
         ├── components/      페이지별 폴더(대형) + Common/ 공용 UI
         └── assets/          보스·드롭·큐브 이미지, item-catalog.json(지연 로드)
-supabase/schema.sql          클라우드 스키마 (user_snapshots 1개 테이블 + RLS)
 scripts/                     실행 래퍼, 릴리스 노트 반영, GSD 게이트, 에셋 파싱·아이콘 생성 스크립트
 .planning/                   GSD 기획 산출물 (PROJECT.md, codebase/*.md)
 ```
@@ -214,7 +206,7 @@ Renderer 페이지(`App.tsx`의 `Page` 유니온)와 담당 컴포넌트는 다�
 | `spec`              | `CharacterSpec/`                                                      | `fetchCharacterSpecData()` (`services/`)              |
 | `character-history` | `CharacterHistory/`                                                   | Nexon 날짜 조회 + `characterProgressHistory`          |
 | `enhance-history`   | `EnhanceHistory/` (hooks · lib · components 분리)                     | `api:get-enhance-history-day`                         |
-| `settings`          | `Settings/index.tsx` (1,687줄)                                        | 설정, 클라우드, 백업, 테스트 옵션, DB 검색, 업데이트  |
+| `settings`          | `Settings/index.tsx` (1,687줄)                                        | 설정, 백업, 테스트 옵션, DB 검색, 업데이트  |
 
 ### 2.4 계층 경계 규칙
 
@@ -271,10 +263,9 @@ sequenceDiagram
 ```mermaid
 flowchart TD
   A["main.tsx"] --> B{"URL 쿼리 view=hunting-pip ?"}
-  B -- "예" --> PIP["HuntingPip만 렌더<br/>인증·동기화·리셋 초기화 없음"]
+  B -- "예" --> PIP["HuntingPip만 렌더<br/>리셋 초기화 없음"]
   B -- "아니오" --> APP["App.tsx init()"]
-  APP --> C["authStore.initAuth()<br/>세션 복원만, 클라우드 자동 Pull 없음"]
-  C --> VT["syncVirtualNowFromMain()<br/>가상 시각을 Main에 맞춤"]
+  APP --> VT["syncVirtualNowFromMain()<br/>가상 시각을 Main에 맞춤"]
   VT --> D["restoreSnapshotIfNeeded()<br/>예전 버전이 남긴 가상 시간 백업만 되돌림"]
   D --> E["sanitizePersistedDataIfNeeded()<br/>미래 시각 데이터 정리 후 필요 시 일괄 저장"]
   E --> F["스토어 6개 load() 병렬<br/>settings, characters, drops, presets, ledger, potion"]
@@ -316,7 +307,6 @@ sequenceDiagram
   H->>H: 인자 모양 검사, 주간 초기화 이후의 오래된 저장이면 거부
   H->>DB: setCharacters() - app_state 행 UPSERT
   H-->>PL: 완료 후 다른 창에 store:changed 전송
-  CS->>CS: authStore.markDataChanged()
 ```
 
 설계 포인트:
@@ -397,35 +387,24 @@ sequenceDiagram
 - 조회 가능 범위는 API 제약을 반영한다: 공통 최근 2년(`ENHANCE_HISTORY_RETENTION_YEARS`), 타입별 시작일(`ENHANCE_HISTORY_FIRST_DATE`, `src/shared/types.ts`).
 - Renderer는 연속 5일 실패하면 API 키 오류 등으로 보고 중단한다(`MAX_CONSECUTIVE_FAILURES`). 같은 날짜 동시 요청은 Main의 `inFlight` 맵이 하나로 합친다.
 
-### 3.7 E2E 흐름 ⑤ 클라우드 저장·불러오기와 백업 파일
+### 3.7 E2E 흐름 ⑤ 백업 파일 내보내기·가져오기
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant UI as Settings · MigrationConfirmModal
-  participant A as authStore
-  participant E as SyncEngine
+  participant UI as Settings
+  participant B as backupHandlers.ts
   participant SD as snapshotData.ts
-  participant SB as Supabase user_snapshots
-  UI->>A: syncNow() 클라우드에 저장
-  A->>E: sync:upload-local
-  E->>E: 가상 시간이거나 dev 전용 클라우드가 없으면 건너뜀
-  E->>E: 로컬 캐릭터 0개인데 클라우드에 데이터가 있으면 skipped
-  E->>SD: buildSnapshotFile(savedAt, forCloud) - apiKey와 userAvatar 비움
-  E->>SB: upsert user_id, payload(JSON → gzip → base64), saved_at
-  E-->>A: success, syncedAt
-  A->>A: localStorage msi.cloudLastSavedAt.사용자id 기록
-  UI->>A: pullCloudDataToLocal() 클라우드에서 불러오기
-  A->>E: sync:pull-cloud
-  E->>SB: select payload, saved_at
-  E->>SD: parseSnapshotFile() 검증 → applySnapshotData()
+  UI->>B: backup:export
+  B->>SD: buildSnapshotFile(exportedAt) - apiKey 비움
+  UI->>B: backup:import
+  B->>SD: parseSnapshotFile() 검증 → applySnapshotData()
   SD->>SD: 수동 잠금 수익 보정·잠금 형식 변환 후 replaceAppState(11개 키, 트랜잭션 1개)
-  SD-->>A: 모든 창에 store:changed(store:replace-app-state)
-  A->>A: reloadAllStores() - 모든 스토어 다시 load
+  SD-->>UI: 모든 창에 store:changed(store:replace-app-state)
+  UI->>UI: reloadAllStores() - 모든 스토어 다시 load
 ```
 
-- 업로드는 요청 1회 `upsert`라 중간 실패 시 이전 스냅샷이 그대로 남는다.
-- 백업 파일(`backup:export`/`backup:import`)은 같은 `BackupFile` 형식(`app: 'maplestory-income'`, `formatVersion: 2` — 월간 잠금을 `manualLockMonth`로 저장하면서 올렸고, 구버전 앱은 더 새 형식을 거부한다)을 쓰되 프로필 이미지를 포함하고 API 키는 뺀다. 가져오기는 BOM 제거 → JSON 파싱 → `parseSnapshotFile()` → `applySnapshotData()` 순서다.
+- 백업 파일(`backup:export`/`backup:import`)은 `BackupFile` 형식(`app: 'maplestory-income'`, `formatVersion: 2` — 월간 잠금을 `manualLockMonth`로 저장하면서 올렸고, 구버전 앱은 더 새 형식을 거부한다)이고 프로필 이미지를 포함하며 API 키는 뺀다. 가져오기는 BOM 제거 → JSON 파싱 → `parseSnapshotFile()` → `applySnapshotData()` 순서다.
 - `applySnapshotData()`는 현재 기기의 `apiKey`를 항상 유지하고, 스냅샷의 `userAvatar`가 비어 있으면 기기 값을 유지한다.
 
 ### 3.8 E2E 흐름 ⑥ 사냥 위젯 ↔ 메인 창 동기화
@@ -440,7 +419,7 @@ sequenceDiagram
   PIP->>PIP: 등록 직전 settings, ledger, potion 스토어를 다시 load()
   PIP->>M: store:set-potion-session-state - 사냥 기록 + 연동 가계부 (트랜잭션 1개)
   M-->>APP: store:changed 이벤트 - 채널명 전달
-  APP->>APP: 채널의 변경 키(potionSessionEntries, ledgerEntries)로 두 스토어 load() + markDataChanged()
+  APP->>APP: 채널의 변경 키(potionSessionEntries, ledgerEntries)로 두 스토어 load()
 ```
 
 - 변경 키 표(`shared/storeChanges.ts`)에 있는 저장 채널(`store:set-*`, `store:patch-*`)은 저장 후 **요청을 보낸 창을 제외한** 모든 창에 `store:changed`를 보낸다(`registerStoreHandlers()`, 거부된 저장은 알리지 않음). 수신 측은 채널의 변경 키로 다시 불러올 스토어를 고른다.
@@ -448,7 +427,7 @@ sequenceDiagram
 
 ### 3.9 종료 흐름
 
-`mainWindow.on('close')` → `app:request-exit` → `App.tsx`가 로그인 상태면 `ExitConfirmModal`(취소/종료, 이번 실행에서 바뀐 내용이 클라우드에 없으면 안내와 [클라우드에 저장하고 종료]), 아니면 즉시 `app:confirm-exit(true)` → Main이 `isForceQuitting = true`로 창을 닫는다. 업데이트가 내려받아진 상태라면 `before-quit`에서 `autoUpdater.quitAndInstall(true, false)`로 설치 마법사 없이 설치한다(`updater.ts`).
+`mainWindow.on('close')` → `app:request-exit` → `App.tsx`가 바로 `app:confirm-exit(true)` → Main이 `isForceQuitting = true`로 창을 닫는다. 업데이트가 내려받아진 상태라면 `before-quit`에서 `autoUpdater.quitAndInstall(true, false)`로 설치 마법사 없이 설치한다(`updater.ts`).
 
 ---
 
@@ -574,7 +553,7 @@ flowchart TD
 
 ### 4.5 IPC 브리지 & 외부 API 게이트웨이
 
-**Preload 노출 방식** (`src/preload/index.ts`): 도메인별 객체 9개(`storeApi`, `nexonApi`, `devApi`, `updaterApi`, `authApi`, `syncApi`, `backupApi`, `appApi`, `pipApi`)와, 이를 모두 합친 레거시 호환 객체 `api`를 노출한다. 임의 채널을 부를 수 있는 `window.electron`은 노출하지 않는다. 창은 `sandbox: true`이고 preload는 `electron` 모듈만 쓴다. 컴포넌트는 `window.api` 대신 `services/bridge.ts`의 도메인 객체(`storeApi`, `nexonApi`, `appApi` 등)를 쓴다. Main의 모든 핸들러는 `handleTrusted()`(`ipc/trustedIpc.ts`)로 앱 자체 화면에서 온 요청만 받는다. 새 API를 추가할 때는 `index.ts`의 도메인 객체와 `index.d.ts`의 인터페이스를 함께 고쳐야 하며, `api`는 스프레드로 자동 합쳐진다.
+**Preload 노출 방식** (`src/preload/index.ts`): 도메인별 객체 9개(`storeApi`, `nexonApi`, `devApi`, `updaterApi`, `backupApi`, `appApi`, `pipApi`, `profileApi`, `ocrApi`)와, 이를 모두 합친 레거시 호환 객체 `api`를 노출한다. 임의 채널을 부를 수 있는 `window.electron`은 노출하지 않는다. 창은 `sandbox: true`이고 preload는 `electron` 모듈만 쓴다. 컴포넌트는 `window.api` 대신 `services/bridge.ts`의 도메인 객체(`storeApi`, `nexonApi`, `appApi` 등)를 쓴다. Main의 모든 핸들러는 `handleTrusted()`(`ipc/trustedIpc.ts`)로 앱 자체 화면에서 온 요청만 받는다. 새 API를 추가할 때는 `index.ts`의 도메인 객체와 `index.d.ts`의 인터페이스를 함께 고쳐야 하며, `api`는 스프레드로 자동 합쳐진다.
 
 **Nexon 클라이언트** (`nexonFetch()` in `src/main/lib/nexonClient.ts`):
 
@@ -648,7 +627,7 @@ erDiagram
 | `LedgerEntry`                | `ledgerEntries`            | `LedgerCategory`에 레거시 카테고리 문자열 포함                                       |
 | `CharacterProgressSnapshot`  | `characterProgressHistory` | 스펙 조회 시 캐릭터당 KST 하루 1개로 upsert                                          |
 | `PotionSessionEntry`         | `potionSessionEntries`     | 옛 `potionType` 필드는 `durationMinutes`로 정규화 후 즉시 재저장                     |
-| `DropStorageItem`            | `dropStorage`              | 드롭 보관함(판매·사용 전). 백업·클라우드에는 선택 키라 예전 데이터엔 없음(빈 보관함) |
+| `DropStorageItem`            | `dropStorage`              | 드롭 보관함(판매·사용 전). 백업에는 선택 키라 예전 데이터엔 없음(빈 보관함) |
 
 ### 5.2 캐싱 전략
 
@@ -665,16 +644,13 @@ erDiagram
 
 | 시스템          | 경계 파일                                                         | 인증                                                                                                                                                  | 실패 시 동작                                                  |
 | :-------------- | :---------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------ |
-| Nexon Open API  | `nexonClient.ts`, `enhanceHistoryService.ts`, `skillIconCache.ts` | 사용자가 입력한 API 키 (기기 로컬 전용, 클라우드·백업 제외)                                                                                           | 재시도 후 한국어 `Error` → IPC로 Renderer에 reject 전달       |
-| Supabase        | `services/supabaseClient.ts`, `repository/syncEngine.ts`          | 이메일/비밀번호, 세션은 `supabase-auth.json`에 `safeStorage`로 암호화해 저장, RLS `auth.uid() = user_id`                                              | `{ success: false, error }` 결과 객체로 반환(throw 안 함)     |
+| Nexon Open API  | `nexonClient.ts`, `enhanceHistoryService.ts`, `skillIconCache.ts` | 사용자가 입력한 API 키 (기기 로컬 전용, 백업 제외)                                                                                           | 재시도 후 한국어 `Error` → IPC로 Renderer에 reject 전달       |
 | GitHub Releases | `lib/updater.ts`                                                  | 없음. 공개 릴리스 저장소 `th0079/maplestory-income-releases`를 `resources/app-update.yml`(electron-builder가 `build.publish` 첫 항목으로 생성)로 읽음 | `update:error` 이벤트, `latest.yml` 404 등은 안내 문구로 변환 |
 
 **빌드 시 주입 상수** (`electron.vite.config.ts`의 `define`):
 
 | 상수                                        | 대상                                | 원천                                                                          |
 | :------------------------------------------ | :---------------------------------- | :---------------------------------------------------------------------------- |
-| `__SUPABASE_URL__`, `__SUPABASE_ANON_KEY__` | Main (Renderer에도 정의되나 미사용) | 개발 모드이고 dev 값이 있으면 `VITE_SUPABASE_DEV_*`, 아니면 `VITE_SUPABASE_*` |
-| `__IS_DEV_CLOUD__`                          | Main, Renderer                      | 위 dev 클라우드 사용 여부                                                     |
 | `__APP_VERSION__`                           | Renderer                            | `package.json` version                                                        |
 
 ### 5.4 빌드·배포 파이프라인
@@ -691,7 +667,6 @@ flowchart LR
 ```
 
 - 브랜치 푸시와 PR은 `ci.yml`이 `npm ci` → typecheck → `lint:app` → `npm test`를 돌린다(windows-latest). 패키징 빌드는 태그 릴리스에서만 한다.
-- `supabase-keep-alive.yml`이 3일마다 live·dev 두 Supabase 프로젝트의 `user_snapshots`를 조회해 무료 티어 일시정지를 막는다.
 - **패키징 설정은 `package.json`의 `build` 필드 하나다.** `files`는 화이트리스트(`out/**/*`, `resources/**/*`, `CHANGELOG.md`, `package.json`)이고 원본 보관용 `resources/BossAsset/`·`resources/Drop/`은 뺀다.  프로덕션 `node_modules`는 electron-builder가 따로 넣는다. `appId`(`com.electron.maplestory-income`)와 `win.artifactName`은 설치 식별자·업데이트 파일 이름이라 바꾸지 않는다.
 - **릴리스는 `build.publish`의 공개 릴리스 저장소(`th0079/maplestory-income-releases`)에 올라간다.** 이 설정으로 `app-update.yml`이 만들어져 설치된 앱은 토큰 없이 업데이트를 확인한다. CI는 이 저장소 쓰기 권한 PAT(`GH_RELEASE_TOKEN` 시크릿)으로 게시하고, 앱 번들에는 토큰이 없다. v2.32.0은 옛 설치본(v2.31.0 이하, 비공개 소스 저장소를 토큰으로 조회)이 받을 수 있도록 소스 저장소에도 올렸고, 그 뒤 버전은 공개 저장소에만 올린다. 옛 설치본은 소스 저장소에서 v2.32.0을 받은 뒤 공개 저장소로 넘어온다.
 
@@ -725,7 +700,7 @@ flowchart LR
 | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
 | 주간 결산 (`persistWeeklySnapshot`)                   | SQLite 트랜잭션 1개. 빈 주차(`snapshotRecord: null`)는 결산·대기 결산 없이 초기화만 반영          |
 | 드롭 기록 + 히스토리 (+ 아이템 목록)                  | `setDropState` 트랜잭션 1개. 아이템 병합·이름 변경·삭제·불러오기 보정은 아이템 목록까지 함께 쓴다 |
-| 클라우드 불러오기·백업 가져오기 (`applySnapshotData`) | `replaceAppState` 11개 키 트랜잭션 1개. 끝나면 모든 창에 `store:replace-app-state` 알림           |
+| 백업 가져오기·자동 백업 복원 (`applySnapshotData`) | `replaceAppState` 11개 키 트랜잭션 1개. 끝나면 모든 창에 `store:replace-app-state` 알림           |
 | 사냥 기록 + 가계부                                    | `setPotionSessionState` 트랜잭션 1개 (앱 수준 보상 롤백 없음)                                     |
 | 설정·초기화 시각                                      | `store:patch-settings`·`store:patch-reset-timestamps`: Main이 읽고 합치고 쓰는 부분 갱신          |
 | 일반 스토어 액션                                      | 키 1개 전체 덮어쓰기. 캐릭터는 직렬 큐 + 주간 초기화 이후 오래된 저장 거부                        |
@@ -734,10 +709,10 @@ flowchart LR
 
 ### 6.3 비직관적인 설계 결정
 
-1. **월간 수동 잠금은 `manualLockMonth`(KST `YYYY-MM`)로 저장한다.** 예전 버전은 `clearedAt`에 `'<월초>#locked'`(수동)와 `'<실제 처치 시각>#locked'`(자동)를 붙였다. 자동 잠금은 실제 처치라 그 주의 수익이다. 새 데이터에는 접미사가 없지만, 과거 결산의 `bossIncomes[].clearedAt`과 옛 백업·클라우드 데이터에는 남아 있을 수 있어 읽는 쪽은 `isManualMonthlyLock()`으로 구분하고, 저장된 캐릭터·프리셋은 `migrateLegacyLock()`으로 변환한다(`shared/bossLock.ts`).
+1. **월간 수동 잠금은 `manualLockMonth`(KST `YYYY-MM`)로 저장한다.** 예전 버전은 `clearedAt`에 `'<월초>#locked'`(수동)와 `'<실제 처치 시각>#locked'`(자동)를 붙였다. 자동 잠금은 실제 처치라 그 주의 수익이다. 새 데이터에는 접미사가 없지만, 과거 결산의 `bossIncomes[].clearedAt`과 옛 백업 데이터에는 남아 있을 수 있어 읽는 쪽은 `isManualMonthlyLock()`으로 구분하고, 저장된 캐릭터·프리셋은 `migrateLegacyLock()`으로 변환한다(`shared/bossLock.ts`).
 2. **`isCleared`·`clearState`는 판정 결과를 저장해 두는 값이다.** 판정은 `getEntryClearState(entry, resetType, now)`(수동 잠금 → 처치 시각)로 하고, `normalizeBossEntry()`가 불러오기·저장 때 결과를 채운다. 구버전 호환 때문에 필드는 남겨 둔다.
 3. **앱 시작 보정은 매번 돈다.** `runStartupMigrations()`가 주간 초기화보다 먼저 과거 결산의 수동 잠금 수익 보정과 잠금 형식 변환을 시도한다. 고칠 것이 없으면 아무것도 쓰지 않고, 고칠 때는 `userData/backups/auto-*.json`에 전체 백업을 먼저 남긴다.
-4. **결산 팝업은 사용자가 닫을 때까지 유지한다.** 앱이 꺼진 동안의 초기화도 다음 실행 때 가장 최근의 빈 주차가 아닌 결산을 한 번 보여 준다. 결산 기록에 더 최신 주차가 생기면 오래된 대기 결산을 지운다. 대기 결산은 클라우드 스냅샷에 포함되므로 다른 기기에서 불러오면 그 기기에서도 한 번 뜰 수 있다.
+4. **결산 팝업은 사용자가 닫을 때까지 유지한다.** 앱이 꺼진 동안의 초기화도 다음 실행 때 가장 최근의 빈 주차가 아닌 결산을 한 번 보여 준다. 결산 기록에 더 최신 주차가 생기면 오래된 대기 결산을 지운다. 대기 결산은 백업 파일에 포함되므로 다른 기기에서 가져오면 그 기기에서도 한 번 뜰 수 있다.
 5. **폴링 대신 이벤트로 다시 불러온다.** 절전·화면 잠금 해제(`app:resumed`)와 창 포커스(30초 간격 제한)에 캐릭터를 다시 불러와 날짜 경계를 확인한다.
 6. **가상 시간 테스트 모드는 Main이 주인이다.** 가상 시각을 `userData/virtual-time.json`에 저장하고, 켤 때 실제 데이터 전체를 `virtual-time-backup.json`(백업 파일 형식)으로 남겼다가 끌 때 백업 가져오기와 같은 경로로 되돌린다. Renderer는 시작할 때 `dev:get-virtual-now`로 시계를 맞추며, `getNow()`는 동기 함수라 localStorage 캐시를 읽는다.
 7. **Renderer는 샌드박스 창이다.** preload는 `electron` 모듈만 쓰고, 모든 IPC 핸들러는 `handleTrusted()`로 앱 자체 화면(file:// 또는 개발 서버)에서 온 요청만 받는다.
@@ -782,8 +757,8 @@ flowchart LR
 6. `src/main/store.ts`: 파사드 위임 추가.
 7. `src/main/ipc/storeHandlers.ts`: `store:get-*`/`store:set-*` 등록. 저장 채널은 `src/shared/storeChanges.ts`(창 간 알림용 변경 키)와 `src/main/ipc/validators.ts`(인자 모양 검사)에도 등록한다(누락하면 `storeHandlers.test.ts`가 실패).
 8. `src/preload/index.ts`의 `storeApi`와 `src/preload/index.d.ts`의 `StoreBridgeAPI`.
-9. `src/main/repository/snapshotData.ts`: `collectSnapshotData()`, `ARRAY_KEYS`, `applySnapshotData()` (클라우드·백업 포함 여부 결정).
-10. `src/renderer/src/stores/`: 스토어 생성, `App.tsx` 부트스트랩과 `authStore.reloadAllStores()`에 `load()` 추가.
+9. `src/main/repository/snapshotData.ts`: `collectSnapshotData()`, `ARRAY_KEYS`, `applySnapshotData()` (백업 포함 여부 결정).
+10. `src/renderer/src/stores/`: 스토어 생성, `App.tsx` 부트스트랩과 `stores/reloadAllStores.ts`에 `load()` 추가.
 11. 가상 시간 테스트 모드의 백업은 Main이 백업 파일 형식(`buildSnapshotFile()`)으로 남기므로, 9번에서 스냅샷에 넣으면 자동으로 포함된다.
 12. 목록 전체를 저장하는 스토어 동작은 시작할 때 `assertLoaded(get().loaded)`를 부른다.
 
@@ -825,8 +800,6 @@ Renderer → Main (`ipcRenderer.invoke` / `handleTrusted` — 앱 자체 화면�
 | :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- |
 | `store:` 28  | `get/set-characters`(저장은 `baseWeeklyReset` 옵션), `get/set/patch-settings`, `get/set/patch-reset-timestamps`, `get/set-drop-items`, `get/set-drop-records`, `get/set-income-history`, `set-drop-state`, `get/set-pending-weekly-reset-record`, `get/set-boss-presets`, `get/set-ledger-entries`, `get/set-character-progress-history`, `get/set-potion-session-entries`, `set-potion-session-state`, `set-bootstrap-data`, `search-db-records`                                                                                                                    | `ipc/storeHandlers.ts`                                |
 | `api:` 28    | `lookup-character`, `get-character-equipment`, `get-item-image`, `get-character-stat(-by-date)`, `get-character-basic(-by-date)`, `get-character-popularity`, `get-overall-ranking`, `get-class-ranking`, `get-hexa-matrix(-stat)`, `get-symbol-equipment`, `get-union(-by-date)`, `get-union-artifact`, `get-union-champion`, `get-union-raider`, `get-ability`, `get-set-effect`, `get-other-stat`, `get-link-skill`, `get-v-matrix`, `get-enhance-history-day`, `get-ouid`, `get-character-skill`, `get-cached-skill-icon`, `prefetch-skill-icons`, `get-scheduler-character-state` | `ipc/apiHandlers.ts`                                  |
-| `auth:` 6    | `is-configured`, `get-session`, `get-user`, `sign-up`, `sign-in`, `sign-out`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `ipc/authHandlers.ts`                                 |
-| `sync:` 4    | `upload-local`, `pull-cloud`, `check-cloud-has-data`, `get-cloud-saved-at`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `ipc/authHandlers.ts`                                 |
 | `backup:` 3  | `export`, `import`, `save-image`(공유 PNG 저장)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `ipc/backupHandlers.ts`                               |
 | `updater:` 4 | `check`, `show-changelog`, `download`, `install`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `main/index.ts`                                       |
 | `pip:` 3     | `open-hunting`, `set-always-on-top`, `set-compact` (뒤의 두 채널은 위젯 창에서 온 요청만 처리)                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `lib/huntingPipWindow.ts`                             |
@@ -851,14 +824,12 @@ Main → Renderer (`webContents.send`):
 | `app-data.db` (+ `-wal`, `-shm`)                             | 앱 데이터 전체 (개발: `app-data.dev.db`)                                                                                                         |
 | `app-data.json`                                              | electron-store 레거시 파일. 모듈 로드 시 항상 생성됨                                                                                             |
 | `enhance-history-cache.db`                                   | 강화 기록 일 단위 캐시 (개발: `.dev.db`)                                                                                                         |
-| `supabase-auth.json`                                         | Supabase 세션(액세스·리프레시 토큰), `safeStorage`로 암호화(`enc:v1:`) (개발: `.dev.json`)                                                       |
 | `skill-icon-cache/`                                          | 스킬 아이콘 바이너리 + 메타데이터                                                                                                                |
 | `logs/main.log`                                              | Main 전체와 Renderer console 로그 (5MB). 설정 → 로그 폴더 열기                                                                                   |
 | `backups/auto-*.json`                                        | 앱 시작 보정이 데이터를 고치기 전에 남긴 전체 백업(백업 가져오기로 복원 가능)                                                                    |
 | `virtual-time.json`, `virtual-time-backup.json`              | 가상 시간 테스트 모드의 가상 시각과, 켜기 전 실제 데이터 백업                                                                                    |
-| `localStorage` `theme`                                       | 테마 7종(기본 다크)·커스텀 4색 `customTheme`. 설정 DB·백업·클라우드 제외, 없으면 예전 `darkMode`를 이어받음                                      |
+| `localStorage` `theme`                                       | 테마 7종(기본 다크)·커스텀 4색 `customTheme`. 설정 DB·백업 제외, 없으면 예전 `darkMode`를 이어받음                                      |
 | `localStorage` `msi.virtualNowIso`, `msi.testOptionsEnabled` | 가상 시각 캐시(주인은 Main)와 테스트 옵션 표시 여부. `msi.testModeSnapshot.v1`은 예전 버전 백업으로, 남아 있으면 시작할 때 한 번 되돌리고 지운다 |
-| `localStorage` `msi.cloudLastSavedAt.<userId>`               | 이 기기에서 마지막으로 클라우드에 저장한 시각                                                                                                    |
 | `localStorage` `huntingPip.*`                                | 위젯 스톱워치, 마지막 선택 캐릭터·입력 방식, 축소 여부                                                                                           |
 
 ## 부록 C. 기존 문서와의 차이 (문서 드리프트)

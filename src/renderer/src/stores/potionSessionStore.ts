@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import { v4 as uuidv4 } from 'uuid'
 import type { LedgerEntry, PotionSessionEntry, PotionSessionStatePatch } from '@shared/types'
 import { storeApi } from '../services/bridge'
-import { useAuthStore } from './authStore'
 import { getCharacterWorldName, worldField } from './characterWorlds'
 import { assertLoaded } from './storeGuards'
 import { createLedgerEntry, useLedgerStore } from './ledgerStore'
@@ -73,7 +72,6 @@ async function savePotionSessionPatch(patch: PotionSessionStatePatch): Promise<v
   const saved = await storeApi.patchPotionSessionState(patch)
   usePotionSessionStore.setState({ entries: saved.potionSessionEntries.map(normalizeEntry) })
   useLedgerStore.setState({ entries: saved.ledgerEntries })
-  useAuthStore.getState().markDataChanged()
 }
 
 export const usePotionSessionStore = create<PotionSessionState>((set, get) => ({
@@ -85,7 +83,6 @@ export const usePotionSessionStore = create<PotionSessionState>((set, get) => ({
     const entries = raw.map(normalizeEntry)
     set({ entries, loaded: true })
     // 구버전 필드(potionType)를 사용하던 기록이 있었다면 정규화된 값을 즉시 영속화한다
-    // (그래야 메인 프로세스의 클라우드 업로드도 올바른 durationMinutes를 읽는다)
     if (raw.some((r, i) => r !== entries[i])) {
       await storeApi.setPotionSessionEntries(entries)
     }
@@ -194,7 +191,6 @@ export const usePotionSessionStore = create<PotionSessionState>((set, get) => ({
     await storeApi.setPotionSessionState(before.entries, before.ledgerEntries)
     set({ entries: before.entries })
     useLedgerStore.setState({ entries: before.ledgerEntries })
-    useAuthStore.getState().markDataChanged()
     return true
   }
 }))

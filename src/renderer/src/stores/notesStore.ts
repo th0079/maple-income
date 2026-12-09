@@ -20,7 +20,6 @@ import {
 } from '@shared/types'
 import { storeApi } from '../services/bridge'
 import { migrateNotesDataSeasonBoss } from '@shared/seasonBossMigration'
-import { useAuthStore } from './authStore'
 import { assertLoaded } from './storeGuards'
 import { createLoadGuard, readWithoutLocalChanges } from './loadGuard'
 import { cleanItemMemos } from '../utils/equipmentNotes'
@@ -193,7 +192,6 @@ export const useNotesStore = create<NotesState>((set, get) => {
     const next = buildNext(get().data)
     set({ data: next })
     await storeApi.setNotesData(next)
-    useAuthStore.getState().markDataChanged()
   }
 
   return {
@@ -217,7 +215,6 @@ export const useNotesStore = create<NotesState>((set, get) => {
       if (get().data !== after) return false
       set({ data: before })
       await storeApi.setNotesData(before)
-      useAuthStore.getState().markDataChanged()
       return true
     },
 

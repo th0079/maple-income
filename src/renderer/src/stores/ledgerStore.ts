@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import { v4 as uuidv4 } from 'uuid'
 import type { LedgerEntry, LedgerCategory } from '@shared/types'
 import { storeApi } from '../services/bridge'
-import { useAuthStore } from './authStore'
 import { getCharacterWorldName, worldField } from './characterWorlds'
 import { assertLoaded } from './storeGuards'
 import { reportQuestAction } from './progressStore'
@@ -130,7 +129,6 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     if (count === 0) return 0
     set({ entries })
     await storeApi.setLedgerEntries(entries)
-    useAuthStore.getState().markDataChanged()
     return count
   },
 
@@ -140,7 +138,6 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     const entries = [entry, ...get().entries]
     set({ entries })
     await storeApi.setLedgerEntries(entries)
-    useAuthStore.getState().markDataChanged()
     reportQuestAction('record')
     return entry
   },
@@ -163,7 +160,6 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     const entries = [...added, ...get().entries]
     set({ entries })
     await storeApi.setLedgerEntries(entries)
-    useAuthStore.getState().markDataChanged()
     reportQuestAction('record')
     return added
   },
@@ -181,7 +177,6 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     const entries = get().entries.map((e) => (e.id === id ? applyEntryUpdates(e, updates) : e))
     set({ entries })
     await storeApi.setLedgerEntries(entries)
-    useAuthStore.getState().markDataChanged()
   },
 
   removeEntry: async (id) => {
@@ -197,7 +192,6 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     const entries = get().entries.filter((e) => e.id !== id)
     set({ entries })
     await storeApi.setLedgerEntries(entries)
-    useAuthStore.getState().markDataChanged()
   },
 
   restoreEntries: async (before, after) => {
@@ -205,7 +199,6 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     if (get().entries !== after) return false
     set({ entries: before })
     await storeApi.setLedgerEntries(before)
-    useAuthStore.getState().markDataChanged()
     return true
   }
 }))

@@ -32,10 +32,7 @@ import ActivityCalendar from './components/ActivityCalendar'
 import Homework from './components/Homework'
 import WeeklyScoreboard from './components/WeeklyScoreboard'
 import AchievementTracker from './components/Quests/AchievementTracker'
-import AuthModal from './components/Auth/AuthModal'
-import MigrationConfirmModal from './components/Auth/MigrationConfirmModal'
 import SplashScreen from './components/Common/SplashScreen'
-import ExitConfirmModal from './components/Common/ExitConfirmModal'
 import NexonErrorPopup from './components/Common/NexonErrorPopup'
 import BossPartyReminderBanner from './components/Common/BossPartyReminderBanner'
 import SundayMapleBanner from './components/Common/SundayMapleBanner'
@@ -51,7 +48,6 @@ import UpdateModal, {
   UPDATE_MODAL_PREVIEW_EVENT,
   type UpdateModalStage
 } from './components/Common/UpdateModal'
-import { useAuthStore } from './stores/authStore'
 import { useProfileStore } from './stores/profileStore'
 import {
   checkInToday,
@@ -362,7 +358,6 @@ function App(): React.JSX.Element {
   const [isChangelogModalOpen, setIsChangelogModalOpen] = useState(false)
   const sidebarUpdateDoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const startupSyncTriggeredRef = useRef(false)
-  const [showExitConfirm, setShowExitConfirm] = useState(false)
   const [isDataLoadDelayed, setIsDataLoadDelayed] = useState(false)
 
   useLayoutEffect(() => {
@@ -382,7 +377,6 @@ function App(): React.JSX.Element {
 
       const initPromise = (async () => {
         try {
-          await useAuthStore.getState().initAuth()
           // 가상 시각은 Main이 주인이다. 데이터를 불러오기 전에 이 창의 시계를 Main에 맞춘다
           await syncVirtualNowFromMain()
           if (isMounted) setVtActive(!!getVirtualNowIso())
@@ -542,21 +536,13 @@ function App(): React.JSX.Element {
           console.error('[App] 출석·퀘스트 정보 다시 불러오기 실패:', error)
         )
       }
-      if (keys.includes('potionSessionEntries') || keys.includes('ledgerEntries')) {
-        useAuthStore.getState().markDataChanged()
-      }
     })
   }, [])
 
   useEffect(() => {
     if (!window.appApi?.onRequestExit) return
     const unsubscribe = window.appApi.onRequestExit(() => {
-      const { isAuthenticated } = useAuthStore.getState()
-      if (isAuthenticated) {
-        setShowExitConfirm(true)
-      } else {
-        void window.appApi.confirmExit(true)
-      }
+      void window.appApi.confirmExit(true)
     })
     return unsubscribe
   }, [])
@@ -846,10 +832,6 @@ function App(): React.JSX.Element {
           </button>
         )}
 
-        {/* 인증 및 동기화 모달 */}
-        <AuthModal />
-        <MigrationConfirmModal />
-        <ExitConfirmModal isOpen={showExitConfirm} onClose={() => setShowExitConfirm(false)} />
         {/* 넥슨 API가 끝내 실패하면(점검·키 오류 등) 오류 종류별 팝업 */}
         <NexonErrorPopup />
         {updateStage && (
