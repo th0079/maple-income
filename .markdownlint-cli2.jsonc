@@ -1,0 +1,9 @@
+{
+  "globs": ["**/*.md", "!CHANGELOG.md", "!node_modules/**", "!out/**", "!.codex/**", "!.venv/**", "!.planning/updates/**"],
+  "config": {
+    "MD013": false,
+    "MD024": {
+      "siblings_only": true
+    }
+  }
+}

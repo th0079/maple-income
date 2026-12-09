@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "fastDropTitleKeywords": [
+    "로얄스타일",
+    "마스터피스",
+    "원더베리",
+    "골든애플",
+    "헤어쿠폰",
+    "성형쿠폰",
+    "마네킹",
+    "스페셜 라벨",
+    "마스터 라벨",
+    "코디",
+    "뷰티룸",
+    "출석체크",
+    "PC방 이벤트",
+    "넥슨플레이",
+    "뷰티 어워즈",
+    "댓글 이벤트",
+    "스크린샷 이벤트",
+    "팬아트 콘테스트",
+    "배경음악",
+    "BGM",
+    "오탈자 수정",
+    "도움말 문구 수정"
+  ],
+  "domains": [
+    {
+      "id": "boss_crystal",
+      "name": "보스 목록 · 결정석 가격 · 입장/판매 한도 규칙",
+      "defaultBump": "patch",
+      "minorWhen": "신규 보스 또는 신규 난이도 추가, 메이플 ID·월드 결정 판매 한도 규칙 개편",
+      "keywords": [
+        "강렬한 힘의 결정",
+        "결정석",
+        "결정 가격",
+        "판매 가격",
+        "결정 판매",
+        "판매 제한",
+        "판매 한도",
+        "90개",
+        "180개",
+        "12개",
+        "주간 보스",
+        "월간 보스",
+        "일일 보스",
+        "일간 보스",
+        "시즌 보스",
+        "신규 보스",
+        "입장 레벨",
+        "입장 인원",
+        "최대 인원",
+        "파티 인원",
+        "클리어 제한",
+        "보스 몬스터",
+        "보스 리워드",
+        "메이플 스케줄러"
+      ],
+      "files": [
+        "src/shared/data/boss_data.json",
+        "src/shared/bossRegistry.ts",
+        "src/shared/crystalIncome.ts",
+        "src/shared/incomeCalculator.ts",
+        "src/renderer/src/utils/bossData.ts",
+        "src/renderer/src/utils/schedulerBossMapper.ts",
+        "src/renderer/src/utils/fixedBossPresets.ts"
+      ],
+      "invariants": [
+        "새 보스 추가 시 boss_data.json, bossData.ts(BOSS_GAME_ORDER, BOSS_ENTRY_LEVEL, BOSS_FILE_MAP, 최대 파티 인원), schedulerBossMapper.ts, bossForce.ts를 함께 점검한다.",
+        "보스 이미지(.webp) 에셋이 새로 필요하면 requires_manual_assets: true로 표시한다.",
+        "결정석 판매 한도 규칙 변경 시 과거 주차 결산이 바뀌지 않도록 적용 주차(YYYY-MM-DD 목요일) 분기를 둔다."
+      ]
+    },
+    {
+      "id": "boss_force",
+      "name": "보스 요구 포스 · 몬스터 레벨 · 포스/레벨 피해 배율",
+      "defaultBump": "patch",
+      "minorWhen": "신규 보스 요구 포스/레벨 추가",
+      "keywords": [
+        "아케인포스",
+        "어센틱포스",
+        "요구 포스",
+        "요구 아케인포스",
+        "요구 어센틱포스",
+        "보스 몬스터 레벨",
+        "포스 데미지",
+        "레벨 차이",
+        "최종 데미지 배율"
+      ],
+      "files": [
+        "src/renderer/src/utils/bossForce.ts"
+      ],
+      "invariants": [
+        "신규 보스나 난이도·페이즈의 요구 포스/레벨 변경 시 BOSS_FORCE_DATA와 관련 단위 테스트를 함께 갱신한다."
+      ]
+    },
+    {
+      "id": "boss_drop",
+      "name": "보스 드롭 아이템 · 리워드 테이블",
+      "defaultBump": "patch",
+      "minorWhen": "신규 보스 드롭 장비/재료 체계 추가",
+      "keywords": [
+        "보스 리워드",
+        "드롭 아이템",
+        "보상 개편",
+        "개인 보상",
+        "공용 보상",
+        "전리품",
+        "칠흑의 보스",
+        "여명의 보스",
+        "에테르넬",
+        "창세의 뱃지",
+        "마력이 깃든 안대",
+        "루즈 컨트롤 머신 마크",
+        "몽환의 벨트",
+        "거대한 공포",
+        "고통의 근원",
+        "커맨더 포스 이어링",
+        "미트라의 분노",
+        "저주받은 마도서",
+        "컴플리트 언더컨트롤",
+        "트와일라이트 마크",
+        "에스텔라 이어링",
+        "데이브레이크 펜던트",
+        "가디언 엔젤 링",
+        "생명의 연마석",
+        "신념의 연마석",
+        "익셉셔널 해머",
+        "익셉셔널 파츠",
+        "보스 반지 상자",
+        "굶주리는 핏빛 원혼",
+        "소울 에테르",
+        "솔 에르다 조각"
+      ],
+      "files": [
+        "src/renderer/src/utils/bossDropData.ts",
+        "src/renderer/src/utils/dropItemIds.ts",
+        "src/renderer/src/utils/quickPriceItems.ts"
+      ],
+      "invariants": [
+        "신규 드롭 아이템에 로컬 아이콘 에셋이 필요하면 requires_manual_assets: true로 표시한다."
+      ]
+    },
+    {
+      "id": "symbol",
+      "name": "심볼 성장 비용 · 지역 보스 추가 데미지",
+      "defaultBump": "patch",
+      "minorWhen": "신규 지역 어센틱/그랜드 어센틱 심볼 추가",
+      "keywords": [
+        "아케인심볼",
+        "어센틱심볼",
+        "그랜드 어센틱",
+        "심볼 레벨",
+        "심볼 강화",
+        "심볼 성장",
+        "강화 비용",
+        "레벨업 비용",
+        "필요 성장치",
+        "보스 공격 시 데미지",
+        "세르니움",
+        "아르크스",
+        "오디움",
+        "도원경",
+        "아르테리아",
+        "카르시온",
+        "탈라하트",
+        "기어드락"
+      ],
+      "files": [
+        "src/renderer/src/utils/symbolUpgradeCost.ts",
+        "src/renderer/src/components/CharacterSpec/SymbolEquipment.tsx"
+      ],
+      "invariants": [
+        "심볼 강화 비용 테이블 및 지역별 보스 추가 데미지 매핑을 함께 확인한다."
+      ]
+    },
+    {
+      "id": "homework",
+      "name": "일간/주간 숙제 · 초기화 주기 · 공유 한도",
+      "defaultBump": "patch",
+      "minorWhen": "신규 주간/일간 숙제 콘텐츠 추가 또는 스케줄러 구조 개편",
+      "keywords": [
+        "몬스터파크",
+        "익스트림 몬스터파크",
+        "에픽 던전",
+        "하이마운틴",
+        "앵글러 컴퍼니",
+        "악몽선경",
+        "아즈모스 협곡",
+        "지하 수로",
+        "플래그 레이스",
+        "길드 주간 미션",
+        "유니온 드래곤",
+        "일일 퀘스트",
+        "주간 퀘스트",
+        "초기화 시각",
+        "목요일 자정",
+        "메이플 스케줄러"
+      ],
+      "files": [
+        "src/renderer/src/utils/homework.ts",
+        "src/renderer/src/utils/homeworkIcons.ts",
+        "src/shared/kstTime.ts",
+        "src/main/resetScheduler.ts"
+      ],
+      "invariants": [
+        "숙제 공유 단위(character/world/guild/nexon) 및 최대 횟수(maxCount) 변경 시 homework.ts와 테스트를 갱신한다."
+      ]
+    },
+    {
+      "id": "enhancement",
+      "name": "스타포스 · 잠재능력 · 에디셔널 · 영혼의 증폭 확률/비용",
+      "defaultBump": "patch",
+      "minorWhen": "신규 강화 시스템 또는 신규 스타포스 상한 추가",
+      "keywords": [
+        "스타포스",
+        "스타포스 강화",
+        "성공 확률",
+        "파괴 확률",
+        "파괴 방지",
+        "스타캐치",
+        "샤이닝 스타포스",
+        "잠재능력",
+        "에디셔널 잠재능력",
+        "큐브",
+        "미라클 타임",
+        "영혼의 증폭",
+        "소울 잠재능력",
+        "천장",
+        "확률 조정"
+      ],
+      "files": [
+        "src/renderer/src/components/EnhanceHistory/lib/probability.ts",
+        "src/renderer/src/components/EnhanceHistory/lib/starforce.ts",
+        "src/renderer/src/components/EnhanceHistory/lib/starforceCalculator.ts",
+        "src/renderer/src/components/EnhanceHistory/lib/potential.ts",
+        "src/renderer/src/components/EnhanceHistory/lib/potentialCalculator.ts",
+        "src/renderer/src/components/EnhanceHistory/lib/soulAmplification.ts",
+        "src/main/lib/potentialProbability.ts"
+      ],
+      "invariants": [
+        "확률·비용 공식 변경 시 기댓값 계산기 테스트를 반드시 갱신하고, 이벤트성 일시 할인(썬데이)과 영구 패치를 구분한다."
+      ]
+    },
+    {
+      "id": "character_spec",
+      "name": "유니온 · 링크 스킬 · 직업 · 세트 효과 · HEXA/V 매트릭스 · 월드",
+      "defaultBump": "patch",
+      "minorWhen": "신규 직업·신규 월드·최대 레벨 확장·유니온 신규 등급 추가",
+      "keywords": [
+        "신규 직업",
+        "유니온 등급",
+        "공격대원 수",
+        "유니온 아티팩트",
+        "유니온 챔피언",
+        "링크 스킬",
+        "세트 효과",
+        "최대 레벨",
+        "레벨 제한 확장",
+        "HEXA 매트릭스",
+        "헥사 스탯",
+        "챌린저스 월드",
+        "스페셜 월드",
+        "신규 월드"
+      ],
+      "files": [
+        "src/renderer/src/utils/unionInfo.ts",
+        "src/renderer/src/utils/linkSkillClass.ts",
+        "src/renderer/src/utils/linkSkillLevel.ts",
+        "src/renderer/src/utils/linkSkillPreset.ts",
+        "src/renderer/src/utils/setEffect.ts",
+        "src/renderer/src/utils/characterCoreRegistry.ts",
+        "src/renderer/src/utils/worldIcon.ts"
+      ],
+      "invariants": [
+        "신규 월드 아이콘이 필요하면 requires_manual_assets: true로 표시한다.",
+        "단순 스킬 데미지 계수 밸런스 패치는 앱에 영향이 없으므로 무시한다."
+      ]
+    },
+    {
+      "id": "events_sunday",
+      "name": "썬데이 메이플 · 이벤트 공지 파싱",
+      "defaultBump": "patch",
+      "minorWhen": "공지 형식 개편으로 파서 구조 변경",
+      "keywords": [
+        "썬데이 메이플",
+        "스페셜 썬데이"
+      ],
+      "files": [
+        "src/renderer/src/utils/sundayMapleNotice.ts",
+        "src/renderer/src/utils/eventNotices.ts",
+        "src/shared/eventNotice.ts"
+      ],
+      "invariants": [
+        "일회성 썬데이 혜택 자체는 앱 코드 수정 대상이 아니며, 파싱 패턴이 깨지는 형식 변경만 수정 대상으로 본다."
+      ]
+    },
+    {
+      "id": "openapi",
+      "name": "넥슨 Open API 엔드포인트 · 응답 스키마 · 에러 코드",
+      "defaultBump": "patch",
+      "minorWhen": "신규 Open API 엔드포인트 연동 추가",
+      "keywords": [
+        "Open API",
+        "오픈 API",
+        "OPENAPI",
+        "엔드포인트",
+        "응답 필드",
+        "API 변경",
+        "스케줄러 API"
+      ],
+      "files": [
+        "src/main/lib/nexonClient.ts",
+        "src/main/lib/nexonResponse.ts",
+        "src/main/lib/nexonErrors.ts",
+        "src/main/lib/nexonIdentifiers.ts",
+        "src/shared/types.ts",
+        "src/shared/nexonErrorCode.ts"
+      ],
+      "invariants": [
+        "넥슨 Open API 규칙(KST 날짜, 재시도 코드 구분, 키/OCID 보호, 응답 검증)을 반드시 준수한다."
+      ]
+    }
+  ]
+}

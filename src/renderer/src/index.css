@@ -1,0 +1,2050 @@
+@import 'tailwindcss';
+@import './design-system/theme.css';
+@import './design-system/themes.css';
+@custom-variant dark (&:is(.dark, .dark *));
+
+/* 앱 기본 글꼴: 메이플스토리체 Light (넥슨 공식 배포 TTF 원본, brand.nexon.com — 저작권 (주)넥슨코리아).
+   앱에 넣어 두므로 처음 설치한 PC에서도 그대로 보인다. 설치한 메이플스토리체(Light 한 벌)를 고르던 때와 같은
+   모양이 되도록 한 굵기로만 등록한다 — semibold 이상은 브라우저가 Light를 굵게 그린다.
+   설정 > 글꼴에서 고른 글꼴은 <html> 인라인 font-family로 이보다 앞선다 (utils/font.ts) */
+@font-face {
+  font-family: 'Maplestory';
+  src: url('./assets/fonts/MaplestoryLight.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@theme {
+  --font-sans:
+    'Maplestory', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Segoe UI Symbol', 'Noto Color Emoji';
+  /* 아주 넓은 창(1796px = 페이지 영역 1740px + 사이드바 56px): 대시보드 캐릭터 카드 2열.
+     min-[…px]: 임의 값은 md:·xl: 같은 이름 있는 구간보다 앞에 놓여 덮이므로 이름을 붙여 둔다 */
+  --breakpoint-3xl: 112.25rem;
+}
+
+/* 테스트 파일의 클래스 문자열(디자인 시스템 원본 대조용 등)이 앱 CSS에 들어가지 않게 한다 */
+@source not './**/*.test.ts';
+
+/* 네이티브 UI(드롭다운 목록, 폼 컨트롤, 포커스 링)가 앱 테마를 따르게 한다.
+   지정하지 않으면 다크 모드에서도 select 팝업이 밝은 색으로 그려져,
+   펼칠 때 입력칸 아래에 흰 선이 스치듯 보인다. */
+:root {
+  color-scheme: light;
+  /* 메인 창 제목 표시줄(맨 위 창 끌기 영역) 높이 — Windows가 알려 주는 창 버튼 영역(titleBarOverlay) 높이라
+     확대·축소해도 창 버튼과 맞고, 창 버튼 영역이 없는 창(사냥 위젯)에서는 0이다.
+     전체 화면에서는 창 버튼만 사라지고 이 높이는 그대로라 L자 틀이 유지된다 (E2E titleBar TB4) */
+  --title-bar-height: env(titlebar-area-height, 0px);
+}
+
+/* 화면 전체를 덮는 모달 배경(fixed inset-0)은 바깥 여백을 받지 않는다. space-y-* 목록 안에 놓이면
+   마지막이 아닌 자식에 붙는 아래쪽 여백만큼 배경이 짧아져, 창 아래에 블러·어둡게 처리되지 않는 띠가 남는다 */
+[class~='fixed'][class~='inset-0'] {
+  margin: 0;
+}
+
+/* 화면 전체를 덮는 모달 배경은 제목 표시줄 아래부터 덮는다 — 창 버튼(Windows가 그림)은 덮을 수 없으므로 제목 표시줄 전체를 그대로 두고,
+   제목 표시줄은 모달이 떠 있어도 창 끌기를 받는다. 시작 화면처럼 창 전체를 덮어야 하는 것은 data-covers-title-bar로 뺀다 */
+[class~='fixed'][class~='inset-0']:not([data-covers-title-bar]) {
+  top: var(--title-bar-height);
+}
+
+html.dark {
+  color-scheme: dark;
+  /* 가계부 도넛 카테고리 색을 다크 밝기·채도로 (utils/ledgerCategories.ts chartColor) */
+  --chart-dark: 1;
+}
+
+/* 브라우저 기본 포커스 링은 color-scheme을 따라 다크 모드에서 흰색으로 그려져
+   요소를 감싸는 흰 테두리처럼 보인다.
+   마우스로 눌렀을 때는 감추고, 키보드 탐색(:focus-visible)에서만 앱 색으로 표시한다. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--app-focus-ring, #3b82f6);
+  outline-offset: 2px;
+}
+
+/* 앱 내 모든 이미지 드래그 방지 */
+img,
+svg {
+  -webkit-user-drag: none;
+}
+
+/* 커스텀 스크롤바 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--app-scrollbar-thumb, #cbd5e1);
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--app-scrollbar-thumb-hover, #94a3b8);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: var(--app-scrollbar-thumb-active, #64748b);
+}
+
+/* 다크 화면 팔레트 테마(미드나잇·어두운 커스텀)는 같은 --app-scrollbar-* 변수에 어두운 값을 둔다 */
+.dark ::-webkit-scrollbar-thumb {
+  background: var(--app-scrollbar-thumb, #475569);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: var(--app-scrollbar-thumb-hover, #64748b);
+}
+
+.dark ::-webkit-scrollbar-thumb:active {
+  background: var(--app-scrollbar-thumb-active, #94a3b8);
+}
+
+/* ==========================================================================
+   🎮 Modern Gaming Glassmorphism & Skeuomorphic Design System Tokens
+   ========================================================================== */
+
+/* 1. Glass Surfaces (표면 및 컨테이너) */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.04);
+}
+
+.dark .glass-panel {
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.dark .glass-card {
+  background: rgba(30, 41, 59, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+}
+
+.glass-card:hover {
+  border-color: rgba(99, 102, 241, 0.35);
+  box-shadow: 0 8px 24px -4px rgba(99, 102, 241, 0.12);
+}
+
+.dark .glass-card:hover {
+  border-color: rgba(129, 140, 248, 0.3);
+  border-top-color: rgba(255, 255, 255, 0.25);
+  box-shadow:
+    0 8px 28px -4px rgba(0, 0, 0, 0.5),
+    0 0 16px rgba(99, 102, 241, 0.15);
+}
+
+.glass-modal {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+
+.dark .glass-modal {
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.75);
+}
+
+/* 2. Tactile Controls & Skeuomorphic Details (물리적 조작감) */
+.btn-tactile {
+  transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.btn-tactile:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+.btn-tactile-metal {
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+  border: 1px solid #475569;
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.btn-tactile-metal:active {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* 3. 난이도 뱃지 림라이트 & 하이라이트 (가독성 보조) */
+.badge-rimlight {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* 4. 골드 그라디언트 & 글로우 텍스트 (메소 / 수익) */
+.text-gold-gradient {
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 50%, #d97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 5. 클리어 스탬프 & 마이크로 애니메이션 */
+@keyframes clear-stamp-slam {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(-24deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.95) rotate(-11deg);
+  }
+  80% {
+    transform: scale(1.05) rotate(-13deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-12deg);
+  }
+}
+
+/* 애니메이션 없이 표시할 때도 도장이 찍힌 최종 각도를 유지한다 */
+.stamp-rest {
+  transform: rotate(-12deg);
+}
+
+.animate-clear-stamp {
+  animation: clear-stamp-slam 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center center;
+}
+
+.clear-stamp-seal {
+  /* 기울인 도장을 따로 한 장으로 그려 GPU가 돌리게 한다 — 기울인 채 그림자·테두리를 그리면 처음 펼칠 때 느리다 */
+  will-change: transform;
+  border: 2px solid #22c55e;
+  outline: 1.5px solid rgba(34, 197, 94, 0.6);
+  outline-offset: 2.5px;
+  color: #ffffff;
+  background: radial-gradient(circle, rgba(6, 78, 59, 0.92) 0%, rgba(2, 44, 34, 0.96) 100%);
+  /* 번짐이 큰 그림자·글자 빛은 카드를 처음 펼칠 때 그리는 비용이 커서 얇게 둔다 (첫 펼침 버벅임) */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(34, 197, 94, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  font-family: inherit;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+
+.locked-stamp-seal {
+  /* 기울인 도장을 따로 한 장으로 그려 GPU가 돌리게 한다 — 기울인 채 그림자·테두리를 그리면 처음 펼칠 때 느리다 */
+  will-change: transform;
+  border: 2px solid #f59e0b;
+  outline: 1.5px solid rgba(245, 158, 11, 0.6);
+  outline-offset: 2.5px;
+  color: #ffffff;
+  background: radial-gradient(circle, rgba(120, 53, 15, 0.92) 0%, rgba(69, 26, 3, 0.96) 100%);
+  /* 번짐이 큰 그림자·글자 빛은 카드를 처음 펼칠 때 그리는 비용이 커서 얇게 둔다 (첫 펼침 버벅임) */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(245, 158, 11, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  font-family: inherit;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+
+@keyframes progress-fill {
+  0% {
+    width: 0;
+  }
+  100% {
+    width: var(--target-width);
+  }
+}
+
+.animate-progress-fill {
+  animation: progress-fill 0.9s ease-out;
+  transform-origin: left center;
+  will-change: width;
+}
+
+@keyframes loading-marquee {
+  0% {
+    transform: translateX(-130%);
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(320%);
+    opacity: 0.5;
+  }
+}
+
+.loading-marquee {
+  animation: loading-marquee 1.35s ease-in-out infinite;
+}
+
+@keyframes loading-dot {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0) scale(0.86);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-6px) scale(1);
+    opacity: 1;
+  }
+}
+
+.loading-dot {
+  animation: loading-dot 1s ease-in-out infinite;
+}
+
+/* 조회·새로고침 버튼 화살표 (Common/RefreshSpinIcon): 천천히 출발해 빨라졌다 멈추듯 한 바퀴씩 돈다 */
+@keyframes refresh-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-refresh-spin {
+  animation: refresh-spin 0.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes card-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-in {
+  animation: card-fade-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--card-delay, 0ms);
+}
+
+/* 목록에 새로 추가된 줄 (hooks/useFreshIds): 위에서 살짝 미끄러져 들어온다. 처음부터 있던 줄은 움직이지 않는다.
+   fill-mode는 backwards — 끝난 뒤 transform이 남으면 그 줄 안의 fixed 요소가 화면 대신 줄을 기준으로 놓인다 */
+@keyframes row-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-row-enter {
+  animation: row-enter 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-row-enter {
+    animation: none;
+  }
+}
+
+/* 대시보드 목표 카드 넘기기 (Dashboard GoalCardSlot): 배경은 칸에 고정이고 카드 내용만 반쯤 밀리며 흐려지고 나타난다.
+   다음(▶)은 오른쪽에서 들어오고 왼쪽으로 나간다, 이전(◀)은 반대.
+   들어오는 카드는 backwards(끝나면 transform 없음), 나가는 카드는 forwards로 화면 밖에 둔 채 숨긴다 */
+@keyframes goal-slide-in-next {
+  0% {
+    opacity: 0;
+    transform: translateX(50%);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes goal-slide-in-prev {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes goal-slide-out-next {
+  0% {
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes goal-slide-out-prev {
+  0% {
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(50%);
+  }
+}
+
+.animate-goal-in-next {
+  animation: goal-slide-in-next 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.animate-goal-in-prev {
+  animation: goal-slide-in-prev 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.animate-goal-out-next {
+  animation: goal-slide-out-next 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-goal-out-prev {
+  animation: goal-slide-out-prev 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-goal-in-next,
+  .animate-goal-in-prev {
+    animation: none;
+  }
+  /* 움직임을 줄이면 나가는 카드는 바로 숨긴다 */
+  .animate-goal-out-next,
+  .animate-goal-out-prev {
+    animation: none;
+    visibility: hidden;
+  }
+}
+
+/* 오른쪽 아래 알림 (Common/NoticeToast): 아래에서 살짝 떠오른다 */
+@keyframes toast-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-toast-enter {
+  animation: toast-enter 0.25s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-enter {
+    animation: none;
+  }
+}
+
+/* ── 대시보드 펫 (components/Pet) ──
+   위치는 PetOverlay가 transform으로, 상태(data-pet-mode: idle·walk·jump·fall·drag)와 방향(data-pet-facing: 1·-1)은
+   data 속성으로 정한다. 설정 화면 미리보기도 data-pet-mode="idle"을 붙여 같은 숨쉬기 애니메이션을 쓴다 */
+.pet-sprite {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 36px;
+  height: 36px;
+  will-change: transform;
+  /* 레이어는 클릭을 통과시키고 펫만 마우스로 잡는다 */
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.pet-sprite[data-pet-mode='drag'] {
+  cursor: grabbing;
+}
+
+.pet-sprite:not([data-pet-mode]) {
+  visibility: hidden;
+}
+
+.pet-flip,
+.pet-motion {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+}
+
+[data-pet-facing='-1'] .pet-flip {
+  transform: scaleX(-1);
+}
+
+[data-pet-mode='idle'] .pet-motion {
+  animation: pet-breathe var(--pet-idle-ms, 1600ms) ease-in-out infinite;
+}
+
+[data-pet-mode='walk'] .pet-motion {
+  animation: pet-hop var(--pet-move-ms, 420ms) ease-in-out infinite;
+}
+
+[data-pet-mode='jump'] .pet-motion {
+  transform: scale(0.92, 1.1);
+}
+
+[data-pet-mode='fall'] .pet-motion {
+  transform: scale(0.95, 1.06);
+}
+
+/* 물속 마을·공중 부유 유영: 기본 살랑임 */
+[data-pet-mode='swim'] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-swim var(--pet-move-ms, 1800ms) ease-in-out infinite;
+}
+
+/* ── 펫별 고유 모션 (data-pet-motion: petBehaviors.ts) ── */
+/* crawl: 달팽이·이블아이 — 지면에 붙어 스르륵 늘어나며 기어감 */
+[data-pet-mode='idle'][data-pet-motion='crawl'] .pet-motion {
+  animation: pet-crawl-idle var(--pet-idle-ms, 2200ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='crawl'] .pet-motion {
+  animation: pet-crawl-walk var(--pet-move-ms, 760ms) ease-in-out infinite;
+}
+
+/* jelly: 슬라임·주황버섯·핑크빈 — 말랑하게 눌렸다 통통 튀어 오름 */
+[data-pet-mode='idle'][data-pet-motion='jelly'] .pet-motion {
+  animation: pet-jelly-idle var(--pet-idle-ms, 1400ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='jelly'] .pet-motion {
+  animation: pet-jelly-walk var(--pet-move-ms, 440ms) cubic-bezier(0.35, 0, 0.25, 1) infinite;
+}
+
+/* trot: 리본돼지·와일드보어·블루 켄타우로스 — 앞으로 기울여 경쾌하게 질주 */
+[data-pet-mode='idle'][data-pet-motion='trot'] .pet-motion {
+  animation: pet-trot-idle var(--pet-idle-ms, 1300ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='trot'] .pet-motion {
+  animation: pet-trot-walk var(--pet-move-ms, 300ms) ease-in-out infinite;
+}
+
+/* waddle: 페페·스쿠버 페페·카투스 — 좌우로 뒤뚱뒤뚱 흔들며 걸음 */
+[data-pet-mode='idle'][data-pet-motion='waddle'] .pet-motion {
+  animation: pet-waddle-idle var(--pet-idle-ms, 1700ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='waddle'] .pet-motion {
+  animation: pet-waddle-walk var(--pet-move-ms, 540ms) ease-in-out infinite;
+}
+
+/* stomp: 스텀프·예티·혼테일·자쿰 — 묵직하게 쿵쿵 발을 내디딤 */
+[data-pet-mode='idle'][data-pet-motion='stomp'] .pet-motion {
+  animation: pet-stomp-idle var(--pet-idle-ms, 2300ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='stomp'] .pet-motion {
+  animation: pet-stomp-walk var(--pet-move-ms, 700ms) ease-in-out infinite;
+}
+
+/* stride: 추억의 사제 — 차분하고 고요한 보폭으로 지면을 거닒 */
+[data-pet-mode='idle'][data-pet-motion='stride'] .pet-motion {
+  animation: pet-stride-idle var(--pet-idle-ms, 2400ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='stride'] .pet-motion {
+  animation: pet-stride-walk var(--pet-move-ms, 680ms) ease-in-out infinite;
+}
+
+/* bound: 모래토끼·도라지·판다 — 웅크렸다 높고 재빠르게 도약 */
+[data-pet-mode='idle'][data-pet-motion='bound'] .pet-motion {
+  animation: pet-bound-idle var(--pet-idle-ms, 1300ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='bound'] .pet-motion {
+  animation: pet-bound-walk var(--pet-move-ms, 380ms) ease-out infinite;
+}
+
+/* clockwork: 팬더테니·로보토이 — 태엽 장난감처럼 똑딱이며 절도 있게 행진 */
+[data-pet-mode='idle'][data-pet-motion='clockwork'] .pet-motion {
+  animation: pet-clockwork-idle var(--pet-idle-ms, 1500ms) ease-in-out infinite;
+}
+[data-pet-mode='walk'][data-pet-motion='clockwork'] .pet-motion {
+  animation: pet-clockwork-walk var(--pet-move-ms, 400ms) ease-in-out infinite;
+}
+
+/* flap: 스티지·레드 와이번·주니어 발록 — 날개를 작고 차분하게 저으며 비행 */
+[data-pet-mode='idle'][data-pet-motion='flap'] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-flap var(--pet-idle-ms, 1200ms) ease-in-out infinite;
+}
+[data-pet-mode='swim'][data-pet-motion='flap'] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-flap var(--pet-move-ms, 960ms) ease-in-out infinite;
+}
+
+/* float: 루나 픽시·호문쿨루 — 신비롭게 둥실 공중 부양 */
+[data-pet-mode='idle'][data-pet-motion='float'] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-float var(--pet-idle-ms, 2200ms) ease-in-out infinite;
+}
+[data-pet-mode='swim'][data-pet-motion='float'] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-float var(--pet-move-ms, 1900ms) ease-in-out infinite;
+}
+
+/* glide: 버블피쉬·피아누스 — 꼬리를 살랑이며 부드럽게 유영 */
+[data-pet-mode='idle'][data-pet-motion='glide'] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-glide var(--pet-idle-ms, 1900ms) ease-in-out infinite;
+}
+[data-pet-mode='swim'][data-pet-motion='glide'] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-glide var(--pet-move-ms, 1600ms) ease-in-out infinite;
+}
+
+@keyframes pet-swim {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(5deg);
+  }
+}
+
+@keyframes pet-crawl-idle {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.06, 0.94);
+  }
+}
+
+@keyframes pet-crawl-walk {
+  0%,
+  100% {
+    transform: scale(0.92, 1.07);
+  }
+  50% {
+    transform: scale(1.13, 0.89);
+  }
+}
+
+@keyframes pet-jelly-idle {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  45% {
+    transform: scale(1.1, 0.9);
+  }
+  75% {
+    transform: scale(0.95, 1.06);
+  }
+}
+
+@keyframes pet-jelly-walk {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.12, 0.86);
+  }
+  45% {
+    transform: translateY(-6px) scale(0.89, 1.14);
+  }
+  80% {
+    transform: translateY(-1px) scale(1.05, 0.94);
+  }
+}
+
+@keyframes pet-trot-idle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  40% {
+    transform: translateY(-1.5px) rotate(3deg) scale(1.03, 0.97);
+  }
+}
+
+@keyframes pet-trot-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(5deg) scale(1.04, 0.95);
+  }
+  50% {
+    transform: translateY(-4px) rotate(1deg) scale(0.96, 1.05);
+  }
+}
+
+@keyframes pet-waddle-idle {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes pet-waddle-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-9deg);
+  }
+  25% {
+    transform: translateY(-2.5px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(0) rotate(9deg);
+  }
+  75% {
+    transform: translateY(-2.5px) rotate(0deg);
+  }
+}
+
+@keyframes pet-stomp-idle {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.05, 0.95);
+  }
+}
+
+@keyframes pet-stomp-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg) scale(1.07, 0.92);
+  }
+  30% {
+    transform: translateY(-2px) rotate(0deg) scale(0.98, 1.03);
+  }
+  55% {
+    transform: translateY(0) rotate(4deg) scale(1.07, 0.92);
+  }
+  80% {
+    transform: translateY(-2px) rotate(0deg) scale(0.98, 1.03);
+  }
+}
+
+@keyframes pet-stride-idle {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.03, 0.97);
+  }
+}
+
+@keyframes pet-stride-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  25% {
+    transform: translateY(-1.5px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(0) rotate(2deg);
+  }
+  75% {
+    transform: translateY(-1.5px) rotate(0deg);
+  }
+}
+
+@keyframes pet-bound-idle {
+  0%,
+  70%,
+  100% {
+    transform: scale(1, 1);
+  }
+  85% {
+    transform: scale(1.08, 0.91);
+  }
+}
+
+@keyframes pet-bound-walk {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.09, 0.89);
+  }
+  45% {
+    transform: translateY(-7px) rotate(6deg) scale(0.92, 1.11);
+  }
+}
+
+@keyframes pet-clockwork-idle {
+  0%,
+  38%,
+  100% {
+    transform: rotate(0deg) scale(1, 1);
+  }
+  48% {
+    transform: rotate(-5deg) scale(1.02, 0.98);
+  }
+  62% {
+    transform: rotate(5deg) scale(1.02, 0.98);
+  }
+}
+
+@keyframes pet-clockwork-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(6deg);
+  }
+}
+
+@keyframes pet-flap {
+  0%,
+  100% {
+    transform: translateY(1px) scale(0.99, 1.02) rotate(1.5deg);
+  }
+  50% {
+    transform: translateY(-1.8px) scale(1.02, 0.98) rotate(-1.5deg);
+  }
+}
+
+@keyframes pet-float {
+  0%,
+  100% {
+    transform: translateY(2px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+
+@keyframes pet-glide {
+  0%,
+  100% {
+    transform: translateY(1.5px) rotate(-5deg) scaleX(1.04);
+  }
+  50% {
+    transform: translateY(-3.5px) rotate(5deg) scaleX(0.96);
+  }
+}
+
+/* 잡혀 있는 동안 위쪽을 축으로 대롱대롱 흔들린다 (개별 모션보다 우선) */
+.pet-sprite[data-pet-mode='drag'] .pet-motion {
+  transform-origin: 50% 0;
+  animation: pet-dangle 0.5s ease-in-out infinite alternate;
+}
+
+/* 환산 포인트가 오르면 제자리에서 뛰며 한 바퀴 돈다 (PetHabitat CHEER_SPIN_MS와 같게, 개별 모션보다 우선) */
+.pet-sprite[data-pet-cheer][data-pet-mode] .pet-motion {
+  transform-origin: 50% 50%;
+  animation: pet-cheer 0.7s ease-out;
+}
+
+/* 오른 양 말풍선: 펫 머리 위로 떠오르며 사라진다 (PetHabitat CHEER_BUBBLE_MS와 같게) */
+.pet-cheer-bubble {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  margin-bottom: 4px;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: pet-cheer-bubble 1.6s ease-out forwards;
+}
+
+/* 대시보드 환산 포인트 숫자가 오르면 톡 튄다 */
+.point-rise-pop {
+  display: inline-block;
+  transform-origin: left center;
+  animation: point-rise-pop 0.6s ease-out;
+}
+
+@keyframes pet-cheer {
+  0% {
+    transform: rotate(0deg) scale(1, 1);
+  }
+  15% {
+    transform: rotate(0deg) scale(1.12, 0.85);
+  }
+  70% {
+    transform: rotate(360deg) scale(1.08, 1.08);
+  }
+  100% {
+    transform: rotate(360deg) scale(1, 1);
+  }
+}
+
+@keyframes pet-cheer-bubble {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.7);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.08);
+  }
+  25% {
+    transform: translate(-50%, 0) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(1);
+  }
+}
+
+@keyframes point-rise-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.08);
+    text-shadow: 0 0 12px rgba(255, 255, 255, 0.75);
+  }
+}
+
+.pet-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-blink 4.2s ease-in-out infinite;
+}
+
+@keyframes pet-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.05, 0.95);
+  }
+}
+
+@keyframes pet-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-3px) scale(0.96, 1.04);
+  }
+}
+
+@keyframes pet-dangle {
+  from {
+    transform: rotate(-9deg) scale(0.97, 1.05);
+  }
+  to {
+    transform: rotate(9deg) scale(0.97, 1.05);
+  }
+}
+
+/* 마을 하늘의 구름: 좌우로 천천히 흘러간다 */
+.pet-cloud {
+  animation: pet-cloud-drift 20s ease-in-out infinite alternate;
+}
+
+@keyframes pet-cloud-drift {
+  from {
+    transform: translateX(-14px);
+  }
+  to {
+    transform: translateX(14px);
+  }
+}
+
+/* 마을 날씨 (petScenery.tsx Weather): 지나가는 거리(--travel)만큼 내리고(fall) · 불고(blow) · 떠오른다(rise) */
+.pet-weather-fall {
+  animation: pet-weather-fall 7s linear infinite;
+}
+
+.pet-weather-blow {
+  animation: pet-weather-blow 5s linear infinite;
+}
+
+.pet-weather-rise {
+  animation: pet-weather-rise 8s ease-in infinite;
+}
+
+/* 아리안트 태양: 햇살이 천천히 돌고 빛무리가 숨쉬듯 커졌다 작아진다 */
+.pet-sun-rays {
+  animation: pet-sun-spin 40s linear infinite;
+}
+
+.pet-sun-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-sun-pulse 3s ease-in-out infinite;
+}
+
+/* 아리안트 아지랑이: 지면 위로 피어오르며 사라진다 */
+.pet-heat-haze {
+  animation: pet-heat-haze 3s ease-out infinite;
+}
+
+@keyframes pet-sun-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pet-sun-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.55;
+  }
+}
+
+@keyframes pet-heat-haze {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  30% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(2px, -14px);
+  }
+}
+
+/* 꽃잎·나뭇잎은 내려오며 빙글빙글 돈다 */
+.pet-weather-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-weather-spin 2.4s linear infinite;
+}
+
+@keyframes pet-weather-fall {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(6px, calc(var(--travel) * 0.25));
+  }
+  50% {
+    transform: translate(-4px, calc(var(--travel) * 0.5));
+  }
+  75% {
+    transform: translate(5px, calc(var(--travel) * 0.75));
+  }
+  100% {
+    transform: translate(0, var(--travel));
+  }
+}
+
+@keyframes pet-weather-blow {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(calc(var(--travel) * 0.5), -4px);
+  }
+  100% {
+    transform: translate(var(--travel), 2px);
+  }
+}
+
+@keyframes pet-weather-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(6px, calc(var(--travel) * -0.4));
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-4px, calc(var(--travel) * -0.8));
+  }
+}
+
+@keyframes pet-weather-spin {
+  0% {
+    transform: rotate(0deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(180deg) scaleX(0.4);
+  }
+  100% {
+    transform: rotate(360deg) scaleX(1);
+  }
+}
+
+/* 엘리니아 반딧불·엘나스 반짝이 */
+.pet-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-twinkle 2.6s ease-in-out infinite;
+}
+
+@keyframes pet-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pet-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* 아쿠아리움 물속 빛줄기가 천천히 밝아졌다 어두워진다 */
+.pet-ray {
+  animation: pet-ray-pulse 6s ease-in-out infinite alternate;
+}
+
+@keyframes pet-ray-pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-sprite[data-pet-cheer][data-pet-mode] .pet-motion,
+  [data-pet-mode][data-pet-motion] .pet-motion,
+  .pet-sprite[data-pet-mode] .pet-motion,
+  [data-pet-mode='swim'] .pet-motion,
+  .pet-ray,
+  .pet-motion,
+  .pet-eye,
+  .pet-twinkle,
+  .pet-cheer-bubble,
+  .point-rise-pop,
+  .pet-cloud,
+  .pet-sun-rays,
+  .pet-sun-core {
+    animation: none !important;
+  }
+
+  /* 날씨(눈·꽃잎·아지랑이 등)는 멈춰 있으면 어색하니 숨긴다 */
+  .pet-weather {
+    display: none;
+  }
+}
+
+/* ─── 프로필 배경 효과 (업적 보상, components/Dashboard/pillSkins.ts) ─── */
+
+/* 보상 배경 색 — 테마(팔레트·커스텀 테마)가 바꿔 끼우는 Tailwind 색 변수를 쓰지 않고, 밝은·어두운 화면과도 상관없이
+   배경마다 한 가지 모습으로 고정한다 (Tailwind v4 기본 팔레트 oklch, oklab 섞기). 반투명 바탕은 바탕색과 미리 섞어 불투명하게 둔다.
+   밝기(pill-tone-light·dark)는 components/Dashboard/pillSkins.ts가 정하고, 알약 글자색도 그 밝기를 따른다 */
+
+.pill-skin-rare {
+  border: 1px solid oklch(82.8% 0.111 230.318);
+  background-image: linear-gradient(to right in oklab, oklch(97.7% 0.013 236.62), #ffffff, #ffffff);
+  box-shadow: 0 1px 2px 0 color-mix(in oklab, oklch(90.1% 0.058 230.902) 60%, transparent);
+}
+
+.pill-skin-epic {
+  border: 1px solid oklch(81.1% 0.111 293.571);
+  background-image: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, oklch(94.3% 0.029 294.588) 80%, #ffffff),
+    #ffffff,
+    #ffffff
+  );
+  box-shadow:
+    0 1px 3px 0 color-mix(in oklab, oklch(89.4% 0.057 293.283) 60%, transparent),
+    0 1px 2px -1px color-mix(in oklab, oklch(89.4% 0.057 293.283) 60%, transparent);
+}
+
+.pill-skin-unique {
+  border: 1px solid oklch(87.9% 0.169 91.605);
+  background-image: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, oklch(96.2% 0.059 95.617) 80%, #ffffff),
+    color-mix(in oklab, oklch(98.7% 0.026 102.212) 70%, #ffffff),
+    #ffffff
+  );
+  box-shadow:
+    0 1px 3px 0 color-mix(in oklab, oklch(92.4% 0.12 95.746) 70%, transparent),
+    0 1px 2px -1px color-mix(in oklab, oklch(92.4% 0.12 95.746) 70%, transparent);
+}
+
+.pill-skin-legendary {
+  border: 1px solid oklch(76.5% 0.177 163.223);
+  background-image: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, oklch(95% 0.052 163.051) 80%, #ffffff),
+    color-mix(in oklab, oklch(98.6% 0.031 120.757) 70%, #ffffff),
+    #ffffff
+  );
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(90.5% 0.093 164.15) 70%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(90.5% 0.093 164.15) 70%, transparent);
+}
+
+.pill-skin-arcane {
+  border: 1px solid color-mix(in oklab, oklch(58.5% 0.233 277.117) 60%, transparent);
+  background-image: linear-gradient(
+    to right in oklab,
+    oklch(25.7% 0.09 281.288),
+    color-mix(in oklab, oklch(29.3% 0.136 325.661) 60%, oklch(21% 0.034 264.665)),
+    color-mix(in oklab, oklch(20.8% 0.042 265.755) 90%, oklch(21% 0.034 264.665))
+  );
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(40.1% 0.17 325.612) 40%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(40.1% 0.17 325.612) 40%, transparent);
+}
+
+.pill-skin-authentic {
+  border: 1px solid oklch(77.7% 0.152 181.912);
+  background-image: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, oklch(95.3% 0.051 180.801) 80%, #ffffff),
+    color-mix(in oklab, oklch(98.7% 0.022 95.277) 80%, #ffffff),
+    #ffffff
+  );
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(91% 0.096 180.426) 70%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(91% 0.096 180.426) 70%, transparent);
+}
+
+.pill-skin-pitch {
+  border: 1px solid color-mix(in oklab, oklch(76.9% 0.188 70.08) 70%, transparent);
+  background-image: linear-gradient(
+    to right in oklab,
+    #000000,
+    oklch(14.1% 0.005 285.823),
+    oklch(21% 0.006 285.885)
+  );
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(76.9% 0.188 70.08) 20%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(76.9% 0.188 70.08) 20%, transparent);
+}
+
+.pill-skin-spring {
+  border: 1px solid oklch(82.3% 0.12 346.018);
+  background-image: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, oklch(96.7% 0.067 122.328) 80%, #ffffff),
+    oklch(97.1% 0.014 343.198),
+    #ffffff
+  );
+  box-shadow: 0 1px 2px 0 color-mix(in oklab, oklch(89.9% 0.061 343.231) 60%, transparent);
+}
+
+.pill-skin-summer {
+  border: 1px solid oklch(86.5% 0.127 207.078);
+  background-image: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, oklch(95.6% 0.045 203.388) 80%, #ffffff),
+    oklch(97.7% 0.013 236.62),
+    #ffffff
+  );
+  box-shadow:
+    0 1px 3px 0 color-mix(in oklab, oklch(91.7% 0.08 205.041) 60%, transparent),
+    0 1px 2px -1px color-mix(in oklab, oklch(91.7% 0.08 205.041) 60%, transparent);
+}
+
+.pill-skin-autumn {
+  border: 1px solid oklch(75% 0.183 55.934);
+  background-image: linear-gradient(
+    to right in oklab,
+    color-mix(in oklab, oklch(95.4% 0.038 75.164) 90%, #ffffff),
+    color-mix(in oklab, oklch(97.1% 0.013 17.38) 70%, #ffffff),
+    #ffffff
+  );
+  box-shadow:
+    0 1px 3px 0 color-mix(in oklab, oklch(90.1% 0.076 70.697) 70%, transparent),
+    0 1px 2px -1px color-mix(in oklab, oklch(90.1% 0.076 70.697) 70%, transparent);
+}
+
+.pill-skin-winter {
+  border: 1px solid oklch(90.1% 0.058 230.902);
+  background-image: linear-gradient(
+    to right in oklab,
+    oklch(95.1% 0.026 236.824),
+    #ffffff,
+    oklch(97% 0.014 254.604)
+  );
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(90.1% 0.058 230.902) 70%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(90.1% 0.058 230.902) 70%, transparent);
+}
+
+.pill-skin-starlight {
+  border: 1px solid color-mix(in oklab, oklch(67.3% 0.182 276.935) 50%, transparent);
+  background-image: linear-gradient(
+    to right in oklab,
+    oklch(12.9% 0.042 264.695),
+    oklch(25.7% 0.09 281.288),
+    oklch(20.8% 0.042 265.755)
+  );
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(35.9% 0.144 278.697) 50%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(35.9% 0.144 278.697) 50%, transparent);
+}
+
+.pill-skin-radiance {
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(92.4% 0.12 95.746) 70%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(92.4% 0.12 95.746) 70%, transparent);
+}
+
+.pill-skin-maple {
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(83.7% 0.128 66.29) 50%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(83.7% 0.128 66.29) 50%, transparent);
+}
+
+.pill-skin-aurora {
+  box-shadow:
+    0 4px 6px -1px color-mix(in oklab, oklch(90.5% 0.093 164.15) 60%, transparent),
+    0 2px 4px -2px color-mix(in oklab, oklch(90.5% 0.093 164.15) 60%, transparent);
+}
+
+.pill-skin-golden {
+  box-shadow:
+    0 10px 15px -3px color-mix(in oklab, oklch(87.9% 0.169 91.605) 60%, transparent),
+    0 4px 6px -4px color-mix(in oklab, oklch(87.9% 0.169 91.605) 60%, transparent);
+}
+
+/* ── 신규 컨셉 프로필 배경 (16종) ── */
+
+/* 파스텔 구름: 연하늘·솜사탕 핑크 바탕 위 비례 구름 보케 (미니 칩에서도 파스텔 바탕이 유지된다) */
+.pill-skin-pastel-cloud {
+  border: 1px solid #93c5fd;
+  background-image:
+    radial-gradient(12% 36% at 22% 84%, rgb(255 255 255 / 0.85), transparent 72%),
+    radial-gradient(15% 42% at 48% 90%, rgb(255 255 255 / 0.8), transparent 74%),
+    radial-gradient(13% 38% at 74% 84%, rgb(255 255 255 / 0.85), transparent 72%),
+    radial-gradient(10% 30% at 90% 24%, rgb(255 255 255 / 0.72), transparent 72%),
+    linear-gradient(105deg, #d6ecfe 0%, #ede4ff 52%, #fbd7ec 100%);
+  box-shadow:
+    0 2px 6px -1px rgb(147 197 253 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+
+/* 레트로 픽셀: 8비트 휴대용 게임기 액정 색감과 이중 픽셀 림 */
+.pill-skin-retro-pixel {
+  border: 2px solid #0f766e;
+  background-image: linear-gradient(90deg, #ecfdf5 0%, #f0fdf4 55%, #fefce8 100%);
+  box-shadow:
+    inset 0 0 0 2px #ccfbf1,
+    0 2px 0 rgb(15 118 110 / 0.25);
+}
+
+/* 연금술 설계도: 딥 블루프린트 청사진 바탕 + 정밀 모눈 격자 */
+.pill-skin-blueprint {
+  border: 1px solid #7dd3fc;
+  background-image: linear-gradient(105deg, #0b264d 0%, #123b73 55%, #0d2e5c 100%);
+  box-shadow:
+    inset 0 0 0 1px rgb(186 230 253 / 0.28),
+    0 4px 10px -2px rgb(14 116 144 / 0.42);
+}
+
+/* 벚꽃 흩날림: 연분홍 꽃빛 바탕 + 떠다니는 꽃잎 도트 */
+.pill-skin-sakura {
+  border: 1px solid #f9a8d4;
+  background-image: linear-gradient(100deg, #fce7f3 0%, #fff1f2 55%, #ffffff 100%);
+  box-shadow:
+    0 2px 8px -2px rgb(244 114 182 / 0.36),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+}
+
+/* 사막의 신기루: 모래결 사선 패턴 + 금빛 인셋 & 청록 오아시스 테두리 */
+.pill-skin-desert-gold {
+  border: 1px solid #14b8a6;
+  background-image:
+    repeating-linear-gradient(125deg, rgb(245 158 11 / 0.08) 0 6px, transparent 6px 14px),
+    linear-gradient(95deg, #fef3c7 0%, #fffbeb 62%, #ecfeff 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(251 191 36 / 0.65),
+    0 2px 8px -2px rgb(245 158 11 / 0.32);
+}
+
+/* 노을빛 하늘: 보랏빛·로즈·앰버 매직아워 석양 */
+.pill-skin-sunset {
+  border: 1px solid #fb923c;
+  background-image:
+    radial-gradient(28% 72% at 92% 92%, rgb(251 146 60 / 0.2), transparent 72%),
+    linear-gradient(100deg, #211030 0%, #481839 52%, #63221c 100%);
+  box-shadow:
+    0 4px 12px -2px rgb(249 115 22 / 0.38),
+    inset 0 1px 0 rgb(254 215 170 / 0.25);
+}
+
+/* 심해 산호: 깊은 바다와 사선 수중 빛줄기 + 물거품 */
+.pill-skin-deep-sea {
+  border: 1px solid #38bdf8;
+  background-image:
+    linear-gradient(
+      118deg,
+      transparent 52%,
+      rgb(125 211 252 / 0.16) 57%,
+      transparent 63%,
+      rgb(56 189 248 / 0.14) 74%,
+      transparent 82%
+    ),
+    linear-gradient(105deg, #06213f 0%, #093a61 55%, #0c5270 100%);
+  box-shadow:
+    0 4px 12px -2px rgb(14 165 233 / 0.38),
+    inset 0 1px 0 rgb(186 230 253 / 0.28);
+}
+
+/* 안개 숲: 짙은 에메랄드 숲 바탕 + 반딧불 빛망울 */
+.pill-skin-forest-mist {
+  border: 1px solid #34d399;
+  background-image:
+    radial-gradient(90px 30px at 80% 100%, rgb(110 231 183 / 0.22), transparent 75%),
+    linear-gradient(105deg, #072318 0%, #0d3a28 55%, #124d36 100%);
+  box-shadow:
+    0 4px 12px -2px rgb(16 185 129 / 0.35),
+    inset 0 1px 0 rgb(167 243 208 / 0.22);
+}
+
+/* 진홍 불꽃: 흑요석-진홍 화염 + 하단 용암 빛무리 + 불씨 */
+.pill-skin-crimson-flame {
+  border: 1px solid #f97316;
+  background-image:
+    radial-gradient(110px 34px at 72% 105%, rgb(251 146 60 / 0.36), transparent 72%),
+    linear-gradient(105deg, #1b070a 0%, #450d14 55%, #6b1912 100%);
+  box-shadow:
+    0 4px 14px -2px rgb(239 68 68 / 0.45),
+    inset 0 -2px 8px rgb(251 146 60 / 0.28);
+}
+
+/* 수묵 산수: 미색 한지 바탕 + 옅은 먹빛·비취 산수 번짐 + 단정한 먹선 테두리 */
+.pill-skin-ink-wash {
+  border: 1px solid #475569;
+  background-image:
+    radial-gradient(64px 28px at 74% 104%, rgb(51 65 85 / 0.28), transparent 72%),
+    radial-gradient(56px 24px at 54% 106%, rgb(15 118 110 / 0.22), transparent 72%),
+    radial-gradient(48px 22px at 90% 98%, rgb(71 85 105 / 0.22), transparent 72%),
+    linear-gradient(95deg, #faf7f0 0%, #f5f1e6 55%, #edf4f0 100%);
+  box-shadow:
+    inset 0 0 0 2px #f8f5ec,
+    inset 0 0 0 3px rgb(71 85 105 / 0.22),
+    0 2px 8px -2px rgb(51 65 85 / 0.24);
+}
+
+/* 프리즘 홀로그램: 영롱하게 흐르는 파스텔 프리즘 */
+.pill-skin-hologram {
+  border: 1px solid #c4b5fd;
+  background-image: linear-gradient(
+    105deg,
+    #e0f2fe 0%,
+    #ede9fe 22%,
+    #fce7f3 44%,
+    #fef9c3 66%,
+    #dcfce7 84%,
+    #e0f2fe 100%
+  );
+  box-shadow:
+    0 4px 12px -2px rgb(167 139 250 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+
+/* 시간의 회랑: 깊은 에메랄드 신전 + 비례 황금 마법진 광채 + 금장 이중 림 */
+.pill-skin-emerald-temple {
+  border: 1px solid #34d399;
+  background-image:
+    radial-gradient(
+      closest-side circle at 64% 50%,
+      rgb(253 224 71 / 0.12) 0 42%,
+      rgb(253 224 71 / 0.34) 47%,
+      rgb(110 231 183 / 0.12) 56%,
+      transparent 100%
+    ),
+    linear-gradient(105deg, #062a29 0%, #0d4945 55%, #0c3b3e 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(251 191 36 / 0.55),
+    0 4px 14px -2px rgb(16 185 129 / 0.38);
+}
+
+/* 네온 시티: 사이버펑크 그리드 + 흐르는 시안·마젠타 테두리 */
+.pill-skin-neon-cyber {
+  --pill-surface-bg: linear-gradient(115deg, #070a1c 0%, #111438 55%, #1e0f36 100%);
+  --pill-rim: linear-gradient(90deg, #22d3ee, #3b82f6, #e879f9, #ec4899, #22d3ee);
+  box-shadow:
+    0 4px 14px -2px rgb(34 211 238 / 0.36),
+    0 2px 10px -2px rgb(232 121 249 / 0.32);
+}
+
+/* 로열 벨벳: 깊은 보르도 와인 벨벳 + 샴페인 골드 이중 금장 */
+.pill-skin-royal-velvet {
+  border: 1px solid #eab308;
+  background-image:
+    linear-gradient(
+      125deg,
+      rgb(255 255 255 / 0.06) 0%,
+      transparent 45%,
+      rgb(251 191 36 / 0.08) 100%
+    ),
+    linear-gradient(105deg, #290714 0%, #4b0e26 52%, #2f0918 100%);
+  box-shadow:
+    inset 0 0 0 2px #290714,
+    inset 0 0 0 3px rgb(253 224 71 / 0.52),
+    0 4px 14px -2px rgb(159 18 57 / 0.45);
+}
+
+/* 은하 성운: 깊은 우주 속 다색 성운 구름 + 반짝이는 별빛 */
+.pill-skin-nebula {
+  border: 1px solid rgb(192 132 252 / 0.72);
+  background-image:
+    radial-gradient(68px 34px at 32% 28%, rgb(34 211 238 / 0.24), transparent 72%),
+    radial-gradient(76px 38px at 72% 72%, rgb(217 70 239 / 0.28), transparent 72%),
+    radial-gradient(56px 32px at 88% 22%, rgb(139 92 246 / 0.26), transparent 72%),
+    linear-gradient(105deg, #080a1c 0%, #141033 55%, #1c0f38 100%);
+  box-shadow:
+    0 4px 14px -2px rgb(168 85 247 / 0.42),
+    inset 0 1px 0 rgb(233 213 255 / 0.2);
+}
+
+/* 개기일식: 칠흑 우주 + 검은 태양과 타오르는 코로나 + 흐르는 일식 테두리 */
+.pill-skin-eclipse {
+  --pill-surface-bg: linear-gradient(100deg, #07060c 0%, #120d1a 58%, #1e1210 100%);
+  --pill-rim: linear-gradient(90deg, #271a33, #ea580c, #fde047, #fffbeb, #f97316, #271a33);
+  box-shadow: 0 6px 16px -3px rgb(249 115 22 / 0.44);
+}
+
+/* 보상 배경 위 알약 글자 — 테마 글자색 대신 배경 밝기에 맞춘 고정 색 (data-pill-tone을 단 알약 안의 data-pill-text 등) */
+
+[data-pill-tone='light'] [data-pill-text='strong'] {
+  color: oklch(21% 0.034 264.665);
+}
+
+[data-pill-tone='light'] [data-pill-text='muted'] {
+  color: oklch(55.4% 0.046 257.417);
+}
+
+[data-pill-tone='light'] [data-pill-text='faint'] {
+  color: oklch(70.7% 0.022 261.325);
+}
+
+[data-pill-tone='light'] [data-pill-text='accent'],
+[data-pill-tone='light'] [data-pill-text='tier-legendary'] {
+  color: oklch(55.5% 0.163 48.998);
+}
+
+[data-pill-tone='light'] [data-pill-text='tier-common'] {
+  color: oklch(37.2% 0.044 257.287);
+}
+
+[data-pill-tone='light'] [data-pill-text='tier-rare'] {
+  color: oklch(50% 0.134 242.749);
+}
+
+[data-pill-tone='light'] [data-pill-text='tier-epic'] {
+  color: oklch(49.1% 0.27 292.581);
+}
+
+[data-pill-tone='light'] [data-pill-text='tier-secret'] {
+  color: oklch(51.8% 0.253 323.949);
+}
+
+[data-pill-tone='light'] [data-pill-divider] {
+  border-color: oklch(92.8% 0.006 264.531);
+}
+
+[data-pill-tone='light'] [data-pill-track] {
+  background-color: oklch(92.8% 0.006 264.531);
+}
+
+[data-pill-tone='dark'] [data-pill-text='strong'] {
+  color: oklch(96.8% 0.007 247.896);
+}
+
+[data-pill-tone='dark'] [data-pill-text='muted'] {
+  color: oklch(70.4% 0.04 256.788);
+}
+
+[data-pill-tone='dark'] [data-pill-text='faint'] {
+  color: oklch(55.4% 0.046 257.417);
+}
+
+[data-pill-tone='dark'] [data-pill-text='accent'],
+[data-pill-tone='dark'] [data-pill-text='tier-legendary'] {
+  color: oklch(82.8% 0.189 84.429);
+}
+
+[data-pill-tone='dark'] [data-pill-text='tier-common'] {
+  color: oklch(92.9% 0.013 255.508);
+}
+
+[data-pill-tone='dark'] [data-pill-text='tier-rare'] {
+  color: oklch(74.6% 0.16 232.661);
+}
+
+[data-pill-tone='dark'] [data-pill-text='tier-epic'] {
+  color: oklch(81.1% 0.111 293.571);
+}
+
+[data-pill-tone='dark'] [data-pill-text='tier-secret'] {
+  color: oklch(83.3% 0.145 321.434);
+}
+
+[data-pill-tone='dark'] [data-pill-divider] {
+  border-color: oklch(37.2% 0.044 257.287);
+}
+
+[data-pill-tone='dark'] [data-pill-track] {
+  background-color: oklch(37.2% 0.044 257.287);
+}
+
+[data-pill-tone] [data-pill-fill] {
+  background-image: linear-gradient(
+    to right in oklab,
+    oklch(76.5% 0.177 163.223),
+    oklch(70.4% 0.14 182.503)
+  );
+}
+
+/* 빛이 한 번씩 훑고 지나간다. 알약 바탕 위·글자 아래에 그린다 (사진이 위아래로 튀어나와 overflow를 자르지 않는다) */
+.pill-skin-shimmer {
+  position: relative;
+  isolation: isolate;
+}
+
+.pill-skin-shimmer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.6) 50%,
+    transparent 62%
+  );
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  animation: pill-shimmer 6s ease-in-out infinite;
+}
+
+.dark .pill-skin-shimmer::before {
+  background-image: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.12) 50%,
+    transparent 62%
+  );
+}
+
+.pill-skin-gold::before,
+.dark .pill-skin-gold::before {
+  background-image: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(251 191 36 / 0.28) 50%,
+    transparent 62%
+  );
+}
+
+/* 반짝임 세기는 테마 화면이 아니라 배경 밝기(pill-tone)를 따른다 (금빛 반짝임은 위 규칙 그대로) */
+.pill-skin-shimmer.pill-tone-light:not(.pill-skin-gold)::before {
+  background-image: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.6) 50%,
+    transparent 62%
+  );
+}
+
+.pill-skin-shimmer.pill-tone-dark:not(.pill-skin-gold)::before {
+  background-image: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.12) 50%,
+    transparent 62%
+  );
+}
+
+@keyframes pill-shimmer {
+  0% {
+    background-position: 130% 0;
+  }
+  45%,
+  100% {
+    background-position: -30% 0;
+  }
+}
+
+/* 테두리 색이 흐른다: 바탕(padding-box) 위에 그라데이션 테두리(border-box)를 깔고 테두리만 움직인다 */
+.pill-skin-flow {
+  border: 2px solid transparent;
+  background:
+    var(--pill-surface-bg, linear-gradient(var(--pill-surface), var(--pill-surface))) padding-box,
+    var(--pill-rim) border-box;
+  background-size:
+    100% 100%,
+    300% 100%;
+  animation: pill-rim-flow 8s linear infinite;
+}
+
+.pill-skin-radiance {
+  --pill-surface: #fffbeb;
+  --pill-rim: linear-gradient(90deg, #fcd34d, #fffbeb, #f59e0b, #fef3c7, #fcd34d);
+}
+
+.pill-skin-maple {
+  --pill-surface: #fff7ed;
+  --pill-rim: linear-gradient(90deg, #f97316, #facc15, #22c55e, #06b6d4, #8b5cf6, #ec4899, #f97316);
+}
+
+@keyframes pill-rim-flow {
+  from {
+    background-position:
+      0 0,
+      0 0;
+  }
+  to {
+    background-position:
+      0 0,
+      300% 0;
+  }
+}
+
+.pill-skin-aurora {
+  --pill-surface: #071a17;
+  --pill-rim: linear-gradient(90deg, #34d399, #22d3ee, #a78bfa, #f0abfc, #34d399);
+}
+
+.pill-skin-golden {
+  --pill-surface: #1f1405;
+  --pill-rim: linear-gradient(90deg, #b45309, #fbbf24, #fff7cc, #f59e0b, #ea580c, #b45309);
+}
+
+/* 별빛: 작은 별(점)들이 천천히 깜빡인다. 바탕 위·글자 아래 */
+.pill-skin-stars {
+  position: relative;
+  isolation: isolate;
+}
+
+.pill-skin-stars::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 18% 30%, rgb(99 102 241 / 0.7), transparent),
+    radial-gradient(1px 1px at 34% 72%, rgb(99 102 241 / 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 52% 22%, rgb(129 140 248 / 0.7), transparent),
+    radial-gradient(1px 1px at 68% 64%, rgb(99 102 241 / 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 84% 36%, rgb(129 140 248 / 0.7), transparent),
+    radial-gradient(1px 1px at 93% 76%, rgb(99 102 241 / 0.5), transparent);
+  animation: pill-twinkle 3.5s ease-in-out infinite alternate;
+}
+
+.dark .pill-skin-stars::after {
+  background-image:
+    radial-gradient(1.5px 1.5px at 18% 30%, rgb(255 255 255 / 0.9), transparent),
+    radial-gradient(1px 1px at 34% 72%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 52% 22%, rgb(199 210 254 / 0.9), transparent),
+    radial-gradient(1px 1px at 68% 64%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 84% 36%, rgb(199 210 254 / 0.9), transparent),
+    radial-gradient(1px 1px at 93% 76%, rgb(255 255 255 / 0.6), transparent);
+}
+
+/* 별빛은 짙은 배경으로 고정 — 테마가 밝은 화면이어도 흰 별 */
+.pill-skin-stars.pill-tone-dark::after {
+  background-image:
+    radial-gradient(1.5px 1.5px at 18% 30%, rgb(255 255 255 / 0.9), transparent),
+    radial-gradient(1px 1px at 34% 72%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 52% 22%, rgb(199 210 254 / 0.9), transparent),
+    radial-gradient(1px 1px at 68% 64%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 84% 36%, rgb(199 210 254 / 0.9), transparent),
+    radial-gradient(1px 1px at 93% 76%, rgb(255 255 255 / 0.6), transparent);
+}
+
+/* ── 컨셉별 배경 질감·입자 효과 (::after 슬롯 — 서로 배타적으로 조합) ── */
+.pill-skin-petals,
+.pill-skin-fireflies,
+.pill-skin-embers,
+.pill-skin-bubbles,
+.pill-skin-grid,
+.pill-skin-draft,
+.pill-skin-pixel,
+.pill-skin-corona {
+  position: relative;
+  isolation: isolate;
+}
+
+/* 벚꽃잎: 연분홍 꽃잎 도트가 부드럽게 일렁인다 */
+.pill-skin-petals::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(4.5px 2.4px at 22% 26%, rgb(244 114 182 / 0.65), transparent 72%),
+    radial-gradient(3.6px 2px at 42% 76%, rgb(249 168 212 / 0.8), transparent 72%),
+    radial-gradient(4.2px 2.2px at 60% 24%, rgb(251 113 133 / 0.55), transparent 72%),
+    radial-gradient(4.4px 2.4px at 74% 70%, rgb(244 114 182 / 0.62), transparent 72%),
+    radial-gradient(3.4px 2px at 90% 34%, rgb(249 168 212 / 0.78), transparent 72%);
+  animation: pill-twinkle 4.2s ease-in-out infinite alternate;
+}
+
+/* 반딧불: 연두·금빛 빛망울이 숲속에서 은은하게 깜빡인다 */
+.pill-skin-fireflies::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(3.5px 3.5px at 22% 72%, rgb(217 249 157 / 0.75), transparent 70%),
+    radial-gradient(2.5px 2.5px at 44% 26%, rgb(254 240 138 / 0.72), transparent 70%),
+    radial-gradient(4px 4px at 68% 66%, rgb(163 230 53 / 0.65), transparent 70%),
+    radial-gradient(2.5px 2.5px at 84% 32%, rgb(254 240 138 / 0.8), transparent 70%),
+    radial-gradient(3px 3px at 93% 74%, rgb(190 242 100 / 0.6), transparent 70%);
+  animation: pill-twinkle 3.2s ease-in-out infinite alternate;
+}
+
+/* 불씨: 붉은·주황·금빛 화염 불씨가 타오르듯 반짝인다 */
+.pill-skin-embers::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2.4px 2.4px at 20% 78%, rgb(253 224 71 / 0.88), transparent 70%),
+    radial-gradient(2px 2px at 38% 62%, rgb(251 146 60 / 0.85), transparent 70%),
+    radial-gradient(2.6px 2.6px at 56% 80%, rgb(253 186 116 / 0.85), transparent 70%),
+    radial-gradient(2px 2px at 74% 48%, rgb(253 224 71 / 0.78), transparent 70%),
+    radial-gradient(2.8px 2.8px at 88% 72%, rgb(251 146 60 / 0.9), transparent 70%);
+  animation: pill-twinkle 2.4s ease-in-out infinite alternate;
+}
+
+/* 물거품: 심해 속 투명한 터콰이즈 물방울이 살랑인다 */
+.pill-skin-bubbles::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(
+      4px 4px at 24% 68%,
+      transparent 45%,
+      rgb(125 211 252 / 0.55) 68%,
+      transparent 78%
+    ),
+    radial-gradient(
+      3px 3px at 48% 30%,
+      transparent 42%,
+      rgb(186 230 253 / 0.6) 68%,
+      transparent 78%
+    ),
+    radial-gradient(
+      4.5px 4.5px at 74% 62%,
+      transparent 48%,
+      rgb(103 232 249 / 0.52) 70%,
+      transparent 80%
+    ),
+    radial-gradient(
+      3px 3px at 89% 36%,
+      transparent 42%,
+      rgb(186 230 253 / 0.65) 68%,
+      transparent 78%
+    );
+  animation: pill-twinkle 3.8s ease-in-out infinite alternate;
+}
+
+/* 네온 사이버 그리드 */
+.pill-skin-grid::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgb(34 211 238 / 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(232 121 249 / 0.12) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+/* 청사진 제도 모눈 격자 (연금술 설계도) */
+.pill-skin-draft::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgb(186 230 253 / 0.18) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(186 230 253 / 0.18) 1px, transparent 1px),
+    linear-gradient(to right, rgb(186 230 253 / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(186 230 253 / 0.08) 1px, transparent 1px);
+  background-size:
+    24px 24px,
+    24px 24px,
+    8px 8px,
+    8px 8px;
+}
+
+/* 레트로 픽셀 미세 도트·스캔라인 */
+.pill-skin-pixel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(rgb(15 118 110 / 0.14) 1px, transparent 1px),
+    repeating-linear-gradient(to bottom, rgb(15 118 110 / 0.05) 0 1px, transparent 1px 4px);
+  background-size:
+    6px 6px,
+    100% 4px;
+}
+
+/* 개기일식 코로나: 비례 검은 태양과 절제된 호박·금빛 광륜 (미니 칩·다크 톤 텍스트 대비 모두 유지) */
+.pill-skin-corona::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: radial-gradient(
+    closest-side circle at 64% 50%,
+    #06050a 0 38%,
+    rgb(245 158 11 / 0.46) 44%,
+    rgb(234 88 12 / 0.28) 58%,
+    rgb(194 65 12 / 0.1) 80%,
+    transparent 100%
+  );
+  animation: pill-corona-pulse 4s ease-in-out infinite alternate;
+}
+
+/* 잠긴 미리보기에서는 보이지 않는 배경 애니메이션을 멈춰 리페인트 비용을 줄인다 */
+.pill-skin-paused,
+.pill-skin-paused::before,
+.pill-skin-paused::after {
+  animation: none !important;
+}
+
+@keyframes pill-corona-pulse {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 프리즘 홀로그램: 바탕 색채가 천천히 좌우로 미끄러진다 */
+.pill-skin-holo {
+  background-size: 240% 100%;
+  animation: pill-holo-shift 9s ease-in-out infinite alternate;
+}
+
+@keyframes pill-holo-shift {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes pill-twinkle {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill-skin-shimmer::before,
+  .pill-skin-flow,
+  .pill-skin-stars::after,
+  .pill-skin-petals::after,
+  .pill-skin-fireflies::after,
+  .pill-skin-embers::after,
+  .pill-skin-bubbles::after,
+  .pill-skin-corona::after,
+  .pill-skin-holo {
+    animation: none;
+  }
+}

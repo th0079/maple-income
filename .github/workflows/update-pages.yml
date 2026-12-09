@@ -1,0 +1,149 @@
+name: Update GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/index.html'
+      - 'scripts/pages/**'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '반영할 릴리스 태그 (비워두면 최신 릴리스 자동 조회, 예: v2.67.2)'
+        required: false
+        default: ''
+      skip_screenshots:
+        description: '스크린샷 재촬영 건너뛰고 버전/릴리스 노트만 반영'
+        required: false
+        type: boolean
+        default: false
+  repository_dispatch:
+    types: [releases-updated]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-github-pages
+  cancel-in-progress: false
+
+jobs:
+  update-pages:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+        with:
+          path: app-repo
+          fetch-depth: 2
+
+      - name: 공개 릴리스 저장소 체크아웃
+        uses: actions/checkout@v7
+        with:
+          repository: th0079/maplestory-income-releases
+          ref: main
+          token: ${{ secrets.GH_RELEASE_TOKEN }}
+          path: releases-repo
+
+      - name: Node.js 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: app-repo/package-lock.json
+
+      - name: 스크린샷 캡처 필요 여부 확인
+        id: capture_check
+        working-directory: app-repo
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SKIP: ${{ inputs.skip_screenshots }}
+        shell: pwsh
+        run: |
+          if ($env:INPUT_SKIP -eq 'true') {
+            Write-Host "skip_screenshots=true 입력으로 스크린샷 캡처 생략"
+            "should_capture=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+          if ($env:EVENT_NAME -ne 'push') {
+            Write-Host "$($env:EVENT_NAME) 실행으로 스크린샷 전체 재캡처 수행"
+            "should_capture=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+          $missing = node -e "import { readFileSync } from 'node:fs'; import { findMissingReferencedScreenshots } from './scripts/pages/pagesUpdater.mjs'; const html = readFileSync('docs/index.html', 'utf8'); const m = findMissingReferencedScreenshots(html, '../releases-repo/docs/screenshots'); console.log(JSON.stringify(m));"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $missingList = $missing | ConvertFrom-Json
+          $changed = git diff-tree --no-commit-id --name-only -r -m HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $captureChanged = @($changed | Where-Object { $_ -match '^scripts/pages/(capture-.*|mock-data)\.cjs$' })
+          if ($missingList.Count -gt 0 -or $captureChanged.Count -gt 0) {
+            Write-Host "스크린샷 캡처 필요 (누락: $($missingList -join ', '); 스크립트 변경: $($captureChanged -join ', '))"
+            "should_capture=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            Write-Host "누락된 스크린샷 및 캡처 스크립트 변경 없음 — 캡처 생략"
+            "should_capture=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+      - name: 의존성 설치
+        if: steps.capture_check.outputs.should_capture == 'true'
+        working-directory: app-repo
+        run: npm ci
+
+      - name: 앱 빌드
+        if: steps.capture_check.outputs.should_capture == 'true'
+        working-directory: app-repo
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: npm run build
+
+      - name: 앱 스크린샷 캡처
+        if: steps.capture_check.outputs.should_capture == 'true'
+        working-directory: app-repo
+        env:
+          CAPTURE_SHOTS_DIR: scripts/pages/.output/screenshots
+        run: node scripts/pages/capture-launch.cjs
+
+      - name: GitHub Pages 문서 및 스크린샷 갱신
+        working-directory: app-repo
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          EVENT_TAG: ${{ github.event.client_payload.tag_name }}
+          SKIP_SCREENSHOTS: ${{ steps.capture_check.outputs.should_capture == 'true' && '0' || '1' }}
+        shell: pwsh
+        run: |
+          $tag = if ($env:INPUT_RELEASE_TAG) { $env:INPUT_RELEASE_TAG } elseif ($env:EVENT_TAG) { $env:EVENT_TAG } else { "" }
+          $argsList = @("scripts/pages/update-pages.mjs", "--target-dir", "../releases-repo", "--template", "docs/index.html")
+          if ($tag) {
+            $argsList += @("--tag", $tag)
+          }
+          if ($env:SKIP_SCREENSHOTS -eq "1") {
+            $argsList += "--skip-screenshots"
+          } else {
+            $argsList += @("--shots-dir", "scripts/pages/.output/screenshots")
+          }
+          node @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: GitHub Pages 변경사항 커밋 및 푸시
+        working-directory: releases-repo
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $status = git status --porcelain docs/ README.md
+          if ([string]::IsNullOrWhiteSpace($status)) {
+            Write-Host "GitHub Pages 변경사항 없음"
+            exit 0
+          }
+          $html = Get-Content docs/index.html -Raw -Encoding UTF8
+          $tag = if ($html -match 'maple-release-version[^>]*content="([^"]+)"') { $Matches[1] } else { 'latest' }
+          git add docs/ README.md
+          git commit -m "docs: $tag 릴리스 반영 GitHub Pages 업데이트"
+          git pull --rebase origin main
+          git push origin main

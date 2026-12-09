@@ -1,0 +1,10 @@
+singleQuote: true
+semi: false
+printWidth: 100
+trailingComma: none
+endOfLine: 'lf'
+overrides:
+  # 보스 결정 가격은 한 줄에 보스 하나로 맞춘다 (한글 이름이 길어도 줄이 펼쳐지지 않게)
+  - files: 'src/shared/data/boss_data.json'
+    options:
+      printWidth: 120

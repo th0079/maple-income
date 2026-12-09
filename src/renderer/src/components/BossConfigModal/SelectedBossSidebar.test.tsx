@@ -1,0 +1,87 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { BOSS_MAP } from '../../utils/bossData'
+import { summarizeSelectedBosses } from './bossConfigHelpers'
+import SelectedBossSidebar from './SelectedBossSidebar'
+
+describe('선택한 보스 요약 패널', () => {
+  const sampleSummary = summarizeSelectedBosses(
+    [
+      {
+        bossKey: '스우__하드',
+        partySize: 2,
+        isCleared: false,
+        clearedAt: null,
+        clearState: 'pending'
+      },
+      {
+        bossKey: '검은 마법사__하드',
+        partySize: 6,
+        isCleared: false,
+        clearedAt: null,
+        clearState: 'pending'
+      }
+    ],
+    (key) => BOSS_MAP.get(key),
+    (boss) => boss.price
+  )
+
+  it('ul/li 없이 div 구조로 선택 요약·원클릭 해제·전체 해제를 표시한다', () => {
+    const html = renderToStaticMarkup(
+      createElement(SelectedBossSidebar, {
+        summary: sampleSummary,
+        activeTab: 'weekly',
+        isAutoMode: false,
+        onSelectCycle: () => {},
+        onRemove: () => {},
+        onClearAll: () => {}
+      })
+    )
+    // E2E bossConfig.cjs가 모달 내 ul > li를 보스 목록으로만 읽도록 사이드바에는 ul/li를 쓰지 않는다
+    expect(html).not.toMatch(/<ul[\s>]/)
+    expect(html).not.toMatch(/<li[\s>]/)
+    expect(html).toContain('1 / 12')
+    expect(html).toContain('전체 해제')
+    expect(html).toContain('data-selected-boss-item="스우__하드"')
+    expect(html).toContain('data-selected-boss-item="검은 마법사__하드"')
+    expect(html).toContain('2인')
+    expect(html).toContain('6인')
+    expect(html).toContain('aria-label="스우 하드 선택 해제"')
+  })
+
+  it('자동 모드에서는 전체 해제와 개별 해제 단추를 숨긴다', () => {
+    const html = renderToStaticMarkup(
+      createElement(SelectedBossSidebar, {
+        summary: sampleSummary,
+        activeTab: 'weekly',
+        isAutoMode: true,
+        onSelectCycle: () => {},
+        onRemove: () => {},
+        onClearAll: () => {}
+      })
+    )
+    expect(html).not.toContain('전체 해제')
+    expect(html).not.toContain('선택 해제')
+  })
+
+  it('선택한 보스가 없으면 빈 안내를 표시한다', () => {
+    const empty = summarizeSelectedBosses(
+      [],
+      (key) => BOSS_MAP.get(key),
+      (boss) => boss.price
+    )
+    const html = renderToStaticMarkup(
+      createElement(SelectedBossSidebar, {
+        summary: empty,
+        activeTab: 'weekly',
+        isAutoMode: false,
+        onSelectCycle: () => {},
+        onRemove: () => {},
+        onClearAll: () => {}
+      })
+    )
+    expect(html).toContain('선택한 보스가 없습니다')
+    expect(html).not.toContain('전체 해제')
+  })
+})

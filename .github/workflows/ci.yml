@@ -1,0 +1,42 @@
+name: CI
+
+# 릴리스(태그 푸시)와 별개로, main에 들어온 커밋(PR 병합·릴리스 커밋)마다 타입 검사·린트·단위 테스트를 돌린다.
+# 작업 브랜치·PR 검사는 pr-check.yml이 맡는다.
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# 같은 브랜치에 새로 푸시하면 이전 실행은 취소한다 (Windows 러너 사용 시간 절약)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-latest
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+
+      - name: Node.js 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 타입 검사
+        run: npm run typecheck
+
+      - name: 린트
+        run: npm run lint:app
+
+      - name: 단위 테스트
+        run: npm test

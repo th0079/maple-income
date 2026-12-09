@@ -1,0 +1,122 @@
+/*
+ * Maple Income 디자인 시스템 — Tailwind v4 테마 확장 (CSS 변수 맵)
+ *
+ * Tailwind v4에는 tailwind.config.js가 없고, 테마 확장은 CSS의 @theme 블록이 맡는다.
+ * 여기에는 Tailwind 기본 팔레트에 없는 "원시 값"만 둔다. 이 값을 조합한 클래스 레시피는
+ * design-system/tokens/*.ts에 있다.
+ *
+ * @theme의 --color-* 변수는 bg-*, text-*, border-* 유틸리티를 만든다.
+ * (예: --color-difficulty-hard → bg-difficulty-hard, border-difficulty-hard-rim/60)
+ */
+
+/* inline: 유틸리티가 var() 대신 값을 직접 쓴다. 인게임 고정 색이라 런타임 테마로 바꿀 대상이 아니고,
+   빌드(lightningcss)가 border-difficulty-normal/60 같은 투명도 혼합을 기존 border-[#10a8b8]/60과
+   똑같이 미리 계산한다 (var()를 쓰면 브라우저가 실행 중 혼합해 1/255 반올림 차이가 났다) */
+@theme inline {
+  /* 보스 난이도 — 인게임 난이도 색.
+     BossConfigModal·BossChecklist(선택 칩·카드 라벨)와 WeeklyScoreboard·DateDetailPanel(처치 꼬리표)이
+     파일마다 bg-[#hex]로 따로 적던 값이다. -rim은 테두리, -tag는 꼬리표 전용 색 */
+  --color-difficulty-easy: #555555;
+  --color-difficulty-easy-rim: #666666;
+  --color-difficulty-normal: #10a8b8;
+  --color-difficulty-normal-tag: #0e9aa7;
+  --color-difficulty-hard: #d03070;
+  --color-difficulty-hard-rim: #e04080;
+  --color-difficulty-chaos: #1a1408;
+  --color-difficulty-chaos-gold: #c8a030;
+  --color-difficulty-chaos-gold-tag: #f0c040;
+  --color-difficulty-extreme: #0a0505;
+  --color-difficulty-extreme-rim: #3a0505;
+  --color-difficulty-extreme-tag: #1f0808;
+  --color-difficulty-extreme-red-tag: #ff5555;
+}
+
+/* 프레임 없는 창(사냥 위젯)의 창 끌기 영역.
+   끌기 영역 안의 버튼·입력 등 조작 요소는 app-no-drag여야 클릭을 받는다 */
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* 대시보드 요약 카드 4종(예상 수익·목표 자산·실현 수익·메이플포인트 환산)의 그라데이션 시작·끝 색.
+   카드 넷이 서로 구별되면서 테마와 어울리도록 테마마다 색 템플릿을 둔다. 기본값(화이트·다크)은 블루 계열
+   넷 — 로열 블루·인디고 바이올렛·애저·스틸 네이비. 팔레트 테마는 themes.css가, 커스텀 테마는 themePalette.ts가
+   테마 팔레트에 맞는 템플릿으로 바꾼다. 다른 색 변수를 가리키고 테마마다 바뀌므로 inline이 아닌 @theme에 둔다
+   (유틸리티가 var(--color-card-…)를 읽는다). 레시피: tokens/colors.ts SUMMARY_CARD_GRADIENT */
+@theme {
+  --color-card-forecast-start: var(--color-blue-600);
+  --color-card-forecast-end: var(--color-blue-800);
+  --color-card-goal-start: var(--color-indigo-500);
+  --color-card-goal-end: var(--color-violet-700);
+  --color-card-realized-start: var(--color-sky-600);
+  --color-card-realized-end: var(--color-sky-800);
+  --color-card-point-start: var(--color-slate-600);
+  --color-card-point-end: var(--color-slate-800);
+}
+
+/* 앱 바탕 (App 루트·사냥 위젯·활동 달력 등 화면 맨 아래 바탕) — bg-canvas.
+   화이트는 밝은 화이트 계열(#f9fafb, Tailwind gray-50)을 유지하고,
+   다크 화면은 gray-900 그대로다. 밝은 팔레트 테마는 themes.css가, 커스텀은 themePalette.ts가 정한다 */
+@theme {
+  --color-canvas: #f9fafb;
+}
+
+html.dark {
+  --color-canvas: var(--color-gray-900);
+}
+
+/* 성공 색 (강화 기록의 성공 카드·성공률 등) — 실패(rose)와 짝을 이루는 긍정 결과 색.
+   기본은 주 강조색(blue)이라 화이트·다크와 대부분의 팔레트 테마에서는 기존 화면 그대로다.
+   실패색과 구별이 약한 테마는 다른 계열로 바꾼다: themes.css가 코랄 민트(강조색이 빨강 계열)는 아쿠아(sky)로,
+   린넨(강조색 탠이 옅어 카드 바탕에서 구별이 약함)은 제이드(emerald)로, 커스텀은 themePalette.ts가 빨강 계열
+   강조색일 때 보색으로 계산한다. 다른 색 변수를 가리키므로 inline이 아닌 @theme에 둔다 */
+@theme {
+  --color-success-50: var(--color-blue-50);
+  --color-success-100: var(--color-blue-100);
+  --color-success-200: var(--color-blue-200);
+  --color-success-300: var(--color-blue-300);
+  --color-success-400: var(--color-blue-400);
+  --color-success-500: var(--color-blue-500);
+  --color-success-600: var(--color-blue-600);
+  --color-success-700: var(--color-blue-700);
+  --color-success-800: var(--color-blue-800);
+  --color-success-900: var(--color-blue-900);
+  --color-success-950: var(--color-blue-950);
+}
+
+/* 결정·수익 색 (보스 결정 수익·순이익·총 수익·솔 에르다 조각 등 "번 돈") — 손실(red·rose)과 짝을 이룬다.
+   기본은 주 강조색(blue)이라 화이트·다크·세이지·미드나잇에서는 기존 화면 그대로다.
+   강조색이 손실·드롭·가계부 색과 섞이는 테마는 따로 정한다: themes.css가 코랄 민트(강조색 코랄 = 빨강 계열)는
+   페리윙클로, 린넨(강조색 탠 = 갈색)은 데님 블루로, 커스텀은 themePalette.ts가 강조색이 파랑 계열이 아니면
+   파랑으로 계산한다. 버튼·선택 표시 같은 진짜 강조는 blue를 그대로 쓴다 (DESIGN_SYSTEM.md §10.2 8번) */
+@theme {
+  --color-income-50: var(--color-blue-50);
+  --color-income-100: var(--color-blue-100);
+  --color-income-200: var(--color-blue-200);
+  --color-income-300: var(--color-blue-300);
+  --color-income-400: var(--color-blue-400);
+  --color-income-500: var(--color-blue-500);
+  --color-income-600: var(--color-blue-600);
+  --color-income-700: var(--color-blue-700);
+  --color-income-800: var(--color-blue-800);
+  --color-income-900: var(--color-blue-900);
+  --color-income-950: var(--color-blue-950);
+}
+
+/* 화이트·다크 테마에서 대시보드 요약 카드 색을 "기존"으로 고른 경우.
+   설정 > 테마에서 기존을 고르면 <html data-card-style="legacy">가 붙는다.
+   블루→인디고, 보라→핑크, 에메랄드→틸, 시안→스카이의 이전 화면 카드 색을 복원한다.
+   팔레트·커스텀 테마에서는 applyTheme이 이 속성을 지우므로 영향을 주지 않는다. */
+:root[data-card-style='legacy'] {
+  --color-card-forecast-start: var(--color-blue-600);
+  --color-card-forecast-end: var(--color-indigo-600);
+  --color-card-goal-start: var(--color-purple-600);
+  --color-card-goal-end: var(--color-pink-600);
+  --color-card-realized-start: var(--color-emerald-500);
+  --color-card-realized-end: var(--color-teal-600);
+  --color-card-point-start: var(--color-cyan-600);
+  --color-card-point-end: var(--color-sky-600);
+}

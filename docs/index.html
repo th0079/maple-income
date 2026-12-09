@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="ko" class="dark scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="maple-release-version" content="v2.71.0" />
+    <meta name="maple-release-notes-hash" content="628eabbd619ad47a" />
+    <title>Maple Income — 메이플스토리 수익 정산 &amp; 캐릭터 관리</title>
+    <link rel="icon" type="image/png" href="./screenshots/app-logo.png" />
+    <meta
+      name="description"
+      content="메이플스토리 보스 결정 정산, 파티 일정·분배, 가계부·사냥 기록, 새소식, 노트, 장비·스펙·히스토리·강화 기록 데스크톱 앱 Maple Income"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+      body {
+        font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background-color: #0b0f19;
+        color: #e2e8f0;
+      }
+      .hero-glow {
+        background:
+          radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.14), transparent 45%),
+          radial-gradient(circle at 82% 24%, rgba(99, 102, 241, 0.14), transparent 45%);
+      }
+      .page-card {
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(15, 23, 42, 0.74) 100%);
+        border: 1px solid rgba(51, 65, 85, 0.7);
+        transition: border-color 0.2s ease, transform 0.2s ease;
+      }
+      .page-card:hover {
+        border-color: rgba(56, 189, 248, 0.55);
+      }
+      .shot-frame {
+        background: #060911;
+        border: 1px solid rgba(71, 85, 105, 0.55);
+      }
+      .top-tab {
+        color: #94a3b8;
+        border: 1px solid transparent;
+      }
+      .top-tab:hover {
+        color: #f8fafc;
+        background-color: rgba(30, 41, 59, 0.7);
+      }
+      .top-tab.active {
+        color: #ffffff;
+        background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%);
+        box-shadow: 0 4px 14px -4px rgba(14, 165, 233, 0.45);
+      }
+      .feature-nav-btn.active {
+        background: rgba(14, 165, 233, 0.16);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
+      }
+    </style>
+  </head>
+  <body class="flex min-h-screen flex-col antialiased selection:bg-sky-500 selection:text-white">
+    <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <button
+          type="button"
+          onclick="switchView('home')"
+          class="flex shrink-0 cursor-pointer items-center gap-2.5 text-left"
+        >
+          <img src="./screenshots/app-logo.png" alt="Maple Income 로고" class="h-8 w-8 object-contain" />
+          <span class="text-base font-extrabold tracking-tight text-white sm:text-lg">Maple Income</span>
+          <span class="hidden rounded-full border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300 sm:inline-block">
+            <!-- RELEASE_VERSION_START -->
+v2.71.0
+<!-- RELEASE_VERSION_END -->
+          </span>
+        </button>
+
+        <nav class="hidden items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 p-1 md:flex" aria-label="상단 메뉴">
+          <button type="button" data-view-btn="home" onclick="switchView('home')" class="top-tab active cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+            메인
+          </button>
+          <button type="button" data-view-btn="guide" onclick="switchView('guide')" class="top-tab cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+            세부 설명
+          </button>
+          <button type="button" data-view-btn="changelog" onclick="switchView('changelog')" class="top-tab cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+            업데이트
+          </button>
+          <button type="button" data-view-btn="info" onclick="switchView('info')" class="top-tab cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+            시작 · API
+          </button>
+        </nav>
+
+        <a
+          href="https://github.com/th0079/maplestory-income-releases/releases/download/v2.71.0/Maple-Income-Setup-2.71.0.exe"
+          data-direct-exe-download
+          class="inline-flex shrink-0 items-center rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-sky-600/20 transition hover:bg-sky-500 sm:text-sm"
+        >
+          <span data-exe-label>최신 버전 다운로드 (v2.71.0)</span>
+        </a>
+      </div>
+
+      <div class="flex gap-1.5 overflow-x-auto border-t border-slate-800/70 px-4 py-2 md:hidden">
+        <button type="button" data-view-btn="home" onclick="switchView('home')" class="top-tab active shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+          메인
+        </button>
+        <button type="button" data-view-btn="guide" onclick="switchView('guide')" class="top-tab shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+          세부 설명
+        </button>
+        <button type="button" data-view-btn="changelog" onclick="switchView('changelog')" class="top-tab shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+          업데이트
+        </button>
+        <button type="button" data-view-btn="info" onclick="switchView('info')" class="top-tab shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition">
+          시작 · API
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <!-- 1. 메인 화면 (간략한 설명 + 대표 사진만 깔끔하게 구성) -->
+      <div id="view-home" data-view="home">
+        <section class="hero-glow border-b border-slate-800/80 py-12 sm:py-16">
+          <div class="mx-auto grid max-w-6xl items-center gap-8 px-4 sm:px-6 lg:grid-cols-12">
+            <div class="space-y-5 lg:col-span-5">
+              <span class="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-300">
+                NEXON Open API · Windows 데스크톱 앱
+              </span>
+              <h1 class="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+                메이플스토리 수익 정산과<br />
+                캐릭터 관리를 한 곳에서
+              </h1>
+              <p class="text-sm leading-relaxed text-slate-300 sm:text-base">
+                보스 결정·파티·드롭 분배·가계부·사냥 효율부터 새소식·노트·장비·스펙·강화 기록까지 15개 화면으로 관리합니다.
+              </p>
+
+              <div class="flex flex-wrap gap-3 pt-1">
+                <a
+                  href="https://github.com/th0079/maplestory-income-releases/releases/download/v2.71.0/Maple-Income-Setup-2.71.0.exe"
+                  data-direct-exe-download
+                  class="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-sky-500/25 transition hover:from-sky-400 hover:to-blue-500"
+                >
+                  <span data-exe-hero-label>Windows 설치 파일 다운로드 (v2.71.0 .exe)</span>
+                </a>
+                <button
+                  type="button"
+                  onclick="switchView('guide')"
+                  class="inline-flex cursor-pointer items-center justify-center rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-slate-700"
+                >
+                  기능별 세부 설명 →
+                </button>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <div
+                class="shot-frame group relative cursor-pointer overflow-hidden rounded-2xl"
+                onclick="openLightbox('./screenshots/p01-dashboard-main.png', '대시보드 — 주간·월간 수익 요약 및 보스 관리')"
+              >
+                <img
+                  src="./screenshots/p01-dashboard-main.png"
+                  alt="Maple Income 대시보드"
+                  class="block h-auto w-full transition duration-300 group-hover:scale-[1.01]"
+                />
+                <span class="absolute right-3 bottom-3 rounded-lg border border-slate-700 bg-slate-950/85 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                  클릭하여 확대
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="py-12">
+          <div class="mx-auto max-w-6xl px-4 sm:px-6">
+            <div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+              <div>
+                <h2 class="text-xl font-extrabold text-white sm:text-2xl">주요 화면 미리보기</h2>
+                <p class="mt-1 text-xs text-slate-400 sm:text-sm">
+                  화면을 선택하면 상단 세부 설명 탭에서 상세 기능과 추가 스크린샷을 확인할 수 있습니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onclick="switchView('guide')"
+                class="self-start cursor-pointer text-xs font-bold text-sky-400 hover:underline sm:self-auto"
+              >
+                전체 15개 메뉴 보기 →
+              </button>
+            </div>
+
+            <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <button
+                type="button"
+                onclick="openFeature('p02')"
+                class="page-card group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl p-4 text-left"
+              >
+                <div>
+                  <h3 class="text-base font-bold text-white group-hover:text-sky-300">수익 현황</h3>
+                  <p class="mt-1 text-xs text-slate-400">주간·월간 누적 차트와 월별 주차 비교 상세</p>
+                </div>
+                <div class="shot-frame overflow-hidden rounded-xl">
+                  <img src="./screenshots/p02-income-main.png" alt="수익 현황" loading="lazy" class="block h-44 w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onclick="openFeature('p03')"
+                class="page-card group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl p-4 text-left"
+              >
+                <div>
+                  <h3 class="text-base font-bold text-white group-hover:text-amber-300">드롭 아이템 · 파티 분배</h3>
+                  <p class="mt-1 text-xs text-slate-400">드롭 보관함, 파티 연동, 분배 비율 정산 및 계산기</p>
+                </div>
+                <div class="shot-frame overflow-hidden rounded-xl">
+                  <img src="./screenshots/p03-drop-main.png" alt="드롭 아이템" loading="lazy" class="block h-44 w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onclick="openFeature('p04')"
+                class="page-card group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl p-4 text-left"
+              >
+                <div>
+                  <h3 class="text-base font-bold text-white group-hover:text-blue-300">가계부</h3>
+                  <p class="mt-1 text-xs text-slate-400">3D 도넛 차트, 프리셋(개수 선택), 심볼·드롭 빠른 등록</p>
+                </div>
+                <div class="shot-frame overflow-hidden rounded-xl">
+                  <img src="./screenshots/p04-ledger-main.png" alt="가계부" loading="lazy" class="block h-44 w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onclick="openFeature('p05')"
+                class="page-card group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl p-4 text-left"
+              >
+                <div>
+                  <h3 class="text-base font-bold text-white group-hover:text-violet-300">사냥 기록 · 위젯</h3>
+                  <p class="mt-1 text-xs text-slate-400">소재 효율, 솔 에르다 시세 차트, 항상 위 PiP 위젯</p>
+                </div>
+                <div class="shot-frame overflow-hidden rounded-xl">
+                  <img src="./screenshots/p05-hunting-main.png" alt="사냥 기록" loading="lazy" class="block h-44 w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onclick="openFeature('p09')"
+                class="page-card group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl p-4 text-left"
+              >
+                <div>
+                  <h3 class="text-base font-bold text-white group-hover:text-sky-300">장비 · 캐시 · 펫</h3>
+                  <p class="mt-1 text-xs text-slate-400">장비 툴팁, 프리셋 1~3, 코디·안드로이드·펫 조회</p>
+                </div>
+                <div class="shot-frame overflow-hidden rounded-xl">
+                  <img src="./screenshots/p08-equipment-main.png" alt="장비 확인" loading="lazy" class="block h-44 w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onclick="openFeature('p10')"
+                class="page-card group flex cursor-pointer flex-col justify-between gap-3 rounded-2xl p-4 text-left"
+              >
+                <div>
+                  <h3 class="text-base font-bold text-white group-hover:text-indigo-300">스펙 · 히스토리 · 강화</h3>
+                  <p class="mt-1 text-xs text-slate-400">8개 스펙 탭, 전투력 성장 추이, 스타포스·큐브 이력</p>
+                </div>
+                <div class="shot-frame overflow-hidden rounded-xl">
+                  <img src="./screenshots/p09-spec-stat.png" alt="캐릭터 스펙" loading="lazy" class="block h-44 w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
+                </div>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 2. 세부 설명 화면 (상단 탭 클릭 시 표시: 좌측 15개 메뉴 + 우측 기능별 상세) -->
+      <div id="view-guide" data-view="guide" class="hidden py-8 sm:py-10">
+        <div class="mx-auto max-w-6xl px-4 sm:px-6">
+          <div class="mb-6 flex flex-col justify-between gap-3 border-b border-slate-800 pb-5 sm:flex-row sm:items-end">
+            <div>
+              <span class="text-xs font-bold tracking-wider text-sky-400 uppercase">Feature Guide</span>
+              <h2 class="mt-1 text-2xl font-extrabold text-white">기능별 세부 설명</h2>
+            </div>
+            <p class="text-xs text-slate-400">왼쪽 메뉴에서 페이지를 고르면 상세 기능과 스크린샷이 표시됩니다.</p>
+          </div>
+
+          <div class="flex flex-col gap-6 lg:flex-row">
+            <aside class="lg:w-64 lg:shrink-0">
+              <div id="feature-nav" class="flex gap-2 overflow-x-auto pb-2 lg:sticky lg:top-24 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0"></div>
+            </aside>
+            <div id="feature-detail" class="min-w-0 flex-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 업데이트 내역 화면 -->
+      <div id="view-changelog" data-view="changelog" class="hidden py-10">
+        <section id="changelog" class="mx-auto max-w-6xl px-4 sm:px-6">
+          <div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div>
+              <span class="text-xs font-bold tracking-wider text-emerald-400 uppercase">Release Notes</span>
+              <h2 class="mt-1 text-2xl font-extrabold text-white">최신 업데이트 내역</h2>
+            </div>
+            <a
+              href="https://github.com/th0079/maplestory-income-releases/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center self-start rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
+            >
+              전체 릴리스 이력 →
+            </a>
+          </div>
+          <div id="release-notes-list" class="grid gap-4">
+            <!-- RELEASE_NOTES_START -->
+        <article class="page-card rounded-2xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2.5">
+              <a href="https://github.com/th0079/maplestory-income-releases/releases/tag/v2.71.0" target="_blank" rel="noopener noreferrer" class="text-lg font-extrabold text-white hover:text-sky-300 transition">v2.71.0</a>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">LATEST</span>
+              <span class="text-xs text-slate-400">2026-11-24</span>
+            </div>
+            <a href="https://github.com/th0079/maplestory-income-releases/releases/tag/v2.71.0" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-sky-400 hover:underline">릴리스 보기 →</a>
+          </div>
+          <div class="space-y-4">
+            <div class="space-y-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">신규 기능</span>
+              <ul class="space-y-1.5 text-sm text-slate-300 pl-1">
+                <li class="leading-relaxed"><strong class="text-white font-semibold">노트 페이지 추가</strong>: 사이드바에 공략·기록·파티 관리를 한곳에 모은 5개 탭의 노트 메뉴가 추가되었습니다
+                  <ul class="mt-1.5 ml-4 space-y-1 text-xs text-slate-400 list-disc">
+                    <li><strong class="text-white font-semibold">자유 노트</strong>: 마크다운 미리보기·체크박스 클릭 토글·상단 고정·검색 및 자동 저장을 지원합니다</li>
+                    <li><strong class="text-white font-semibold">보스 클리어 타임</strong>: 캐릭터·보스별 클리어 시간(분·초), 데미지, 인원, 날짜를 기록하고 최단 기록과 직전 대비 변화를 비교합니다</li>
+                    <li><strong class="text-white font-semibold">착용 장비 메모</strong>: 프리셋 1~3별 장비 스냅샷을 저장해 두고, 장비·칭호 칸별 메모와 세팅 메모를 한눈에 확인합니다</li>
+                    <li><strong class="text-white font-semibold">스펙업 목표</strong>: 캐릭터별·공통 목표 품목의 우선순위·예상 비용과 남은 예산을 관리합니다</li>
+                    <li><strong class="text-white font-semibold">보스 파티</strong>: 고정팟별 보스·요일·시각·분배 규칙과 파티원(저장된 파티원·30일 자동 갱신·분배 비율 설정)을 관리합니다</li>
+                  </ul>
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">드롭 아이템 · 보스 파티 연동 및 정산</strong>: 드롭 등록·보관함 판매·사용 시 보스 파티를 연결해 정산까지 이어서 처리할 수 있습니다
+                  <ul class="mt-1.5 ml-4 space-y-1 text-xs text-slate-400 list-disc">
+                    <li><strong class="text-white font-semibold">파티 자동 반영 및 분배 비율 정산</strong>: 내 파티 선택 시 인원·캐릭터·분배 규칙을 자동으로 채우고, 파티원별 분배 비율(%)·1:1 교환액 복사·정산 완료 체크리스트(기본 접힘·카드 클릭 토글)를 제공합니다</li>
+                    <li><strong class="text-white font-semibold">보관함 사용 구매 정산</strong>: 보관함 아이템을 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">사용</code>으로 전환할 때 다인 파티 구매 정산 금액·수수료·정산 체크리스트를 함께 남기고, 필요 시 다시 보관함으로 되돌릴 수 있습니다</li>
+                    <li><strong class="text-white font-semibold">분배 제외</strong>: 주사위·독식 등으로 파티 분배 없이 수령한 경우 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">분배 제외</code>를 체크해 본인 100% 실수령·정산 제외로 기록합니다</li>
+                    <li><strong class="text-white font-semibold">파티 분배금 계산기 연동</strong>: 계산기에서 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">내 파티 불러오기</code>를 누르면 파티 인원과 멤버별 분배 비율을 바로 채웁니다</li>
+                  </ul>
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">가계부 프리셋 등록 개수 선택</strong>: 프리셋 창에서 등록 개수를 1~999개로 조절해 여러 개를 한 번에 합산 등록할 수 있습니다
+                </li>
+              </ul>
+            </div>
+            <div class="space-y-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border bg-sky-500/15 text-sky-300 border-sky-500/30">개선</span>
+              <ul class="space-y-1.5 text-sm text-slate-300 pl-1">
+                <li class="leading-relaxed"><strong class="text-white font-semibold">드롭 아이템에서 보스 파티 바로 이동</strong>: 드롭 아이템 상단과 기록 폼에 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">파티 등록하기</code> 단추를 추가해 노트 &gt; 보스 파티 탭으로 바로 이동할 수 있습니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">캐릭터 선택 드롭다운 개선</strong>: 캐릭터 선택 목록의 아바타 크기와 구도를 다듬어 캐릭터 얼굴이 더 선명하게 보이도록 개선했습니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">삭제 확인 및 되돌리기 알림</strong>: 노트 5종과 보스 파티 데이터를 삭제할 때 확인 절차를 거치고, 삭제 후 오른쪽 아래 알림에서 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">[되돌리기]</code>를 지원합니다
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+        <article class="page-card rounded-2xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2.5">
+              <a href="https://github.com/th0079/maplestory-income-releases/releases/tag/v2.70.0" target="_blank" rel="noopener noreferrer" class="text-lg font-extrabold text-white hover:text-sky-300 transition">v2.70.0</a>
+              <span class="text-xs text-slate-400">2026-11-23</span>
+            </div>
+            <a href="https://github.com/th0079/maplestory-income-releases/releases/tag/v2.70.0" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-sky-400 hover:underline">릴리스 보기 →</a>
+          </div>
+          <div class="space-y-4">
+            <div class="space-y-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">신규 기능</span>
+              <ul class="space-y-1.5 text-sm text-slate-300 pl-1">
+                <li class="leading-relaxed"><strong class="text-white font-semibold">가계부 프리셋</strong>: 자주 쓰는 수입·지출 항목을 프리셋(최대 20개)으로 저장해 두고, 금액을 확인하거나 입력해 바로 가계부에 등록할 수 있습니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">가계부 심볼 빠른 등록</strong>: 아케인·어센틱·그랜드 어센틱 심볼의 강화 비용을 자동으로 계산해 지출에 등록할 수 있습니다
+                  <ul class="mt-1.5 ml-4 space-y-1 text-xs text-slate-400 list-disc">
+                    <li><strong class="text-white font-semibold">자동 조회</strong>: 넥슨 Open API로 선택한 기간의 심볼 레벨 변화를 불러와 강화 비용을 한 번에 등록합니다</li>
+                    <li><strong class="text-white font-semibold">직접 선택</strong>: 심볼 이미지를 보며 심볼과 레벨 구간을 직접 골라 등록할 수 있습니다</li>
+                  </ul>
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">가계부 드롭 아이템 구매 빠른 등록</strong>: 드롭 아이템·시세 빠른 등록 목록에서 아이템을 골라 개수 × 개당 가격으로 지출을 등록하고, 입력한 가격을 시세에도 함께 반영합니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">솔 에르다 조각 시세 변동 차트</strong>: 사냥 기록에서 시세를 등록하면 날짜별 시세 변화를 차트로 확인할 수 있습니다(접기·펼치기, 기간별 시세 보기 및 등록·수정·삭제 지원)
+                </li>
+              </ul>
+            </div>
+            <div class="space-y-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border bg-sky-500/15 text-sky-300 border-sky-500/30">개선</span>
+              <ul class="space-y-1.5 text-sm text-slate-300 pl-1">
+                <li class="leading-relaxed"><strong class="text-white font-semibold">가계부 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">[빠른 등록 ▾]</code> 메뉴 통합</strong>: 프리셋·드롭 아이템 구매·심볼 빠른 등록·강화 기록 빠른 등록을 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">[빠른 등록 ▾]</code> 드롭다운 하나로 묶었습니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">가계부 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">솔 에르다 조각 구매</code> 카테고리 통합</strong>: 기존 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">스킬코어 강화</code> 지출을 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">솔 에르다 조각 구매</code> 카테고리로 통합했습니다(기존 기록은 자동으로 옮겨집니다)
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">사냥 기록 입력 및 사냥 위젯 개선</strong>: 사냥 시간·획득량 입력 칸의 구성을 정리하고, 시간·분·소재 칸에 위아래 화살표와 방향키(↑·↓) 조절을 추가했습니다. 사냥 위젯을 접었을 때는 타이머·알림 탭을 제목줄로 올려 더 얇게 표시합니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">유니온 챔피언 배치 조정</strong>: 캐릭터 스펙 &gt; 유니온에서 유니온 챔피언 카드 목록을 위쪽에, 휘장 효과 합계를 아래쪽에 배치했습니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">목록 편집·삭제 단추 정리</strong>: 가계부 카테고리 관리·드롭 아이템 목록·드롭 기록·설정 계정의 편집·삭제 단추를 한 묶음으로 깔끔하게 통일했습니다
+                </li>
+              </ul>
+            </div>
+            <div class="space-y-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border bg-amber-500/15 text-amber-300 border-amber-500/30">버그 수정</span>
+              <ul class="space-y-1.5 text-sm text-slate-300 pl-1">
+                <li class="leading-relaxed"><strong class="text-white font-semibold">캐릭터 스펙 조회 시 화면 밀림 수정</strong>: 캐릭터 스펙을 조회하는 동안 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">저장된 정보</code> 문구가 잠시 나타났다 사라지며 캐릭터 카드가 아래로 밀렸다가 올라오던 현상을 고쳤습니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">사냥 기록 이중 스크롤바 수정</strong>: 사냥 기록 화면에서 페이지 바깥에 스크롤바가 하나 더 생기던 문제를 고쳤습니다
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+        <article class="page-card rounded-2xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2.5">
+              <a href="https://github.com/th0079/maplestory-income-releases/releases/tag/v2.69.0" target="_blank" rel="noopener noreferrer" class="text-lg font-extrabold text-white hover:text-sky-300 transition">v2.69.0</a>
+              <span class="text-xs text-slate-400">2026-11-20</span>
+            </div>
+            <a href="https://github.com/th0079/maplestory-income-releases/releases/tag/v2.69.0" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-sky-400 hover:underline">릴리스 보기 →</a>
+          </div>
+          <div class="space-y-4">
+            <div class="space-y-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">신규 기능</span>
+              <ul class="space-y-1.5 text-sm text-slate-300 pl-1">
+                <li class="leading-relaxed"><strong class="text-white font-semibold">착용 장비 확인 새 탭</strong>: <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">장비 · 캐시·뷰티 · 안드로이드 · 펫</code> 탭으로 나눠 볼 수 있습니다
+                  <ul class="mt-1.5 ml-4 space-y-1 text-xs text-slate-400 list-disc">
+                    <li>캐시·뷰티: 게임 코디 창처럼 캐시 장비를 칸에 끼워 보여 주고, 아래에 헤어·성형·피부를 보여 줍니다. 코디 프리셋 1~3·월드 공유 마스터라벨, 제로·엔젤릭버스터의 두 번째 외형도 볼 수 있습니다</li>
+                    <li>안드로이드: 안드로이드 창처럼 캐시 장비와 헤어·성형을 보여 주고, 잡화상점·이어센서 클립 여부를 표시합니다</li>
+                    <li>펫: 펫마다 한 줄로 펫 종류(루나 쁘띠·드림·스윗, 원더 블랙 색 뱃지)·남은 기간·펫 장비·자동 스킬을 보여 주고, 월드 공유 펫도 볼 수 있습니다</li>
+                  </ul>
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">착용 장비 칸 표시</strong>: 장비 칸에 스타포스 별 수 뱃지를 달고, 포켓 옆에 칭호 칸이 생겼습니다. 기간제 장비·칭호·캐시 아이템은 남은 기간(<code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">D-30</code>·<code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">만료</code>)과 옵션 남은 기간을 칸에 표시합니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">넥슨 API 오류 팝업</strong>: 넥슨 API 점검, API 키 오류, 호출 한도 초과, 서버 오류, 인터넷 연결 오류 등 원인별로 팝업이 뜨고 오류 코드를 함께 보여 줍니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">API 점검 중에도 마지막 정보 보기</strong>: 캐릭터 스펙·스케줄러 컨텐츠·착용 장비 확인에서 넥슨 API를 받지 못하면 마지막으로 받은 정보를 <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 text-xs font-mono">저장된 정보 · 시각</code>과 함께 보여 줍니다
+                  <ul class="mt-1.5 ml-4 space-y-1 text-xs text-slate-400 list-disc">
+                    <li>스케줄러 컨텐츠는 그사이 일간·주간 초기화가 지났으면 그 숙제를 처음 상태로 보여 줍니다</li>
+                    <li>캐릭터 히스토리는 한 번 받은 지난 날짜를 다시 받지 않아 점검 중에도 그래프가 나오고 더 빨리 열립니다</li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+            <div class="space-y-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold border bg-sky-500/15 text-sky-300 border-sky-500/30">개선</span>
+              <ul class="space-y-1.5 text-sm text-slate-300 pl-1">
+                <li class="leading-relaxed"><strong class="text-white font-semibold">강화한 링크 스킬 표시</strong>: 캐릭터 스펙의 링크 스킬에서 기본 최대 레벨을 넘어 강화한 링크(예: 3레벨)의 레벨을 금색으로 표시합니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">착용 장비 바로 보기</strong>: 착용 장비 확인 페이지를 열면 [장비 조회]를 누르지 않아도 장비가 바로 보입니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">스타포스 기댓값 장비 선택</strong>: 22성으로 고정된 제네시스 무기는 스타포스 기댓값 계산 장비창에서 고를 수 없게 했습니다
+                </li>
+                <li class="leading-relaxed"><strong class="text-white font-semibold">오류 문구 정리</strong>: 스케줄러 컨텐츠의 실패 사유에 내부 오류 문구가 함께 나오던 것을 정리했습니다
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article>
+<!-- RELEASE_NOTES_END -->
+          </div>
+        </section>
+      </div>
+
+      <!-- 4. 시작 · API 안내 화면 -->
+      <div id="view-info" data-view="info" class="hidden py-10">
+        <div class="mx-auto max-w-6xl space-y-8 px-4 sm:px-6">
+          <section id="quickstart">
+            <div class="mb-5">
+              <span class="text-xs font-bold tracking-wider text-sky-400 uppercase">Quick Start</span>
+              <h2 class="mt-1 text-2xl font-extrabold text-white">3단계 시작 방법</h2>
+            </div>
+            <div class="grid gap-4 md:grid-cols-3">
+              <div class="page-card rounded-2xl p-5">
+                <div class="mb-2 text-xs font-bold text-sky-400">STEP 1</div>
+                <h3 class="text-base font-bold text-white">설치 파일 실행</h3>
+                <p class="mt-1 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                  상단 다운로드 버튼으로 <code class="text-sky-300">.exe</code> 설치 파일을 내려받아 실행합니다.
+                </p>
+              </div>
+              <div class="page-card rounded-2xl p-5">
+                <div class="mb-2 text-xs font-bold text-emerald-400">STEP 2</div>
+                <h3 class="text-base font-bold text-white">NEXON Open API 키 등록</h3>
+                <p class="mt-1 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                  넥슨 Open API에서 발급받은 키를 설정 화면에 입력하면 OS 암호화 저장소에 보관됩니다.
+                </p>
+              </div>
+              <div class="page-card rounded-2xl p-5">
+                <div class="mb-2 text-xs font-bold text-violet-400">STEP 3</div>
+                <h3 class="text-base font-bold text-white">캐릭터 등록 후 관리</h3>
+                <p class="mt-1 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                  대시보드에서 캐릭터를 추가하면 스케줄러·보스·장비·스펙·강화 이력을 자동으로 불러옵니다.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section id="api-info" class="grid gap-5 md:grid-cols-2">
+            <div class="page-card space-y-2.5 rounded-2xl p-6">
+              <div class="text-xs font-bold tracking-wider text-sky-400 uppercase">NEXON Open API</div>
+              <h3 class="text-lg font-extrabold text-white">연동 API 항목</h3>
+              <ul class="space-y-1.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                <li>• <strong>캐릭터 · 스케줄러</strong>: 보유 캐릭터 검색 및 일간·주간 보스/숙제 동기화</li>
+                <li>• <strong>장비 · 스펙 · 히스토리</strong>: 장비 툴팁, 캐시/펫, 8개 스펙 탭, 일자별 성장 그래프</li>
+                <li>• <strong>강화 이력 · 새소식</strong>: 스타포스·잠재·큐브 내역 조회 및 이벤트·공지·업데이트·캐시샵 연동</li>
+              </ul>
+            </div>
+            <div class="page-card space-y-2.5 rounded-2xl p-6">
+              <div class="text-xs font-bold tracking-wider text-emerald-400 uppercase">Local Security</div>
+              <h3 class="text-lg font-extrabold text-white">보안 및 로컬 저장</h3>
+              <ul class="space-y-1.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                <li>• <strong>OS 암호화 보관</strong>: API 키는 Electron <code class="text-emerald-300">safeStorage</code>로 PC 내부에만 저장</li>
+                <li>• <strong>로컬 SQLite DB</strong>: 모든 수익·노트·가계부 데이터 로컬 저장 및 JSON 백업/복원 지원</li>
+                <li>• <strong>호출 한도 준수</strong>: 날짜별 캐싱, 동시 호출 제한 및 재시도 정책 적용</li>
+              </ul>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="mt-auto space-y-2 border-t border-slate-800/80 py-8 text-center text-xs text-slate-400">
+      <div class="inline-flex items-center justify-center gap-2 font-semibold text-slate-300">
+        <img src="./screenshots/app-logo.png" alt="Maple Income 로고" class="h-5 w-5 object-contain" />
+        <span>Maple Income — 메이플스토리 수익 계산기 &amp; 캐릭터 관리 데스크톱 앱</span>
+      </div>
+      <div>Data based on NEXON Open API · 본 프로그램은 NEXON Open API를 활용하여 제작된 개인 개발 애플리케이션입니다.</div>
+      <div class="pt-1">
+        <a href="https://github.com/th0079/maplestory-income-releases" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">
+          GitHub 저장소
+        </a>
+        <span class="mx-2">·</span>
+        <a href="https://github.com/th0079/maplestory-income-releases/releases" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline">
+          릴리스 및 다운로드
+        </a>
+        <span class="mx-2">·</span>
+        <a href="mailto:mapleincome@gmail.com" class="text-sky-400 hover:underline">
+          mapleincome@gmail.com
+        </a>
+      </div>
+    </footer>
+
+    <div
+      id="lightbox"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+      onclick="closeLightbox()"
+    >
+      <div class="flex w-full max-w-5xl flex-col items-center" onclick="event.stopPropagation()">
+        <div class="mb-2.5 flex w-full items-center justify-between px-1">
+          <p id="lightbox-caption" class="truncate pr-4 text-sm font-bold text-white sm:text-base"></p>
+          <button
+            type="button"
+            onclick="closeLightbox()"
+            class="shrink-0 cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+          >
+            ✕ 닫기 (ESC)
+          </button>
+        </div>
+        <div class="max-h-[84vh] overflow-auto rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl">
+          <img id="lightbox-img" src="" alt="" class="mx-auto block h-auto max-w-full" />
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const FEATURES = [
+        {
+          id: 'p01',
+          num: '01',
+          group: '수익 관리',
+          title: '대시보드',
+          summary: '주간·월간 보스 결정 수익, 목표 자산 달성률, 캐릭터별 보스 처치 현황을 한 화면에서 관리합니다.',
+          points: [
+            '상단 4개 요약 카드(주간 예상 수익 · 목표 자산 · 실현 수익 · 메포 환산)',
+            '메이플 ID 기준 주간 90개 결정 판매 한도 및 최적화 자동 계산',
+            '다음 보스 파티 일정 칩 표시 및 자동→수동 전환 안내 · 18단계 보스 프리셋 지원',
+            '주간 보스·수익 요약 카드 이미지 저장 및 클립보드 복사'
+          ],
+          shots: [
+            { title: '대시보드 메인', src: './screenshots/p01-dashboard-main.png' },
+            { title: '캐릭터 목록 & 보스 설정', src: './screenshots/p01-dashboard-char-list.png' },
+            { title: '캐릭터 추가 (API 연동)', src: './screenshots/p01-dashboard-add-char.png' },
+            { title: '보스 설정 (자동 모드)', src: './screenshots/p01-dashboard-boss-auto.png' },
+            { title: '보스 프리셋', src: './screenshots/p01-dashboard-boss-preset.png' },
+            { title: '주간 요약 이미지 저장', src: './screenshots/p01-dashboard-share.png' }
+          ]
+        },
+        {
+          id: 'p02',
+          num: '02',
+          group: '수익 관리',
+          title: '수익 현황',
+          summary: '주차별·월별 수익 추이를 누적 차트로 비교하고, 결정·드롭·가계부 항목별 순수익을 분석합니다.',
+          points: [
+            '주간·월간 누적 막대 차트 및 구성 비율(%) 분석',
+            '월별 주차 비교 상세 뷰(주 평균 · 최고/최저 주차 · 증감 비교)',
+            '결정·드롭·가계부 세부 수익 드릴다운',
+            '주간·월간 정산 요약 이미지 생성 및 공유'
+          ],
+          shots: [
+            { title: '수익 현황 주간 차트', src: './screenshots/p02-income-main.png' },
+            { title: '월간 수익 추이', src: './screenshots/p02-income-monthly.png' },
+            { title: '결정 · 드롭 · 가계부 상세', src: './screenshots/p02-income-detail.png' },
+            { title: '주간 정산 이미지', src: './screenshots/p02-income-share-week.png' },
+            { title: '월간 정산 이미지', src: './screenshots/p02-income-share-month.png' }
+          ]
+        },
+        {
+          id: 'p03',
+          num: '03',
+          group: '수익 관리',
+          title: '드롭 아이템',
+          summary: '드롭 등록·보관함 관리부터 보스 파티 분배 비율(%) 정산, 1:1 교환액 복사, 시세 차트까지 한곳에서 처리합니다.',
+          points: [
+            '수익 등록 · 드롭 보관함(보관 · 판매 · 사용 구매 정산 · 복원) 분리 관리',
+            '보스 파티 연동 시 인원·분배 규칙 자동 반영 및 파티원별 분배 비율(%) 정산 체크리스트',
+            '주사위·독식 등 분배 제외(100% 본인 수령) 옵션 및 파티 분배금 계산기',
+            '보스별 빠른 등록 목록, 초성/약어 검색, 날짜별 시세 변동 그래프'
+          ],
+          shots: [
+            { title: '드롭 아이템 메인', src: './screenshots/p03-drop-main.png' },
+            { title: '드롭 수익·획득 내역', src: './screenshots/p03-drop-records.png' },
+            { title: '드롭 보관함', src: './screenshots/p03-drop-storage.png' },
+            { title: '파티 분배금 계산기', src: './screenshots/p03-drop-split.png' },
+            { title: '빠른 등록 · 시세 변동 그래프', src: './screenshots/p03-drop-prices.png' }
+          ]
+        },
+        {
+          id: 'p04',
+          num: '04',
+          group: '수익 관리',
+          title: '가계부',
+          summary: '3D 입체 도넛 차트와 일자별 타임라인으로 메소 수입·지출을 기록하고 빠른 등록 기능을 제공합니다.',
+          points: [
+            '수입·지출 카테고리별 3D 입체 도넛 차트 및 커스텀 카테고리(최대 8개) 관리',
+            '프리셋(1~999개 등록 개수 선택), 심볼 업그레이드(자동 비교/직접 선택), 드롭 구매 빠른 등록',
+            '솔 에르다 조각 개수 단위 판매(경매장 수수료 반영)·구매 기록',
+            '강화 기록(스타포스·잠재능력·큐브) 지출 자동 불러오기 및 되돌리기 지원'
+          ],
+          shots: [
+            { title: '가계부 3D 도넛 · 요약', src: './screenshots/p04-ledger-main.png' },
+            { title: '일자별 가계부 타임라인', src: './screenshots/p04-ledger-list.png' },
+            { title: '강화 기록 빠른 등록', src: './screenshots/p04-ledger-quick-enhance.png' }
+          ]
+        },
+        {
+          id: 'p05',
+          num: '05',
+          group: '수익 관리',
+          title: '사냥 기록',
+          summary: '사냥 전/후 차이 계산, 30분·1소재 효율 통계, 솔 에르다 조각 시세 차트, 항상 위 PiP 위젯을 제공합니다.',
+          points: [
+            '소재 기준 및 사냥 전/후 보유량 차이 자동 계산 입력',
+            '캐릭터별 평균 효율 통계 및 1소재/시간당 환산 수익 분석',
+            '날짜별 솔 에르다 조각 시세 변동 차트 및 최근 시세 기록',
+            '항상 위(Always-on-Top) 미니 사냥 위젯 창 타이머·알람 지원'
+          ],
+          shots: [
+            { title: '사냥 기록 메인', src: './screenshots/p05-hunting-main.png' },
+            { title: '전/후 차이 자동 계산', src: './screenshots/p05-hunting-diff.png' },
+            { title: '캐릭터별 사냥 효율 통계', src: './screenshots/p05-hunting-stats.png' },
+            { title: '항상 위 사냥 위젯 (PiP)', src: './screenshots/p05-hunting-widget.png' }
+          ]
+        },
+        {
+          id: 'p06',
+          num: '06',
+          group: '수익 관리',
+          title: '활동 달력',
+          summary: '월간 달력 위에서 일자별 보스 결정·드롭 획득·가계부 손익을 통합 조회합니다.',
+          points: [
+            '날짜별 보스 처치 건수와 일간 합산 수익/손익 한눈에 확인',
+            '날짜 클릭 시 해당 일자의 보스·드롭·가계부 상세 결산 팝업 표시',
+            '사이드바 월드 보기 필터와 연동해 월드별 수익 추이 분리 조회'
+          ],
+          shots: [
+            { title: '활동 달력 메인', src: './screenshots/p06-calendar-main.png' },
+            { title: '일자별 상세 결산 팝업', src: './screenshots/p06-calendar-detail.png' }
+          ]
+        },
+        {
+          id: 'p14',
+          num: '07',
+          group: '수익 관리',
+          title: '보스',
+          summary: '고정팟 일정·파티원·분배, 클리어 타임과 추이, 보스별 수익, 결정 가격표를 한곳에서 봅니다.',
+          points: [
+            '보스 파티 · 파티 일정표: 여러 요일·시각 정기 일정, 파티원·분배 비율(%), 목~수 주간 일정표(주간 초기화·주말 표시), 시작 전 알림',
+            '클리어 타임 · 클리어 추이: 캐릭터·보스별 클리어 시간 기록과 날짜별 그래프',
+            '보스별 수익 · 결정 가격표: 보스마다 번 결정 합계 순위(기간 선택), 인원별 1인 몫 가격표'
+          ],
+          tabsPreview: [
+            { name: '보스 파티', desc: '정기 일정 · 파티원 · 분배 비율(%) · 시작 알림' },
+            { name: '파티 일정표', desc: '목~수 주간 일정 · 주간 초기화 · 오늘 강조' },
+            { name: '보스 클리어 타임', desc: '보스별 최단 기록 · 직전 대비 변화량' },
+            { name: '클리어 추이', desc: '날짜별 클리어 시간 그래프' },
+            { name: '보스별 수익', desc: '보스별 결정 합계 순위 · 기간 선택' },
+            { name: '결정 가격표', desc: '주기별 결정 가격 · 보스 선택 · 인원별 1인 몫' }
+          ],
+          shots: [
+            { title: '보스 파티', src: './screenshots/p14-boss-party.png' },
+            { title: '파티 일정표', src: './screenshots/p14-boss-schedule.png' },
+            { title: '보스 클리어 타임', src: './screenshots/p14-boss-time.png' },
+            { title: '클리어 추이', src: './screenshots/p14-boss-trend.png' },
+            { title: '보스별 수익', src: './screenshots/p14-boss-income.png' },
+            { title: '결정 가격표', src: './screenshots/p14-boss-price.png' }
+          ]
+        },
+        {
+          id: 'p07',
+          num: '08',
+          group: '캐릭터 · 노트',
+          title: '스케줄러 컨텐츠',
+          summary: 'NEXON Open API 메이플 스케줄러를 연동해 일간·주간 컨텐츠 진행률을 추적합니다.',
+          points: [
+            '캐릭터별 일간·주간 숙제(심볼, 보스, 몬스터파크 등) 완료 상태 자동 동기화',
+            '완료 필터 · 전체 컨텐츠 보기 탭 전환',
+            '점검·조회 오류 시 마지막 저장 상태 유지 및 직관적 안내 팝업'
+          ],
+          shots: [
+            { title: '스케줄러 컨텐츠 메인', src: './screenshots/p07-homework-main.png' },
+            { title: '전체 컨텐츠 보기', src: './screenshots/p07-homework-all.png' },
+            { title: '등록한 컨텐츠 안내', src: './screenshots/p07-homework-help.png' }
+          ]
+        },
+        {
+          id: 'p08',
+          num: '09',
+          group: '캐릭터 · 노트',
+          title: '노트',
+          summary: '공략 메모, 장비 세팅 메모, 스펙업 목표, 링크 모음 4개 탭을 통합 관리합니다.',
+          points: [
+            '자유 노트: 마크다운 작성/미리보기, 클릭 체크박스, 상단 고정, 검색 및 자동 저장',
+            '착용 장비 메모: 프리셋 1~3별 장비 스냅샷 저장 및 슬롯/칭호별 개별 메모',
+            '스펙업 목표: 품목 우선순위, 예상 비용, 목표 예산 합계 관리',
+            '링크 모음: 자주 여는 사이트를 묶음별로 저장하고 눌러서 바로 열기'
+          ],
+          tabsPreview: [
+            { name: '자유 노트', desc: '마크다운 체크리스트 · 고정 · 검색' },
+            { name: '착용 장비 메모', desc: '3프리셋 스냅샷 · 슬롯별 메모 모아보기' },
+            { name: '스펙업 목표', desc: '품목 우선순위 · 예상 비용 · 남은 예산' },
+            { name: '링크 모음', desc: '묶음별 사이트 · 검색 · 바로 열기' }
+          ],
+          shots: [
+            { title: '노트 목록', src: './screenshots/p13-notes-free.png' },
+            { title: '마크다운 미리보기 · 체크박스', src: './screenshots/p13-notes-free-open.png' },
+            { title: '착용 장비 메모', src: './screenshots/p13-notes-equipment.png' },
+            { title: '스펙업 목표', src: './screenshots/p13-notes-spec-goal.png' },
+            { title: '링크 모음', src: './screenshots/p13-notes-links.png' }
+          ]
+        },
+        {
+          id: 'p09',
+          num: '10',
+          group: '캐릭터 · 노트',
+          title: '장비 확인',
+          summary: '착용 장비·캐시/뷰티·안드로이드·펫 4개 탭과 인게임 스타일 상세 툴팁을 제공합니다.',
+          points: [
+            '일반 장비(프리셋 1~3 전환), 캐시·뷰티, 안드로이드, 펫(월드 공유 펫 포함) 4개 탭 지원',
+            '스타포스 별 뱃지 및 기간제 장비·칭호·캐시 아이템 잔여 기간(D-N) 표시',
+            '슬롯 클릭 시 잠재/에디셔널/추가옵션/주문서 작까지 인게임 스타일 툴팁 렌더링'
+          ],
+          shots: [
+            { title: '장비 확인 메인', src: './screenshots/p08-equipment-main.png' },
+            { title: '장비 상세 툴팁', src: './screenshots/p08-equipment-tooltip.png' }
+          ]
+        },
+        {
+          id: 'p10',
+          num: '11',
+          group: '캐릭터 · 노트',
+          title: '캐릭터 스펙',
+          summary: '스탯·V매트릭스·HEXA·심볼·유니온·어빌리티·세트 효과·링크 스킬 8개 탭을 통합 조회합니다.',
+          points: [
+            '전투력, 상세 스탯, 하이퍼 스탯, 성향 통합 표시',
+            '6차 HEXA 코어/스탯, 5차 V매트릭스, 아케인/어센틱/그랜드 어센틱 심볼 레벨',
+            '유니온 배치·유니온 챔피언·아티팩트, 어빌리티 3줄, 세트 효과, 강화 링크 스킬'
+          ],
+          shots: [
+            { title: '기본 스탯 & 전투력', src: './screenshots/p09-spec-stat.png' },
+            { title: '5차 V매트릭스', src: './screenshots/p09-spec-vmatrix.png' },
+            { title: '6차 HEXA 매트릭스', src: './screenshots/p09-spec-hexa.png' },
+            { title: '아케인 · 어센틱 심볼', src: './screenshots/p09-spec-symbol.png' },
+            { title: '유니온 & 아티팩트', src: './screenshots/p09-spec-union.png' },
+            { title: '어빌리티', src: './screenshots/p09-spec-ability.png' },
+            { title: '세트 효과 요약', src: './screenshots/p09-spec-set-effect.png' },
+            { title: '링크 스킬', src: './screenshots/p09-spec-link-skill.png' }
+          ]
+        },
+        {
+          id: 'p11',
+          num: '12',
+          group: '캐릭터 · 노트',
+          title: '캐릭터 히스토리',
+          summary: '날짜별 전투력, 유니온 레벨, 아티팩트 성장 추이를 기간 필터로 비교합니다.',
+          points: [
+            '7일 · 30일 · 1년 · 직접 기간 설정 필터 제공',
+            '전투력, 유니온 레벨, 아티팩트 성장 그래프 및 변동폭 요약',
+            '캐시된 지난 날짜 데이터 재사용으로 빠른 로딩 및 점검 시에도 그래프 유지'
+          ],
+          shots: [
+            { title: '캐릭터 히스토리 메인', src: './screenshots/p10-history-main.png' },
+            { title: '전투력 · 유니온 성장 추이', src: './screenshots/p10-history-combat-union.png' },
+            { title: '최근 7일 변화', src: './screenshots/p10-history-7d.png' }
+          ]
+        },
+        {
+          id: 'p12',
+          num: '13',
+          group: '캐릭터 · 노트',
+          title: '강화 기록',
+          summary: '스타포스·잠재능력·큐브 사용 이력을 불러와 확률 비교, 기댓값 계산, 가계부 등록까지 연동합니다.',
+          points: [
+            '스타포스(파괴·성공 통계, 아이템별 요약, 공식 확률 비교), 잠재능력, 큐브 이력 조회',
+            '목표 스타포스·잠재능력 등급까지의 메소 기댓값 계산',
+            '조회한 강화 지출 내역을 가계부 항목으로 원클릭 등록'
+          ],
+          shots: [
+            { title: '강화 기록 메인', src: './screenshots/p11-enhance-main.png' },
+            { title: '스타포스 아이템별 요약', src: './screenshots/p11-enhance-sf-summary.png' },
+            { title: '스타포스 확률 비교', src: './screenshots/p11-enhance-sf-prob.png' },
+            { title: '잠재능력 재설정 내역', src: './screenshots/p11-enhance-potential.png' },
+            { title: '큐브 사용 내역', src: './screenshots/p11-enhance-cube.png' }
+          ]
+        },
+        {
+          id: 'p15',
+          num: '14',
+          group: '소식 · 설정',
+          title: '새소식',
+          summary: '진행 중·예정 이벤트, 공지, 업데이트, 캐시샵 판매 소식을 탭별로 모아 보고 클릭해 바로 엽니다.',
+          points: [
+            '이벤트: 공식 썸네일과 남은 날(D-N · 오늘 종료), 새 글(NEW) 표시 제공',
+            '공지 · 업데이트: 점검·패치 말머리 구분 및 최신 업데이트 강조 표시',
+            '캐시샵: 판매 기간·상시 판매 뱃지와 상품별 판매 상태 정리',
+            '썬데이 메이플 공지 등록 시 종료일까지 앱 상단 햇살 배너 자동 알림'
+          ],
+          tabsPreview: [
+            { name: '이벤트', desc: '공식 썸네일 · 남은 날(D-N) · NEW 표시' },
+            { name: '공지', desc: '점검 · 패치 말머리 구분 · 바로 열기' },
+            { name: '업데이트', desc: '패치노트 목록 · 최신 글 강조' },
+            { name: '캐시샵', desc: '판매 기간 · 상시 판매 · 새 상품 알림' }
+          ],
+          shots: [
+            { title: '이벤트', src: './screenshots/p15-events-event.png' },
+            { title: '공지', src: './screenshots/p15-events-notice.png' },
+            { title: '업데이트', src: './screenshots/p15-events-update.png' },
+            { title: '캐시샵', src: './screenshots/p15-events-cashshop.png' }
+          ]
+        },
+        {
+          id: 'p13',
+          num: '15',
+          group: '소식 · 설정',
+          title: '설정',
+          summary: 'API 키 보안, 백업/복원, 7종 테마·글꼴 커스터마이징, 초기화·파티 알림과 트레이 상주 옵션을 관리합니다.',
+          points: [
+            'OS 암호화(safeStorage) API 키 관리, 계정·프로필·메이플 ID 그룹 관리',
+            'JSON 백업 내보내기/불러오기 및 자동 백업 주기 설정',
+            '7종 테마 + 커스텀 테마, 대시보드 카드 색, 로컬 설치 글꼴(기본 메이플스토리체) 지원',
+            '보스 파티 시작 알림(5·10·30분 전), 썬데이 메이플 배너, 일간/주간/월간 Windows 초기화 알림',
+            '처음 쓰는 사람을 위한 앱 안 사용설명서(화면별 설명 · 검색 · 바로 이동)'
+          ],
+          shots: [
+            { title: '계정 · 프로필 관리', src: './screenshots/p12-settings-account.png' },
+            { title: '프로필 편집', src: './screenshots/p12-settings-profile-edit.png' },
+            { title: '출석 · 펫', src: './screenshots/p12-settings-pet.png' },
+            { title: '퀘스트', src: './screenshots/p12-settings-quest.png' },
+            { title: '보스 도감 · 업적', src: './screenshots/p12-settings-achievement.png' },
+            { title: '목표 자산', src: './screenshots/p12-settings-goal.png' },
+            { title: '테마 · 화면 설정', src: './screenshots/p12-settings-display.png' },
+            { title: '알림 · 트레이 설정', src: './screenshots/p12-settings-notification.png' }
+          ]
+        }
+      ]
+
+      let currentFeatureId = 'p01'
+
+      function escapeText(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+      }
+
+      function renderFeatureNav() {
+        const nav = document.getElementById('feature-nav')
+        if (!nav) return
+        nav.innerHTML = FEATURES.map((f) => {
+          const active = f.id === currentFeatureId
+          return `<button type="button" onclick="selectFeature('${f.id}')" class="feature-nav-btn ${active ? 'active' : 'border-transparent text-slate-300 hover:bg-slate-800/70 hover:text-white'} flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition">
+            <span class="font-mono text-[11px] ${active ? 'text-sky-300' : 'text-slate-500'}">${f.num}</span>
+            <span class="whitespace-nowrap">${escapeText(f.title)}</span>
+          </button>`
+        }).join('')
+      }
+
+      function renderFeatureDetail() {
+        const container = document.getElementById('feature-detail')
+        if (!container) return
+        const idx = FEATURES.findIndex((f) => f.id === currentFeatureId)
+        const f = FEATURES[idx >= 0 ? idx : 0]
+        const prev = idx > 0 ? FEATURES[idx - 1] : null
+        const next = idx < FEATURES.length - 1 ? FEATURES[idx + 1] : null
+
+        const pointsHtml = f.points
+          .map((pt) => `<li class="flex items-start gap-2 text-xs leading-relaxed text-slate-300 sm:text-sm"><span class="mt-1 text-sky-400">•</span><span>${escapeText(pt)}</span></li>`)
+          .join('')
+
+        const tabsPreviewHtml = f.tabsPreview
+          ? `<div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">${f.tabsPreview
+              .map(
+                (t) => `<div class="rounded-xl border border-slate-700/80 bg-slate-900/80 p-3.5">
+                  <div class="text-xs font-bold text-amber-300">${escapeText(t.name)}</div>
+                  <div class="mt-1 text-xs text-slate-300">${escapeText(t.desc)}</div>
+                </div>`
+              )
+              .join('')}</div>`
+          : ''
+
+        const shotsHtml =
+          f.shots.length > 0
+            ? `<div class="grid gap-4 sm:grid-cols-2">${f.shots
+                .map(
+                  (s) => `<div class="shot-frame group cursor-pointer overflow-hidden rounded-xl" onclick="openLightbox('${s.src}', '${escapeText(f.title + ' — ' + s.title)}')">
+                    <img src="${s.src}" alt="${escapeText(s.title)}" loading="lazy" class="block h-52 w-full object-cover object-top transition duration-300 group-hover:scale-[1.02]" />
+                    <div class="flex items-center justify-between border-t border-slate-800 px-3 py-2 text-xs font-semibold text-slate-300">
+                      <span>${escapeText(s.title)}</span>
+                      <span class="text-[11px] text-sky-400">확대</span>
+                    </div>
+                  </div>`
+                )
+                .join('')}</div>`
+            : ''
+
+        container.innerHTML = `
+          <article class="page-card space-y-6 rounded-2xl p-6">
+            <div class="space-y-2 border-b border-slate-800 pb-5">
+              <div class="flex items-center gap-2">
+                <span class="rounded-full border border-sky-500/30 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">${f.num} · ${escapeText(f.group)}</span>
+              </div>
+              <h3 class="text-2xl font-extrabold text-white">${escapeText(f.title)}</h3>
+              <p class="text-sm leading-relaxed text-slate-300">${escapeText(f.summary)}</p>
+            </div>
+
+            <div class="space-y-2.5">
+              <h4 class="text-xs font-bold tracking-wider text-slate-400 uppercase">주요 기능</h4>
+              <ul class="space-y-2">${pointsHtml}</ul>
+            </div>
+
+            ${tabsPreviewHtml}
+            ${shotsHtml}
+
+            <div class="flex items-center justify-between border-t border-slate-800 pt-4 text-xs font-bold">
+              ${
+                prev
+                  ? `<button type="button" onclick="selectFeature('${prev.id}')" class="cursor-pointer rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-slate-200 transition hover:bg-slate-700">← ${prev.num} ${escapeText(prev.title)}</button>`
+                  : '<span></span>'
+              }
+              ${
+                next
+                  ? `<button type="button" onclick="selectFeature('${next.id}')" class="cursor-pointer rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-slate-200 transition hover:bg-slate-700">${next.num} ${escapeText(next.title)} →</button>`
+                  : '<span></span>'
+              }
+            </div>
+          </article>
+        `
+      }
+
+      function selectFeature(id) {
+        if (FEATURES.some((f) => f.id === id)) {
+          currentFeatureId = id
+        }
+        renderFeatureNav()
+        renderFeatureDetail()
+      }
+
+      function switchView(viewId, updateHash = true) {
+        const valid = ['home', 'guide', 'changelog', 'info']
+        const nextView = valid.includes(viewId) ? viewId : 'home'
+        document.querySelectorAll('[data-view]').forEach((el) => {
+          el.classList.toggle('hidden', el.getAttribute('data-view') !== nextView)
+        })
+        document.querySelectorAll('[data-view-btn]').forEach((btn) => {
+          btn.classList.toggle('active', btn.getAttribute('data-view-btn') === nextView)
+        })
+        if (nextView === 'guide') {
+          renderFeatureNav()
+          renderFeatureDetail()
+        }
+        if (updateHash) {
+          const targetHash = nextView === 'guide' ? `#guide/${currentFeatureId}` : `#${nextView}`
+          if (window.location.hash !== targetHash) {
+            history.replaceState(null, '', targetHash)
+          }
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+
+      function openFeature(id) {
+        selectFeature(id)
+        switchView('guide')
+      }
+
+      function openLightbox(src, caption) {
+        const modal = document.getElementById('lightbox')
+        document.getElementById('lightbox-img').src = src
+        document.getElementById('lightbox-caption').textContent = caption || ''
+        modal.classList.remove('hidden')
+        modal.classList.add('flex')
+      }
+
+      function closeLightbox() {
+        const modal = document.getElementById('lightbox')
+        modal.classList.add('hidden')
+        modal.classList.remove('flex')
+      }
+
+      function applyRouteFromHash() {
+        const raw = window.location.hash.replace(/^#/, '')
+        if (!raw || raw === 'home') {
+          switchView('home', false)
+          return
+        }
+        if (raw === 'changelog' || raw === 'info') {
+          switchView(raw, false)
+          return
+        }
+        if (raw.startsWith('guide')) {
+          const parts = raw.split('/')
+          if (parts[1] && FEATURES.some((f) => f.id === parts[1])) {
+            currentFeatureId = parts[1]
+          }
+          switchView('guide', false)
+          return
+        }
+        if (FEATURES.some((f) => f.id === raw)) {
+          currentFeatureId = raw
+          switchView('guide', false)
+        }
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeLightbox()
+      })
+      window.addEventListener('hashchange', applyRouteFromHash)
+      applyRouteFromHash()
+
+      ;(async function resolveLatestExeDownloadUrl() {
+        try {
+          const res = await fetch('https://api.github.com/repos/th0079/maplestory-income-releases/releases/latest')
+          if (!res.ok) return
+          const release = await res.json()
+          const exe = Array.isArray(release.assets)
+            ? release.assets.find((a) => typeof a.name === 'string' && a.name.endsWith('.exe'))
+            : null
+          if (exe?.browser_download_url) {
+            document.querySelectorAll('[data-direct-exe-download]').forEach((el) => {
+              el.setAttribute('href', exe.browser_download_url)
+            })
+          }
+          if (release.tag_name) {
+            document.querySelectorAll('[data-exe-label]').forEach((el) => {
+              el.textContent = `최신 버전 다운로드 (${release.tag_name})`
+            })
+            document.querySelectorAll('[data-exe-hero-label]').forEach((el) => {
+              el.textContent = `Windows 설치 파일 다운로드 (${release.tag_name} .exe)`
+            })
+          }
+        } catch (_) {}
+      })()
+    </script>
+  </body>
+</html>

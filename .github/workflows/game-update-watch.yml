@@ -1,0 +1,395 @@
+name: Game Update Watch
+
+# 메이플스토리 테스트월드(KMST) 및 본섭(KMS) 업데이트 공지를 주기적으로 감지하여:
+#   Stage 1: 9대 도메인 1차 필터링 및 컨텍스트 패키지 생성 (detect.mjs)
+#   Stage 2: Agent 1 (Analyzer) — 코드 대조 후 핸드오프 MD 생성 (읽기 전용)
+#   Stage 3: Agent 2 (Patcher) — 핸드오프 MD 전달받아 수정·검증 후 PR 생성/업데이트
+#     · 테스트월드 공지: Draft PR (testworld-prep, 자동 배포 차단)
+#     · 본섭 공지: 열려 있는 테섭 PR이 있으면 차분(Delta)만 수정 후 Ready PR 승격
+#   Stage 4: 사용자가 PR을 검토·머지하면 auto-release.yml이 버전 업 및 자동 배포 수행
+on:
+  schedule:
+    # KST 11:00, 19:00 매일 확인 (UTC 02:00, 10:00)
+    - cron: '0 2,10 * * *'
+    # 목요일 KST 15:00 추가 확인 (테섭/본섭 패치 직후 빠른 반영, UTC 06:00)
+    - cron: '0 6 * * 4'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: '감지 대상 (all / testworld / live)'
+        type: choice
+        default: 'all'
+        options:
+          - all
+          - testworld
+          - live
+      notice_id:
+        description: '특정 공지 ID만 수동 실행 (비워두면 최신 공지 스캔)'
+        type: string
+        default: ''
+      force:
+        description: '중복 방지 무시하고 강제 재분석'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Stage 1 감지 결과만 확인 (Claude 호출·PR 생성 안 함)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+concurrency:
+  group: game-update-watch
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Stage 1 · 업데이트 공지 감지
+    runs-on: ubuntu-latest
+    outputs:
+      has_jobs: ${{ steps.scan.outputs.has_jobs }}
+      jobs_json: ${{ steps.scan.outputs.jobs_json }}
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+
+      - name: Node.js 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 열려 있는 게임 패치 PR 조회
+        env:
+          GH_TOKEN: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+        run: |
+          mkdir -p updates/.tmp
+          gh pr list --state open --label "game-update" \
+            --json number,title,headRefName,body,labels,isDraft \
+            > updates/.tmp/open-prs.json || echo '[]' > updates/.tmp/open-prs.json
+
+      - name: 공지 수집 및 1차 도메인 필터링
+        id: scan
+        env:
+          NEXON_API_KEY: ${{ secrets.NEXON_API_KEY }}
+          GAME_UPDATE_IGNORED_IDS: ${{ vars.GAME_UPDATE_IGNORED_IDS || '[]' }}
+          INPUT_SOURCE: ${{ inputs.source || 'all' }}
+          INPUT_NOTICE_ID: ${{ inputs.notice_id || '' }}
+          INPUT_FORCE: ${{ inputs.force || false }}
+        run: |
+          ARGS=(--source "$INPUT_SOURCE" --open-prs updates/.tmp/open-prs.json --out-dir updates/.tmp --summary-json updates/.tmp/queue.json)
+          if [ -n "$INPUT_NOTICE_ID" ]; then
+            ARGS+=(--notice-id "$INPUT_NOTICE_ID")
+          else
+            # 정기 스캔은 최근 14일 이내 공지만 대상으로 삼아 과거 패치 중복 분석 및 구독 한도 낭비를 차단
+            ARGS+=(--lookback-days 14)
+          fi
+          if [ "$INPUT_FORCE" = "true" ]; then
+            ARGS+=(--force)
+          fi
+          node scripts/game-update/detect.mjs "${ARGS[@]}"
+
+          COUNT=$(node -e "const q = JSON.parse(require('fs').readFileSync('updates/.tmp/queue.json','utf8')).queue; console.log(q.length)")
+          if [ "$COUNT" -gt 0 ]; then
+            echo "has_jobs=true" >> "$GITHUB_OUTPUT"
+            JOBS_JSON=$(node -e "const q = JSON.parse(require('fs').readFileSync('updates/.tmp/queue.json','utf8')).queue.map(({ jobId, server, noticeId, contentHash, trackingKey, targetPrNumber, targetPrBranch, briefRelativePath, contextPath, excerptsPath, fullPath }) => ({ jobId, server, noticeId, contentHash, trackingKey, targetPrNumber, targetPrBranch, briefRelativePath, contextPath, excerptsPath, fullPath })); process.stdout.write(JSON.stringify(q))")
+            {
+              echo "jobs_json<<EOF_JOBS"
+              echo "$JOBS_JSON"
+              echo "EOF_JOBS"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "has_jobs=false" >> "$GITHUB_OUTPUT"
+            echo "jobs_json=[]" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 분석 컨텍스트 아티팩트 업로드
+        if: steps.scan.outputs.has_jobs == 'true' && inputs.dry_run != true
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-update-contexts
+          path: updates/.tmp
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  process:
+    name: Stage 2~3 · 분석 및 패치 PR (${{ matrix.job.jobId }})
+    needs: detect
+    if: needs.detect.outputs.has_jobs == 'true' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.detect.outputs.jobs_json) }}
+
+    steps:
+      - name: Claude 인증 시크릿 확인
+        env:
+          HAS_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [ "$HAS_OAUTH" != "true" ] && [ "$HAS_API_KEY" != "true" ]; then
+            echo "::error::CLAUDE_CODE_OAUTH_TOKEN 또는 ANTHROPIC_API_KEY 시크릿을 등록하세요."
+            exit 1
+          fi
+
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+
+      - name: 원격 테스트월드 PR 브랜치 페치
+        run: git fetch origin --prune
+
+      - name: Node.js 설치 및 의존성 복원
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 분석 컨텍스트 다운로드
+        uses: actions/download-artifact@v8
+        with:
+          name: game-update-contexts
+          path: updates/.tmp
+
+      # ─── Stage 2: Agent 1 (Analyzer) ───────────────────────────────
+      - name: Stage 2 · Analyzer 프롬프트 렌더링
+        id: analyzer_prompt
+        env:
+          CONTEXT_PATH: ${{ matrix.job.contextPath }}
+          EXCERPTS_PATH: ${{ matrix.job.excerptsPath }}
+          FULL_PATH: ${{ matrix.job.fullPath }}
+          BRIEF_OUTPUT_PATH: ${{ matrix.job.briefRelativePath }}
+          CONTENT_HASH: ${{ matrix.job.contentHash }}
+          TARGET_PR_NUMBER: ${{ matrix.job.targetPrNumber || '' }}
+          TARGET_PR_BRANCH: ${{ matrix.job.targetPrBranch || '' }}
+        run: |
+          node scripts/game-update/render-prompt.mjs \
+            --template scripts/game-update/prompts/analyzer.md \
+            --out updates/.tmp/analyzer-prompt.md \
+            --var "CONTEXT_PATH=$CONTEXT_PATH" \
+            --var "EXCERPTS_PATH=$EXCERPTS_PATH" \
+            --var "FULL_PATH=$FULL_PATH" \
+            --var "BRIEF_OUTPUT_PATH=$BRIEF_OUTPUT_PATH" \
+            --var "CONTENT_HASH=$CONTENT_HASH" \
+            --var "TARGET_PR_NUMBER=$TARGET_PR_NUMBER" \
+            --var "TARGET_PR_BRANCH=$TARGET_PR_BRANCH"
+          DELIM="EOF_PROMPT_$(openssl rand -hex 8)"
+          {
+            echo "prompt<<$DELIM"
+            cat updates/.tmp/analyzer-prompt.md
+            echo ""
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Stage 2 · Agent 1 (Analyzer) 실행
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+          prompt: ${{ steps.analyzer_prompt.outputs.prompt }}
+          claude_args: '--max-turns 20 --allowedTools "Read,Glob,Grep,Write,Bash(git show:*),Bash(git diff:*),Bash(git log:*)"'
+
+      - name: Stage 2 · 핸드오프 MD 검증 및 메타데이터 추출
+        id: brief
+        env:
+          BRIEF_PATH: ${{ matrix.job.briefRelativePath }}
+        run: |
+          if [ ! -f "$BRIEF_PATH" ]; then
+            echo "::error::Analyzer가 핸드오프 MD 파일을 생성하지 않았습니다: $BRIEF_PATH"
+            exit 1
+          fi
+          node scripts/game-update/brief-meta.mjs inspect "$BRIEF_PATH" --github-output "$GITHUB_OUTPUT"
+          cp "$BRIEF_PATH" /tmp/handoff-brief.md
+
+      - name: "영향 없음(impact: none) 공지 무시 목록 기록"
+        if: steps.brief.outputs.impact_level == 'none'
+        env:
+          GH_TOKEN: ${{ secrets.GH_AUTOMATION_TOKEN || '' }}
+          CURRENT_IGNORED: ${{ vars.GAME_UPDATE_IGNORED_IDS || '[]' }}
+          TRACKING_KEY: ${{ matrix.job.trackingKey }}
+        run: |
+          echo "ℹ️ 앱 영향 없음(impact: none)으로 판정되어 코드 수정 단계를 건너뜁니다."
+          if [ -n "$GH_TOKEN" ]; then
+            NEXT_JSON=$(node scripts/game-update/brief-meta.mjs append-ignored --current "$CURRENT_IGNORED" --key "$TRACKING_KEY")
+            gh variable set GAME_UPDATE_IGNORED_IDS --body "$NEXT_JSON" || echo "⚠️ GAME_UPDATE_IGNORED_IDS 갱신 권한 없음 (계속 진행)"
+          else
+            echo "ℹ️ GH_AUTOMATION_TOKEN 미설정으로 GAME_UPDATE_IGNORED_IDS 자동 기록을 건너뜁니다."
+          fi
+
+      # ─── Stage 3: Agent 2 (Patcher) ────────────────────────────────
+      - name: Stage 3 · 작업 브랜치 준비 (신규 또는 기존 테섭 PR 체크아웃)
+        id: branch
+        if: steps.brief.outputs.impact_level != 'none'
+        env:
+          GH_TOKEN: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+          TARGET_PR: ${{ steps.brief.outputs.target_testworld_pr }}
+          NEW_BRANCH: ${{ steps.brief.outputs.branch_name }}
+          BRIEF_PATH: ${{ matrix.job.briefRelativePath }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Analyzer가 남긴 브리프 정리 후 깨끗한 브랜치 전환
+          rm -f "$BRIEF_PATH"
+
+          if [ -n "$TARGET_PR" ]; then
+            PR_BRANCH=$(gh pr view "$TARGET_PR" --json headRefName --jq .headRefName)
+            echo "🔄 기존 테스트월드 선행 PR #$TARGET_PR 브랜치($PR_BRANCH)를 체크아웃합니다."
+            git fetch origin "$PR_BRANCH"
+            git checkout -B "$PR_BRANCH" "origin/$PR_BRANCH"
+            git merge --no-edit origin/main || { git merge --abort; echo "⚠️ origin/main 병합 충돌 — Patcher 단계에서 해결"; }
+            echo "branch_name=$PR_BRANCH" >> "$GITHUB_OUTPUT"
+            echo "existing_pr=$TARGET_PR" >> "$GITHUB_OUTPUT"
+          else
+            echo "🌿 새 작업 브랜치($NEW_BRANCH)를 origin/main에서 생성합니다."
+            git checkout -B "$NEW_BRANCH" origin/main
+            echo "branch_name=$NEW_BRANCH" >> "$GITHUB_OUTPUT"
+            echo "existing_pr=" >> "$GITHUB_OUTPUT"
+          fi
+
+          mkdir -p "$(dirname "$BRIEF_PATH")"
+          cp /tmp/handoff-brief.md "$BRIEF_PATH"
+
+      - name: Stage 3 · Patcher 프롬프트 렌더링
+        id: patcher_prompt
+        if: steps.brief.outputs.impact_level != 'none'
+        env:
+          BRIEF_PATH: ${{ matrix.job.briefRelativePath }}
+        run: |
+          node scripts/game-update/render-prompt.mjs \
+            --template scripts/game-update/prompts/patcher.md \
+            --out updates/.tmp/patcher-prompt.md \
+            --var "BRIEF_PATH=$BRIEF_PATH"
+          DELIM="EOF_PROMPT_$(openssl rand -hex 8)"
+          {
+            echo "prompt<<$DELIM"
+            cat updates/.tmp/patcher-prompt.md
+            echo ""
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Stage 3 · Agent 2 (Patcher) 실행
+        if: steps.brief.outputs.impact_level != 'none'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+          prompt: ${{ steps.patcher_prompt.outputs.prompt }}
+          claude_args: '--max-turns 35 --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run:*),Bash(npm test:*),Bash(node:*),Bash(git status:*),Bash(git diff:*)"'
+
+      - name: Stage 3 · 필수 품질 게이트 검증 (typecheck · lint · test)
+        if: steps.brief.outputs.impact_level != 'none'
+        run: |
+          # 임시 컨텍스트 폴더가 커밋에 섞이지 않도록 제거
+          rm -rf updates/.tmp
+          npm run typecheck
+          npm run lint:app
+          npm test
+          npm run test:scripts
+
+      - name: Stage 3 · 커밋 · 푸시 · PR 생성 또는 본섭 승격
+        if: steps.brief.outputs.impact_level != 'none'
+        env:
+          GH_TOKEN: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+          BRIEF_PATH: ${{ matrix.job.briefRelativePath }}
+          BRANCH_NAME: ${{ steps.branch.outputs.branch_name }}
+          EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
+          PR_TITLE: ${{ steps.brief.outputs.recommended_pr_title }}
+          SERVER: ${{ steps.brief.outputs.server }}
+          BUMP: ${{ steps.brief.outputs.recommended_bump }}
+          MANUAL_ASSETS: ${{ steps.brief.outputs.requires_manual_assets }}
+          DELTA_MODE: ${{ steps.brief.outputs.delta_mode }}
+        run: |
+          # 필요한 라벨이 저장소에 없으면 자동 생성
+          ensure_label() {
+            gh label create "$1" --color "$2" --description "$3" --force >/dev/null 2>&1 || true
+          }
+          ensure_label "game-update" "1d76db" "메이플스토리 게임 패치 자동 반영 PR"
+          ensure_label "testworld-prep" "fbca04" "테스트월드 선행 작업 (본섭 확정 전 배포 차단)"
+          ensure_label "live-verified" "0e8a16" "본섭 패치 공지 대조 완료"
+          ensure_label "needs-manual-asset" "d93f0b" "신규 이미지 에셋 등 수동 확인 필요"
+          ensure_label "release:patch" "5319e7" "머지 시 PATCH 자동 릴리스"
+          ensure_label "release:minor" "0052cc" "머지 시 MINOR 자동 릴리스"
+          ensure_label "release:major" "b60205" "머지 시 MAJOR 자동 릴리스"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "ℹ️ 커밋할 변경사항이 없습니다."
+            exit 0
+          fi
+
+          COMMIT_MSG="$PR_TITLE"
+          if [ "$SERVER" = "testworld" ]; then
+            COMMIT_MSG="${PR_TITLE} (테스트월드 선행)"
+          fi
+          git commit -m "$COMMIT_MSG"
+
+          # PR 규칙 사전 검증 (로컬 빠른 규칙)
+          npm run pr:check -- --skip-commands --title "$PR_TITLE"
+
+          git push -u origin "$BRANCH_NAME"
+
+          node scripts/game-update/build-pr-body.mjs --brief "$BRIEF_PATH" --out /tmp/pr-body.md --mode pr
+          node scripts/game-update/build-pr-body.mjs --brief "$BRIEF_PATH" --out /tmp/pr-comment.md --mode comment
+
+          if [ -n "$EXISTING_PR" ]; then
+            echo "🔄 기존 PR #$EXISTING_PR 업데이트 중..."
+            gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body-file /tmp/pr-body.md
+            gh pr comment "$EXISTING_PR" --body-file /tmp/pr-comment.md
+
+            if [ "$SERVER" = "live" ]; then
+              gh pr edit "$EXISTING_PR" --remove-label "testworld-prep" || true
+              gh pr edit "$EXISTING_PR" --add-label "game-update,live-verified,release:$BUMP"
+              if [ "$MANUAL_ASSETS" = "true" ]; then
+                gh pr edit "$EXISTING_PR" --add-label "needs-manual-asset"
+              else
+                gh pr edit "$EXISTING_PR" --remove-label "needs-manual-asset" || true
+                gh pr ready "$EXISTING_PR" || true
+              fi
+            else
+              gh pr edit "$EXISTING_PR" --add-label "game-update,testworld-prep"
+              if [ "$MANUAL_ASSETS" = "true" ]; then
+                gh pr edit "$EXISTING_PR" --add-label "needs-manual-asset"
+              fi
+            fi
+          else
+            LABELS="game-update"
+            DRAFT_FLAG=""
+            if [ "$SERVER" = "testworld" ]; then
+              LABELS="$LABELS,testworld-prep"
+              DRAFT_FLAG="--draft"
+            else
+              LABELS="$LABELS,live-verified,release:$BUMP"
+            fi
+            if [ "$MANUAL_ASSETS" = "true" ]; then
+              LABELS="$LABELS,needs-manual-asset"
+              DRAFT_FLAG="--draft"
+            fi
+
+            # 동일 브랜치 PR이 이미 있으면 업데이트, 없으면 신규 생성
+            OPEN_NUM=$(gh pr list --head "$BRANCH_NAME" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$OPEN_NUM" ]; then
+              gh pr edit "$OPEN_NUM" --title "$PR_TITLE" --body-file /tmp/pr-body.md --add-label "$LABELS"
+              gh pr comment "$OPEN_NUM" --body-file /tmp/pr-comment.md
+            else
+              CREATE_ARGS=(--base main --head "$BRANCH_NAME" --title "$PR_TITLE" --body-file /tmp/pr-body.md --label "$LABELS")
+              if [ -n "$DRAFT_FLAG" ]; then
+                CREATE_ARGS+=("$DRAFT_FLAG")
+              fi
+              gh pr create "${CREATE_ARGS[@]}"
+            fi
+          fi

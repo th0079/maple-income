@@ -1,0 +1,98 @@
+name: Auto Release (Game Update)
+
+# 안전 게이트형 자동 배포:
+# game-update PR이 리뷰를 거쳐 main에 머지되었을 때,
+# testworld-prep / needs-manual-asset 라벨이 없고 release:patch|minor|major 라벨이 있으면
+# npm run release:cut으로 버전을 올리고 release.yml로 빌드·배포를 자동 완료한다.
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-release-main
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    name: 버전 업 · CHANGELOG 승격 · 태그 생성
+    if: github.event.pull_request.merged == true
+    runs-on: windows-latest
+    outputs:
+      eligible: ${{ steps.check.outputs.eligible }}
+      tag: ${{ steps.release.outputs.tag }}
+      used_pat: ${{ steps.release.outputs.used_pat }}
+
+    steps:
+      - name: 코드 체크아웃 (main)
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+
+      - name: Node.js 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: 자동 배포 대상 및 SemVer 라벨 확인
+        id: check
+        env:
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels) }}
+        shell: pwsh
+        run: |
+          node scripts/game-update/brief-meta.mjs resolve-bump --github-output $env:GITHUB_OUTPUT
+
+      - name: 의존성 설치
+        if: steps.check.outputs.eligible == 'true'
+        run: npm ci
+
+      - name: 릴리스 커밋 · 태그 생성 및 푸시 (release:cut)
+        id: release
+        if: steps.check.outputs.eligible == 'true'
+        env:
+          BUMP: ${{ steps.check.outputs.bump }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HAS_PAT: ${{ secrets.GH_AUTOMATION_TOKEN != '' }}
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          npm run release:cut -- $env:BUMP -m $env:PR_TITLE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $tag = (git describe --tags --exact-match HEAD).Trim()
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8NoBOM
+          "used_pat=$env:HAS_PAT" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8NoBOM
+
+      - name: PR에 자동 릴리스 결과 댓글 등록
+        if: steps.check.outputs.eligible == 'true' && steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GH_AUTOMATION_TOKEN || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TAG: ${{ steps.release.outputs.tag }}
+          BUMP: ${{ steps.check.outputs.bump }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: pwsh
+        run: |
+          $msg = "✅ **$($env:TAG)** (\`$($env:BUMP)\`) 자동 릴리스 태그가 생성되었습니다.`n`nRelease 워크플로에서 빌드 · GitHub Release · Pages · 릴리스 노트 반영이 자동으로 이어집니다. ([실행 로그]($($env:RUN_URL)))"
+          gh pr comment $env:PR_NUMBER --body $msg
+
+  # GITHUB_TOKEN으로 태그를 푸시한 경우 GitHub 정책상 push:tags 워크플로가 자동 시작되지 않으므로
+  # workflow_call로 release.yml을 직접 이어서 실행한다. (PAT 푸시 시에는 push:tags가 자동 실행하므로 중복 방지)
+  publish:
+    name: 빌드 및 GitHub Release 배포
+    needs: cut
+    if: needs.cut.outputs.eligible == 'true' && needs.cut.outputs.tag != '' && needs.cut.outputs.used_pat != 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.cut.outputs.tag }}
+    secrets: inherit

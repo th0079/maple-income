@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_call:
+    inputs:
+      tag:
+        description: '배포할 릴리스 태그 (예: v2.78.0)'
+        required: true
+        type: string
+
+# 게시는 GH_RELEASE_TOKEN으로 하므로 기본 GITHUB_TOKEN은 체크아웃용 읽기 권한만 둔다
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Node.js 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: 의존성 설치
+        run: npm ci
+
+      # GH_RELEASE_TOKEN: package.json#build.publish의 저장소(공개 릴리스 저장소)에
+      # Contents 쓰기 권한이 있는 PAT. CI에서만 쓰고 앱 번들에는 들어가지 않는다.
+      - name: 빌드 & GitHub Release 배포
+        id: publish_release
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: npm run release
+
+      - name: 앱 스크린샷 캡처
+        id: capture_screenshots
+        if: steps.publish_release.outcome == 'success'
+        env:
+          CAPTURE_SHOTS_DIR: scripts/pages/.output/screenshots
+        run: node scripts/pages/capture-launch.cjs
+
+      - name: 공개 릴리스 저장소 체크아웃
+        if: steps.capture_screenshots.outcome == 'success'
+        uses: actions/checkout@v7
+        with:
+          repository: th0079/maplestory-income-releases
+          ref: main
+          token: ${{ secrets.GH_RELEASE_TOKEN }}
+          path: releases-repo
+
+      - name: GitHub Pages 문서 및 스크린샷 갱신
+        if: steps.capture_screenshots.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          GITHUB_REF_NAME: ${{ inputs.tag || github.ref_name }}
+        run: >
+          node scripts/pages/update-pages.mjs
+          --tag "${{ inputs.tag || github.ref_name }}"
+          --target-dir releases-repo
+          --template docs/index.html
+          --shots-dir scripts/pages/.output/screenshots
+
+      - name: GitHub Pages 변경사항 커밋 및 푸시
+        if: steps.capture_screenshots.outcome == 'success'
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        shell: pwsh
+        run: |
+          cd releases-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $status = git status --porcelain
+          if ([string]::IsNullOrWhiteSpace($status)) {
+            Write-Host "GitHub Pages 변경사항 없음"
+            exit 0
+          }
+          git add docs/ README.md
+          git commit -m "docs: $($env:RELEASE_TAG) 릴리스 반영 GitHub Pages 업데이트"
+          git pull --rebase origin main
+          git push origin main
+
+      # Pages 업데이트 이후 릴리스 본문을 갱신해야 maplestory-income-releases의 sync-release-pages가 중복 커밋을 만들지 않는다.
+      # 만약 스크린샷/Pages 단계가 실패해도 릴리스 노트는 항상 반영되며, 공개 저장소 측 fallback이 문서를 최신화한다.
+      - name: CHANGELOG 릴리스 노트 반영
+        if: ${{ !cancelled() && steps.publish_release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          GITHUB_REF_NAME: ${{ inputs.tag || github.ref_name }}
+        run: node scripts/update-release-notes.mjs

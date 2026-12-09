@@ -1,0 +1,116 @@
+{
+  "name": "maplestory-income",
+  "version": "2.79.0",
+  "description": "Maple Income",
+  "main": "./out/main/index.js",
+  "author": "th0079",
+  "homepage": "https://electron-vite.org",
+  "scripts": {
+    "format": "prettier --write .",
+    "lint": "eslint --cache .",
+    "lint:app": "eslint --cache src electron.vite.config.ts vitest.config.ts eslint.config.mjs",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test": "node scripts/run-vitest.cjs run",
+    "test:pages": "node --test scripts/pages/*.test.mjs",
+    "test:scripts": "node --test scripts/pages/*.test.mjs scripts/release-cut/*.test.mjs scripts/pr-check/*.test.mjs scripts/game-update/*.test.mjs",
+    "test:e2e": "electron-vite build && node scripts/e2e/launch.cjs",
+    "pages:capture": "electron-vite build && node scripts/pages/capture-launch.cjs",
+    "pages:update": "node scripts/pages/update-pages.mjs",
+    "start": "node scripts/run-electron-vite.cjs preview",
+    "dev": "node scripts/run-electron-vite.cjs dev",
+    "build": "npm run typecheck && electron-vite build",
+    "postinstall": "electron-builder install-app-deps",
+    "build:unpack": "npm run build && electron-builder --dir",
+    "build:win": "npm run build && electron-builder --win",
+    "build:mac": "electron-vite build && electron-builder --mac",
+    "build:linux": "electron-vite build && electron-builder --linux",
+    "release": "npm run build && electron-builder --win --publish always",
+    "release:cut": "node scripts/release-cut/cut-release.mjs",
+    "pr:check": "node scripts/pr-check/run.mjs",
+    "gsd": "node scripts/gsd-check.cjs",
+    "gsd:full": "node scripts/gsd-check.cjs --full",
+    "gsd:install:codex": "npx get-shit-done-cc@latest --codex --local",
+    "export:diff": "node scripts/export-diff-spec.mjs",
+    "apply:diff": "node scripts/apply-patch.mjs",
+    "game-update:detect": "node scripts/game-update/detect.mjs"
+  },
+  "build": {
+    "appId": "com.electron.maplestory-income",
+    "productName": "Maple Income",
+    "files": [
+      "out/**/*",
+      "resources/**/*",
+      "!resources/BossAsset/**",
+      "!resources/Drop/**",
+      "CHANGELOG.md",
+      "package.json",
+      "!node_modules/better-sqlite3/deps/**",
+      "!node_modules/better-sqlite3/src/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "th0079",
+        "repo": "maplestory-income-releases",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "files": [
+        "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node",
+        "!node_modules/better-sqlite3/prebuilds/win32-arm64.node"
+      ],
+      "artifactName": "Maple-Income-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "@electron-toolkit/utils": "^4.0.0",
+    "@supabase/supabase-js": "^2.112.4",
+    "better-sqlite3": "^13.0.3",
+    "electron-log": "^5.4.4",
+    "electron-store": "^11.0.2",
+    "electron-updater": "^6.3.9",
+    "uuid": "^14.0.0"
+  },
+  "devDependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@electron-toolkit/eslint-config-prettier": "^3.0.0",
+    "@electron-toolkit/eslint-config-ts": "^3.1.0",
+    "@electron-toolkit/tsconfig": "^2.0.0",
+    "@tailwindcss/vite": "^4.3.0",
+    "@types/node": "^25.8.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/uuid": "^10.0.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^44.5.1",
+    "electron-builder": "26.8.1",
+    "electron-vite": "^5.0.0",
+    "eslint": "^9.39.4",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "js-yaml": "^4.3.2",
+    "lucide-react": "^1.16.0",
+    "markdownlint-cli": "^0.49.1",
+    "prettier": "^3.8.3",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "recharts": "^3.8.1",
+    "sharp": "^0.35.5",
+    "tailwindcss": "^4.3.0",
+    "typescript": "^6.0.3",
+    "vite": "^7.3.3",
+    "vitest": "^5.0.2",
+    "zustand": "^5.0.13"
+  }
+}

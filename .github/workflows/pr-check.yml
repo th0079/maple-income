@@ -1,0 +1,84 @@
+name: PR Check
+
+# PR마다 scripts/pr-check/rules의 규칙(브랜치 이름·PR 제목·버전·인코딩·타입 검사·린트·테스트 등)을 돌리고
+# 결과 표를 PR 댓글 하나로 달아 둔다(다시 돌면 같은 댓글을 고친다). 규칙 추가: scripts/pr-check/README.md
+on:
+  pull_request:
+    # edited: PR 제목을 고치면 다시 검사한다
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# 같은 PR에 새로 푸시하면 이전 검사는 취소한다 (Windows 러너 사용 시간 절약)
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+        with:
+          # base...head 비교에 공통 조상이 필요하다
+          fetch-depth: 0
+
+      - name: Node.js 설치
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: 의존성 설치
+        run: npm ci
+
+      # PR 제목·브랜치 이름은 사용자 입력이므로 스크립트에 직접 넣지 않고 환경 변수로만 넘긴다
+      - name: PR 규칙 검사
+        id: check
+        continue-on-error: true
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/pr-check/run.mjs --out pr-check-report.md
+
+      # 포크 PR은 토큰에 쓰기 권한이 없어 댓글을 달 수 없으므로 건너뛴다 (결과는 Step Summary에 남는다)
+      - name: 결과 댓글 달기
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # jq 필터 안에서 따옴표를 쓰지 않도록 비교 값은 env로 넘긴다
+          BOT_LOGIN: 'github-actions[bot]'
+          MARKER: '<!-- pr-check-bot -->'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path pr-check-report.md)) {
+            "$env:MARKER`n### ❌ PR 검사 스크립트가 끝까지 돌지 못했습니다`n`n[실행 로그]($env:RUN_URL)를 확인하세요.`n" |
+              Out-File pr-check-report.md -Encoding utf8NoBOM
+          }
+          # 출력을 모두 받은 뒤 첫 번째를 고른다 (파이프에서 바로 자르면 gh 종료 코드가 흐트러질 수 있다)
+          $ids = @(gh api "repos/$env:REPO/issues/$env:PR_NUMBER/comments" --paginate `
+            --jq '.[] | select(.user.login == env.BOT_LOGIN and (.body | contains(env.MARKER))) | .id')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $id = $ids | Select-Object -First 1
+          if ($id) {
+            gh api -X PATCH "repos/$env:REPO/issues/comments/$id" -F body=@pr-check-report.md --silent
+          } else {
+            gh pr comment $env:PR_NUMBER --repo $env:REPO --body-file pr-check-report.md
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: 검사 결과 반영
+        if: ${{ steps.check.outcome != 'success' }}
+        shell: pwsh
+        run: |
+          Write-Host '::error::PR 검사에 실패한 규칙이 있습니다. PR 댓글이나 Step Summary를 확인하세요.'
+          exit 1

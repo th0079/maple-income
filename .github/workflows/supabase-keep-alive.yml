@@ -1,0 +1,50 @@
+name: Supabase Keep-Alive Ping
+
+on:
+  schedule:
+    # 매 3일마다 00:00 UTC에 실행 (Supabase 무료 티어 7일 비활성화 잠자기 방지)
+    - cron: '0 0 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping Supabase Database (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      # 한 프로젝트 핑이 실패해도 다른 프로젝트 핑은 계속 실행한다
+      fail-fast: false
+      matrix:
+        include:
+          - target: live
+            url_secret: SUPABASE_URL
+            key_secret: SUPABASE_ANON_KEY
+          - target: dev
+            url_secret: SUPABASE_DEV_URL
+            key_secret: SUPABASE_DEV_ANON_KEY
+    steps:
+      - name: Send Keep-Alive Ping
+        env:
+          SUPABASE_URL: ${{ secrets[matrix.url_secret] }}
+          SUPABASE_ANON_KEY: ${{ secrets[matrix.key_secret] }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::warning ::${{ matrix.url_secret }} or ${{ matrix.key_secret }} secret is not configured. Skipping ${{ matrix.target }} ping."
+            exit 0
+          fi
+
+          echo "Sending keep-alive request to Supabase (${{ matrix.target }}) endpoint..."
+          # 실제 DB 쿼리가 실행되도록 테이블을 조회한다 (RLS로 빈 배열 [] 반환)
+          # publishable 키는 JWT가 아니므로 Authorization 헤더 없이 apikey 헤더만 사용한다
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X GET "${SUPABASE_URL}/rest/v1/user_snapshots?select=user_id&limit=1" \
+            -H "apikey: ${SUPABASE_ANON_KEY}")
+
+          echo "Supabase Response HTTP Status: $HTTP_STATUS"
+
+          # 2xx만 성공으로 본다 (401/404 등은 DB까지 도달하지 못한 것)
+          if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
+            echo "Keep-alive ping succeeded! Database is active."
+          else
+            echo "::error ::Keep-alive ping failed with status code $HTTP_STATUS"
+            exit 1
+          fi

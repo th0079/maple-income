@@ -1,0 +1,818 @@
+/*
+ * Maple Income 디자인 시스템 — 팔레트 테마 (설정 > 테마)
+ *
+ * 테마 목록·이름·미리보기 색은 tokens/themes.ts, <html data-theme>는 utils/theme.ts의 applyTheme이 붙인다.
+ * 화이트(light)·다크(dark)는 Tailwind 기본 팔레트를 그대로 쓰므로 여기에 없다.
+ *
+ * 팔레트 테마는 Tailwind 기본 팔레트 변수를 바꿔 끼운다. 세이지·코랄 민트·린넨은 밝은 화면(dark 클래스 없음),
+ * 미드나잇은 다크 화면(dark 클래스 + 화면 코드의 dark: 변형이 쓰는 어두운 단계를 팔레트 색으로)이다.
+ * 커스텀 테마는 같은 변수를 ./themePalette.ts가 사용자의 4색으로 계산해 <html> 인라인 스타일로 단다.
+ * Tailwind v4 유틸리티는 var(--color-gray-50)처럼 변수를 읽으므로(@theme inline이 아님) 화면 코드를
+ * 바꾸지 않아도 bg-gray-50, border-slate-200/60, from-blue-500 등이 모두 테마 색을 따른다.
+ *   1. 회색 계열 gray·slate → 바탕·테두리·글자. 팔레트 색을 두지 않은 단계는 Tailwind gray와 같은
+ *      밝기(OKLCH L)에 팔레트 색상(hue)을 입혀 글자 대비가 기존과 같다.
+ *      밝은 테마의 앱 바탕은 --color-canvas(bg-canvas)에 두고 gray-50(카드 안 칸·hover 등 옅은 바탕)과 나눈다 —
+ *      카드 안 칸이 앱 바탕과 같은 색이면 카드에 구멍이 뚫린 것처럼 바탕과 이어져 보인다. 값은 themePalette.ts
+ *      lightSurfaces(바탕색, 보조 바탕색): gray-50은 흰색에서 0.01~0.02, 앱 바탕은 gray-50에서 0.018·gray-100에서 0.015 이상(OKLab),
+ *      바탕이 거의 흰색이면(코랄 민트·린넨) 앱 바탕을 조금 짙게 한다.
+ *   2. 주 강조색 blue → 저장 버튼·선택된 탭·사이드바 선택·안내 배너. 600은 흰 글자 대비 4.2 이상.
+ *      blue와 함께 그라데이션을 이루는 sky(밝은 짝)·indigo(진한 짝)도 같은 계열로 바꾼다
+ *      (from-blue-500 to-sky-500, from-blue-600 via-indigo-600 …). 밝기는 Tailwind 각 색과 같다.
+ *   3. 나머지 유채색(재화·보스 주기·위험 등 의미 색) → 테마마다 색 톤을 새로 정한다: 색마다 색상을 몇 도
+ *      옮기고, 채도를 곱하고, 흙빛 테마는 조금 깊게(밝기 ↓) 해(--tone-<색>-h·-c·-l) 테마에 어울리는 색으로
+ *      바꾼다. 옮기는 폭이 작아 색 순서(빨강·주황·노랑·초록·청록·보라)와 의미 구분은 유지된다.
+ *      드롭·수익(emerald)·가계부·메소(amber)·실패(rose)는 그 테마의 강조 계열(blue·indigo)과 섞이지 않는
+ *      쪽으로 정한다 (designSystem.themes.test.ts가 색 거리를 검사한다).
+ *   4. 성공 색(theme.css --color-success-*)은 기본이 blue다. 실패색(rose)과 구별이 약한 테마만 바꾼다
+ *      (코랄 민트 → 아쿠아 sky, 린넨 → 제이드 emerald).
+ * 팔레트 원본 색은 각 단계 옆에 표시했다. 1·2의 값을 바꾸면 tokens/themes.ts의 preview도 함께 바꾼다
+ * (designSystem.themes.test.ts가 대조한다).
+ */
+
+/* 세이지 — https://colorhunt.co/palette/8b9a6ef7f2ebeae2d6eeeeee
+   크림·베이지 바탕에 세이지 그린 강조, 의미 색은 흙빛 자연 톤.
+   강조 계열(sky·blue·indigo)은 팔레트 색(500)을 빼고 채도를 1.25배로 올려 물빠져 보이지 않게 했다 */
+:root[data-theme='sage'] {
+  /* 의미 색 톤 (아래 3번 공통 블록): 흙빛 자연 톤 — 조금 깊게(밝기 ↓) 두고 따뜻한 색은 테라코타·오커로, 초록은 세이지 쪽으로, 보라는 플럼·모브로.
+     드롭·수익 색(emerald)만은 강조색(세이지 그린)과 겹치지 않게 반대쪽 딥 틸로 옮기고, teal·cyan도 순서를 지켜 함께 옮겼다.
+     색마다 Tailwind 기본색의 색상(hue)을 몇 도 옮기고(-h), 채도를 곱하고(-c), 밝기를 더한다(-l) */
+  --tone-red-h: 10; /* 테라코타 */
+  --tone-red-c: 0.72;
+  --tone-red-l: -0.05;
+  --tone-orange-h: 6; /* 번트 오렌지 */
+  --tone-orange-c: 0.72;
+  --tone-orange-l: -0.06;
+  --tone-amber-h: 4; /* 오커 */
+  --tone-amber-c: 0.75;
+  --tone-amber-l: -0.07;
+  --tone-yellow-h: 2; /* 머스터드 */
+  --tone-yellow-c: 0.72;
+  --tone-yellow-l: -0.08;
+  --tone-lime-h: -8; /* 올리브 */
+  --tone-lime-c: 0.7;
+  --tone-lime-l: -0.08;
+  --tone-green-h: -10; /* 펀 */
+  --tone-green-c: 0.72;
+  --tone-green-l: -0.06;
+  --tone-emerald-h: 20; /* 딥 틸 제이드 */
+  --tone-emerald-c: 0.85;
+  --tone-emerald-l: -0.1;
+  --tone-teal-h: 12; /* 피콕 틸 */
+  --tone-teal-c: 0.78;
+  --tone-teal-l: -0.06;
+  --tone-cyan-h: -8; /* 유칼립투스 블루 */
+  --tone-cyan-c: 0.72;
+  --tone-cyan-l: -0.05;
+  --tone-violet-h: 12; /* 헤더 */
+  --tone-violet-c: 0.62;
+  --tone-violet-l: -0.04;
+  --tone-purple-h: 14; /* 플럼 */
+  --tone-purple-c: 0.62;
+  --tone-purple-l: -0.05;
+  --tone-fuchsia-h: 12; /* 모브 */
+  --tone-fuchsia-c: 0.58;
+  --tone-fuchsia-l: -0.06;
+  --tone-pink-h: 4; /* 더스티 로즈 */
+  --tone-pink-c: 0.62;
+  --tone-pink-l: -0.05;
+  --tone-rose-h: 8; /* 로즈우드 */
+  --tone-rose-c: 0.68;
+  --tone-rose-l: -0.05;
+
+  /* 회색 계열 — 따뜻한 베이지 그레이 (hue 76) */
+  --color-canvas: #f7f2eb; /* 팔레트 #F7F2EB — 앱 바탕 */
+  --color-gray-50: #fbf8f5; /* 카드 안 옅은 바탕 — 앱 바탕을 흰색 쪽으로 (lightSurfaces) */
+  --color-gray-100: #eeeeee; /* 팔레트 #EEEEEE — hover·탭 바탕 */
+  --color-gray-200: #eae2d6; /* 팔레트 #EAE2D6 — 테두리 */
+  --color-gray-300: #ddd3c5;
+  --color-gray-400: #a99f90;
+  --color-gray-500: #797064;
+  --color-gray-600: #5b5348;
+  --color-gray-700: #463f36;
+  --color-gray-800: #2d2720;
+  --color-gray-900: #1c1812;
+  --color-gray-950: #090705;
+
+  /* slate는 gray와 같은 스케일 (화면마다 섞여 쓰여 한 톤으로 맞춘다) */
+  --color-slate-50: var(--color-gray-50);
+  --color-slate-100: var(--color-gray-100);
+  --color-slate-200: var(--color-gray-200);
+  --color-slate-300: var(--color-gray-300);
+  --color-slate-400: var(--color-gray-400);
+  --color-slate-500: var(--color-gray-500);
+  --color-slate-600: var(--color-gray-600);
+  --color-slate-700: var(--color-gray-700);
+  --color-slate-800: var(--color-gray-800);
+  --color-slate-900: var(--color-gray-900);
+  --color-slate-950: var(--color-gray-950);
+
+  /* sky → 유칼립투스 (blue의 밝은 짝, hue 165) */
+  --color-sky-50: #f2f9f6;
+  --color-sky-100: #e4f3eb;
+  --color-sky-200: #c8e7d8;
+  --color-sky-300: #a3d3bd;
+  --color-sky-400: #7ebca1;
+  --color-sky-500: #68aa8d;
+  --color-sky-600: #4c8c71;
+  --color-sky-700: #387059;
+  --color-sky-800: #305e4b;
+  --color-sky-900: #294e3f;
+  --color-sky-950: #1b3228;
+
+  /* blue → 세이지 그린 (주 강조색, hue 123) */
+  --color-blue-50: #f4f7ed;
+  --color-blue-100: #e5edd7;
+  --color-blue-200: #d3dfbb;
+  --color-blue-300: #b9cb99;
+  --color-blue-400: #9fb27b;
+  --color-blue-500: #8b9a6e; /* 팔레트 #8B9A6E */
+  --color-blue-600: #6c7e46;
+  --color-blue-700: #5a6a37;
+  --color-blue-800: #4a572b;
+  --color-blue-900: #3e4926;
+  --color-blue-950: #252d16;
+
+  /* indigo → 모스 (blue의 진한 짝, hue 112) */
+  --color-indigo-50: #f2f3e8;
+  --color-indigo-100: #e8ead5;
+  --color-indigo-200: #d4d8b3;
+  --color-indigo-300: #b9be8a;
+  --color-indigo-400: #979c5e;
+  --color-indigo-500: #7e8141;
+  --color-indigo-600: #686b2b;
+  --color-indigo-700: #585c1f;
+  --color-indigo-800: #484a17;
+  --color-indigo-900: #3d4114;
+  --color-indigo-950: #242509;
+
+  /* 대시보드 요약 카드 (theme.css --color-card-*): 유사색 넷 — 올리브 골드·세이지·제이드·유칼립투스 (색상 92~193°).
+     카드마다 시작 = oklch(밝기 채도 색상), 끝 = 밝기 −0.08·색상 +6° (themePalette.ts summaryCardStops) */
+  --color-card-forecast-start: #687e3d; /* 예상 수익: 세이지 (0.56 0.095 125) */
+  --color-card-forecast-end: #4b682f;
+  --color-card-goal-start: #967e31; /* 목표 자산: 올리브 골드 (0.6 0.1 92) */
+  --color-card-goal-end: #78691d;
+  --color-card-realized-start: #33724c; /* 실현 수익: 제이드 (0.5 0.09 155) */
+  --color-card-realized-end: #125b3d;
+  --color-card-point-start: #337f7d; /* 포인트 환산: 유칼립투스 (0.55 0.075 192) */
+  --color-card-point-end: #1a6769;
+
+  /* index.css의 키보드 포커스 링·스크롤바 */
+  --app-focus-ring: #8b9a6e;
+  --app-scrollbar-thumb: #ddd3c5;
+  --app-scrollbar-thumb-hover: #a99f90;
+  --app-scrollbar-thumb-active: #797064;
+}
+
+/* 코랄 민트 — https://colorhunt.co/palette/f29191f7adadb1e5e6ccfbfa
+   아쿠아 민트 바탕에 코랄 핑크 강조, 의미 색은 파스텔 팝 톤.
+   강조 계열은 팔레트 색(blue 300·400, sky 100·200)을 빼고 채도를 1.1배로 올렸다 */
+:root[data-theme='coral'] {
+  /* 의미 색 톤 (아래 3번 공통 블록): 파스텔 팝 — 따뜻한 색은 코랄·피치 쪽으로, 초록·청록은 민트·아쿠아 쪽으로, 보라는 라일락·오키드로.
+     가계부·메소 색(amber)은 강조색(코랄)과 겹치지 않게 골드 쪽으로 옮겼다.
+     색마다 Tailwind 기본색의 색상(hue)을 몇 도 옮기고(-h), 채도를 곱하고(-c), 밝기를 더한다(-l) */
+  --tone-red-h: 3; /* 비비드 레드 (코랄 강조색과 채도로 구분) */
+  --tone-red-c: 1;
+  --tone-red-l: 0;
+  --tone-orange-h: -3; /* 애프리콧 */
+  --tone-orange-c: 0.95;
+  --tone-orange-l: 0;
+  --tone-amber-h: 8; /* 허니 골드 */
+  --tone-amber-c: 0.9;
+  --tone-amber-l: 0;
+  --tone-yellow-h: 2; /* 버터 */
+  --tone-yellow-c: 0.9;
+  --tone-yellow-l: 0;
+  --tone-lime-h: 13; /* 민트 라임 */
+  --tone-lime-c: 0.85;
+  --tone-lime-l: 0;
+  --tone-green-h: 10; /* 민트 */
+  --tone-green-c: 0.9;
+  --tone-green-l: 0;
+  --tone-emerald-h: 10; /* 아쿠아 민트 */
+  --tone-emerald-c: 0.95;
+  --tone-emerald-l: 0;
+  --tone-teal-h: 8; /* 아쿠아 */
+  --tone-teal-c: 0.95;
+  --tone-teal-l: 0;
+  --tone-cyan-h: -10; /* 스카이 아쿠아 */
+  --tone-cyan-c: 0.95;
+  --tone-cyan-l: 0;
+  --tone-violet-h: 7; /* 라일락 */
+  --tone-violet-c: 0.9;
+  --tone-violet-l: 0;
+  --tone-purple-h: 11; /* 오키드 */
+  --tone-purple-c: 0.9;
+  --tone-purple-l: 0;
+  --tone-fuchsia-h: 10; /* 핑크 오키드 */
+  --tone-fuchsia-c: 0.95;
+  --tone-fuchsia-l: 0;
+  --tone-pink-h: 4; /* 버블검 */
+  --tone-pink-c: 0.95;
+  --tone-pink-l: 0;
+  --tone-rose-h: -8; /* 로지 코랄 */
+  --tone-rose-c: 0.95;
+  --tone-rose-l: 0;
+
+  /* 회색 계열 — 아쿠아 그레이 (hue 196). 바탕(#ebffff, 팔레트 민트보다 한 단계 옅게)은 거의 흰색이라 lightSurfaces로 나눈다 */
+  --color-canvas: #e0ffff; /* 앱 바탕 — 카드 안 옅은 바탕과 떨어지게 조금 짙게 */
+  --color-gray-50: #efffff; /* 카드 안 옅은 바탕 */
+  --color-gray-100: #ccfbfa; /* 팔레트 #CCFBFA — hover·탭 바탕 */
+  --color-gray-200: #b1e5e6; /* 팔레트 #B1E5E6 — 테두리 */
+  --color-gray-300: #a8d3d2;
+  --color-gray-400: #8aa7a7;
+  --color-gray-500: #5f7777;
+  --color-gray-600: #445959;
+  --color-gray-700: #324545;
+  --color-gray-800: #1d2c2c;
+  --color-gray-900: #0f1b1b;
+  --color-gray-950: #030909;
+
+  /* slate는 gray와 같은 스케일 (화면마다 섞여 쓰여 한 톤으로 맞춘다) */
+  --color-slate-50: var(--color-gray-50);
+  --color-slate-100: var(--color-gray-100);
+  --color-slate-200: var(--color-gray-200);
+  --color-slate-300: var(--color-gray-300);
+  --color-slate-400: var(--color-gray-400);
+  --color-slate-500: var(--color-gray-500);
+  --color-slate-600: var(--color-gray-600);
+  --color-slate-700: var(--color-gray-700);
+  --color-slate-800: var(--color-gray-800);
+  --color-slate-900: var(--color-gray-900);
+  --color-slate-950: var(--color-gray-950);
+
+  /* sky → 아쿠아 (blue의 밝은 짝, 팔레트 민트·아쿠아) */
+  --color-sky-50: #e8fcfc;
+  --color-sky-100: #ccfbfa; /* 팔레트 #CCFBFA */
+  --color-sky-200: #b1e5e6; /* 팔레트 #B1E5E6 */
+  --color-sky-300: #88d6d6;
+  --color-sky-400: #5ac0c0;
+  --color-sky-500: #3dadae;
+  --color-sky-600: #1e8d8f;
+  --color-sky-700: #0d7172;
+  --color-sky-800: #155f60;
+  --color-sky-900: #1a4f4f;
+  --color-sky-950: #103333;
+
+  /* blue → 코랄 핑크 (주 강조색, hue 20) */
+  --color-blue-50: #fff2f2;
+  --color-blue-100: #ffe4e3;
+  --color-blue-200: #ffcccb;
+  --color-blue-300: #f7adad; /* 팔레트 #F7ADAD */
+  --color-blue-400: #f29191; /* 팔레트 #F29191 */
+  --color-blue-500: #e76c70;
+  --color-blue-600: #ce5057;
+  --color-blue-700: #af4149;
+  --color-blue-800: #91383c;
+  --color-blue-900: #752f32;
+  --color-blue-950: #451a1c;
+
+  /* indigo → 라즈베리 (blue의 진한 짝, hue 2) */
+  --color-indigo-50: #ffeef1;
+  --color-indigo-100: #ffdee6;
+  --color-indigo-200: #fdc1d1;
+  --color-indigo-300: #f49bb4;
+  --color-indigo-400: #db6c8f;
+  --color-indigo-500: #c64874;
+  --color-indigo-600: #ae2c5e;
+  --color-indigo-700: #972450;
+  --color-indigo-800: #7c1c41;
+  --color-indigo-900: #681c39;
+  --color-indigo-950: #3f0f21;
+
+  /* 대시보드 요약 카드 (theme.css --color-card-*): 2+2 — 팔레트처럼 코랄·로즈 두 장, 아쿠아·민트 두 장.
+     카드마다 시작 = oklch(밝기 채도 색상), 끝 = 밝기 −0.08·색상 +6° (themePalette.ts summaryCardStops) */
+  --color-card-forecast-start: #ca5553; /* 예상 수익: 코랄 (0.6 0.15 24) */
+  --color-card-forecast-end: #ac4133;
+  --color-card-goal-start: #ba4e84; /* 목표 자산: 로즈 (0.58 0.15 352) */
+  --color-card-goal-end: #9f3863;
+  --color-card-realized-start: #0a8393; /* 실현 수익: 아쿠아 (0.56 0.1 210) */
+  --color-card-realized-end: #0e697b;
+  --color-card-point-start: #207e5d; /* 포인트 환산: 민트 (0.53 0.1 165) */
+  --color-card-point-end: #08644f;
+
+  /* 성공 색 (theme.css --color-success-*): 강조색 코랄이 실패색(rose)과 같은 빨강 계열이라 팔레트의 다른 색인 아쿠아(sky)로 */
+  --color-success-50: var(--color-sky-50);
+  --color-success-100: var(--color-sky-100);
+  --color-success-200: var(--color-sky-200);
+  --color-success-300: var(--color-sky-300);
+  --color-success-400: var(--color-sky-400);
+  --color-success-500: var(--color-sky-500);
+  --color-success-600: var(--color-sky-600);
+  --color-success-700: var(--color-sky-700);
+  --color-success-800: var(--color-sky-800);
+  --color-success-900: var(--color-sky-900);
+  --color-success-950: var(--color-sky-950);
+
+  /* 결정·수익 색 (theme.css --color-income-*): 강조색 코랄이면 번 돈이 손실(rose)처럼 빨갛게 보이므로,
+     코랄·로즈(손실)·아쿠아 민트(드롭)·애프리콧(가계부)·오키드(보라)와 떨어진 파스텔 페리윙클로 — Tailwind blue를 +6°, 채도 ×0.62 */
+  --color-income-50: oklch(from --theme(--color-blue-50 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-100: oklch(from --theme(--color-blue-100 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-200: oklch(from --theme(--color-blue-200 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-300: oklch(from --theme(--color-blue-300 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-400: oklch(from --theme(--color-blue-400 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-500: oklch(from --theme(--color-blue-500 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-600: oklch(from --theme(--color-blue-600 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-700: oklch(from --theme(--color-blue-700 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-800: oklch(from --theme(--color-blue-800 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-900: oklch(from --theme(--color-blue-900 inline) l calc(c * 0.62) calc(h + 6));
+  --color-income-950: oklch(from --theme(--color-blue-950 inline) l calc(c * 0.62) calc(h + 6));
+
+  /* index.css의 키보드 포커스 링·스크롤바 */
+  --app-focus-ring: #e76c70;
+  --app-scrollbar-thumb: #a8d3d2;
+  --app-scrollbar-thumb-hover: #8aa7a7;
+  --app-scrollbar-thumb-active: #5f7777;
+}
+
+/* 미드나잇 — https://colorhunt.co/palette/0107360d1c4222396ffcf1d0
+   다크 테마(dark 클래스): 네이비 바탕·카드·테두리(gray-900·800·700)에 크림 글자(gray-100),
+   주 강조색은 #22396F를 밝힌 로열 블루(흰 글자 버튼). 커스텀 생성기 결과에서 글자 단계만 크림으로 다듬었다.
+   강조 계열은 채도를 1.1배로 올렸다 */
+:root[data-theme='midnight'] {
+  /* 의미 색 톤 (아래 3번 공통 블록): 네이비 위의 보석 톤 — 금색 계열은 크림과 어울리는 샴페인 골드로, 청록·보라는 사파이어 쪽으로.
+     색마다 Tailwind 기본색의 색상(hue)을 몇 도 옮기고(-h), 채도를 곱하고(-c), 밝기를 더한다(-l) */
+  --tone-red-h: -7; /* 가넷 */
+  --tone-red-c: 0.9;
+  --tone-red-l: 0;
+  --tone-orange-h: 9; /* 코퍼 */
+  --tone-orange-c: 0.85;
+  --tone-orange-l: 0;
+  --tone-amber-h: 10; /* 샴페인 골드 */
+  --tone-amber-c: 0.85;
+  --tone-amber-l: 0;
+  --tone-yellow-h: 6; /* 크림 골드 */
+  --tone-yellow-c: 0.8;
+  --tone-yellow-l: 0;
+  --tone-lime-h: 8; /* 샤르트뢰즈 */
+  --tone-lime-c: 0.8;
+  --tone-lime-l: 0;
+  --tone-green-h: 8; /* 제이드 */
+  --tone-green-c: 0.85;
+  --tone-green-l: 0;
+  --tone-emerald-h: 8; /* 에메랄드 */
+  --tone-emerald-c: 0.9;
+  --tone-emerald-l: 0;
+  --tone-teal-h: 10; /* 딥 틸 */
+  --tone-teal-c: 0.9;
+  --tone-teal-l: 0;
+  --tone-cyan-h: 13; /* 애저 */
+  --tone-cyan-c: 0.9;
+  --tone-cyan-l: 0;
+  --tone-violet-h: -11; /* 아이리스 */
+  --tone-violet-c: 0.9;
+  --tone-violet-l: 0;
+  --tone-purple-h: -8; /* 자수정 */
+  --tone-purple-c: 0.9;
+  --tone-purple-l: 0;
+  --tone-fuchsia-h: -4; /* 플럼 마젠타 */
+  --tone-fuchsia-c: 0.85;
+  --tone-fuchsia-l: 0;
+  --tone-pink-h: -2; /* 로즈 쿼츠 */
+  --tone-pink-c: 0.85;
+  --tone-pink-l: 0;
+  --tone-rose-h: -8; /* 루비 */
+  --tone-rose-c: 0.9;
+  --tone-rose-l: 0;
+
+  /* 회색 계열 — 밝은 단계는 크림 → 네이비로 섞은 글자색(OKLab), 어두운 단계는 팔레트 네이비 */
+  --color-gray-50: #fffaeb;
+  --color-gray-100: #fcf1d0; /* 팔레트 #FCF1D0 — 본문 글자 */
+  --color-gray-200: #e5dec8;
+  --color-gray-300: #cdcbbf;
+  --color-gray-400: #9aa1aa;
+  --color-gray-500: #6c7b96;
+  --color-gray-600: #465a83;
+  --color-gray-700: #22396f; /* 팔레트 #22396F — 테두리·hover */
+  --color-gray-800: #0d1c42; /* 팔레트 #0D1C42 — 카드·사이드바 */
+  --color-gray-900: #010736; /* 팔레트 #010736 — 앱 바탕 */
+  --color-gray-950: #020511;
+
+  /* slate는 gray와 같은 스케일 */
+  --color-slate-50: var(--color-gray-50);
+  --color-slate-100: var(--color-gray-100);
+  --color-slate-200: var(--color-gray-200);
+  --color-slate-300: var(--color-gray-300);
+  --color-slate-400: var(--color-gray-400);
+  --color-slate-500: var(--color-gray-500);
+  --color-slate-600: var(--color-gray-600);
+  --color-slate-700: var(--color-gray-700);
+  --color-slate-800: var(--color-gray-800);
+  --color-slate-900: var(--color-gray-900);
+  --color-slate-950: var(--color-gray-950);
+
+  /* sky → 스카이 블루 (blue의 밝은 짝) */
+  --color-sky-50: #f2f8ff;
+  --color-sky-100: #e3f1ff;
+  --color-sky-200: #c6e2ff;
+  --color-sky-300: #9accff;
+  --color-sky-400: #6bb2f9;
+  --color-sky-500: #559fe7;
+  --color-sky-600: #3681c5;
+  --color-sky-700: #1e66a6;
+  --color-sky-800: #18568c;
+  --color-sky-900: #184873;
+  --color-sky-950: #0f2e4b;
+
+  /* blue → 로열 블루 (주 강조색, #22396F 계열을 밝힘) */
+  --color-blue-50: #f1f6ff;
+  --color-blue-100: #dfeaff;
+  --color-blue-200: #c7d9ff;
+  --color-blue-300: #a5c2fd;
+  --color-blue-400: #7fa7fd;
+  --color-blue-500: #628eef;
+  --color-blue-600: #466ecc;
+  --color-blue-700: #375bb2;
+  --color-blue-800: #2d4b95;
+  --color-blue-900: #263f7a;
+  --color-blue-950: #15254c;
+
+  /* indigo → 인디고 (blue의 진한 짝) */
+  --color-indigo-50: #eff2ff;
+  --color-indigo-100: #e2e7ff;
+  --color-indigo-200: #c9d1ff;
+  --color-indigo-300: #a6b3ff;
+  --color-indigo-400: #7f8bf0;
+  --color-indigo-500: #676fd4;
+  --color-indigo-600: #5359bb;
+  --color-indigo-700: #454aa6;
+  --color-indigo-800: #383c8a;
+  --color-indigo-900: #303573;
+  --color-indigo-950: #1a1e46;
+
+  /* 대시보드 요약 카드 (theme.css --color-card-*): 블루 계열 넷 — 로열 블루·아이리스·애저·사파이어 틸 (색상 205~295°).
+     카드마다 시작 = oklch(밝기 채도 색상), 끝 = 밝기 −0.08·색상 +6° (themePalette.ts summaryCardStops) */
+  --color-card-forecast-start: #466cc8; /* 예상 수익: 로열 블루 (0.55 0.15 265) */
+  --color-card-forecast-end: #3f51aa;
+  --color-card-goal-start: #795dba; /* 목표 자산: 아이리스 (0.55 0.14 295) */
+  --color-card-goal-end: #684598;
+  --color-card-realized-start: #2589bf; /* 실현 수익: 애저 (0.6 0.12 238) */
+  --color-card-realized-end: #1f6ea5;
+  --color-card-point-start: #00717a; /* 포인트 환산: 사파이어 틸 (0.5 0.09 205) */
+  --color-card-point-end: #005764;
+
+  /* index.css의 키보드 포커스 링·스크롤바 */
+  --app-focus-ring: #7fa7fd;
+  --app-scrollbar-thumb: #465a83;
+  --app-scrollbar-thumb-hover: #6c7b96;
+  --app-scrollbar-thumb-active: #9aa1aa;
+}
+
+/* 린넨 — https://colorhunt.co/palette/f9f8f6efe9e3d9cfc7c9b59c
+   린넨 화이트 바탕에 그레이지 테두리, 탠 계열 모카 강조, 의미 색은 웜 뉴트럴 톤.
+   강조 계열은 팔레트 색(400)을 빼고 채도를 1.3배로 올렸다.
+   커스텀 생성기 결과에서 gray-300을 팔레트 #D9CFC7로 맞췄다 */
+:root[data-theme='linen'] {
+  /* 의미 색 톤 (아래 3번 공통 블록): 웜 뉴트럴 — 조금 깊게(밝기 ↓) 두고 따뜻한 색은 브릭·시에나·캐러멜로, 초록은 세이지·올리브로, 보라는 모브로.
+     가계부·메소 색(amber)은 강조색(탠·모카)과 같은 색상대라 채도를 살린 캐러멜로 구별하고(orange도 순서를 지켜 함께 옮김),
+     드롭·수익 색(emerald)은 올리브 탠(indigo)과 멀어지게 제이드 쪽으로 두었다.
+     색마다 Tailwind 기본색의 색상(hue)을 몇 도 옮기고(-h), 채도를 곱하고(-c), 밝기를 더한다(-l) */
+  --tone-red-h: 12; /* 브릭 테라코타 */
+  --tone-red-c: 0.7;
+  --tone-red-l: -0.05;
+  --tone-orange-h: 4; /* 번트 시에나 */
+  --tone-orange-c: 0.7;
+  --tone-orange-l: -0.06;
+  --tone-amber-h: -8; /* 캐러멜 */
+  --tone-amber-c: 0.9;
+  --tone-amber-l: -0.03;
+  --tone-yellow-h: 0; /* 샌드 골드 */
+  --tone-yellow-c: 0.68;
+  --tone-yellow-l: -0.08;
+  --tone-lime-h: -14; /* 올리브 */
+  --tone-lime-c: 0.62;
+  --tone-lime-l: -0.08;
+  --tone-green-h: -14; /* 세이지 */
+  --tone-green-c: 0.62;
+  --tone-green-l: -0.06;
+  --tone-emerald-h: -2; /* 유칼립투스 제이드 */
+  --tone-emerald-c: 0.65;
+  --tone-emerald-l: -0.05;
+  --tone-teal-h: -4; /* 더스티 틸 */
+  --tone-teal-c: 0.62;
+  --tone-teal-l: -0.05;
+  --tone-cyan-h: 4; /* 더스티 블루 */
+  --tone-cyan-c: 0.62;
+  --tone-cyan-l: -0.04;
+  --tone-violet-h: 16; /* 모브 */
+  --tone-violet-c: 0.55;
+  --tone-violet-l: -0.04;
+  --tone-purple-h: 18; /* 플럼 모브 */
+  --tone-purple-c: 0.58;
+  --tone-purple-l: -0.05;
+  --tone-fuchsia-h: 16; /* 더스티 베리 */
+  --tone-fuchsia-c: 0.58;
+  --tone-fuchsia-l: -0.06;
+  --tone-pink-h: 10; /* 블러시 */
+  --tone-pink-c: 0.6;
+  --tone-pink-l: -0.05;
+  --tone-rose-h: 8; /* 클레이 로즈 */
+  --tone-rose-c: 0.65;
+  --tone-rose-l: -0.05;
+
+  /* 회색 계열 — 웜 그레이지 (200은 팔레트 100·300 사이) */
+  --color-canvas: #f3f1ee; /* 앱 바탕 — 팔레트 #F9F8F6이 거의 흰색이라 카드 안 옅은 바탕과 떨어지게 조금 짙게 (lightSurfaces) */
+  --color-gray-50: #f9f8f6; /* 팔레트 #F9F8F6 — 카드 안 옅은 바탕 */
+  --color-gray-100: #efe9e3; /* 팔레트 #EFE9E3 — hover·탭 바탕 */
+  --color-gray-200: #e5ddd5;
+  --color-gray-300: #d9cfc7; /* 팔레트 #D9CFC7 — 입력란 테두리 */
+  --color-gray-400: #a79f98;
+  --color-gray-500: #77716a;
+  --color-gray-600: #59534d;
+  --color-gray-700: #453f3a;
+  --color-gray-800: #2c2823;
+  --color-gray-900: #1b1815;
+  --color-gray-950: #090705;
+
+  /* slate는 gray와 같은 스케일 */
+  --color-slate-50: var(--color-gray-50);
+  --color-slate-100: var(--color-gray-100);
+  --color-slate-200: var(--color-gray-200);
+  --color-slate-300: var(--color-gray-300);
+  --color-slate-400: var(--color-gray-400);
+  --color-slate-500: var(--color-gray-500);
+  --color-slate-600: var(--color-gray-600);
+  --color-slate-700: var(--color-gray-700);
+  --color-slate-800: var(--color-gray-800);
+  --color-slate-900: var(--color-gray-900);
+  --color-slate-950: var(--color-gray-950);
+
+  /* sky → 로즈 탠 (blue의 밝은 짝) */
+  --color-sky-50: #fcf6f2;
+  --color-sky-100: #f8ece3;
+  --color-sky-200: #eddacd;
+  --color-sky-300: #dbc1ae;
+  --color-sky-400: #c3a692;
+  --color-sky-500: #b0937f;
+  --color-sky-600: #927662;
+  --color-sky-700: #765e4b;
+  --color-sky-800: #644f3f;
+  --color-sky-900: #534135;
+  --color-sky-950: #352921;
+
+  /* blue → 탠·모카 (주 강조색) */
+  --color-blue-50: #faf5ee;
+  --color-blue-100: #f2e9dc;
+  --color-blue-200: #e8d8c4;
+  --color-blue-300: #d7c1a6;
+  --color-blue-400: #c9b59c; /* 팔레트 #C9B59C */
+  --color-blue-500: #ad9373;
+  --color-blue-600: #8e7657;
+  --color-blue-700: #796347;
+  --color-blue-800: #65533b;
+  --color-blue-900: #564632;
+  --color-blue-950: #362b20;
+
+  /* indigo → 올리브 탠 (blue의 진한 짝) */
+  --color-indigo-50: #f6f2eb;
+  --color-indigo-100: #ede7da;
+  --color-indigo-200: #ded3bd;
+  --color-indigo-300: #c6b898;
+  --color-indigo-400: #a49571;
+  --color-indigo-500: #8a7957;
+  --color-indigo-600: #746442;
+  --color-indigo-700: #645535;
+  --color-indigo-800: #53452b;
+  --color-indigo-900: #463c26;
+  --color-indigo-950: #292314;
+
+  /* 대시보드 요약 카드 (theme.css --color-card-*): 웜 유사색 넷 — 로즈우드·클레이·모카·올리브 (색상 5~112°).
+     카드마다 시작 = oklch(밝기 채도 색상), 끝 = 밝기 −0.08·색상 +6° (themePalette.ts summaryCardStops) */
+  --color-card-forecast-start: #82623a; /* 예상 수익: 모카 (0.52 0.07 72) */
+  --color-card-forecast-end: #674e25;
+  --color-card-goal-start: #a86751; /* 목표 자산: 클레이 (0.58 0.09 40) */
+  --color-card-goal-end: #8b5338;
+  --color-card-realized-start: #787c3e; /* 실현 수익: 올리브 (0.57 0.085 112) */
+  --color-card-realized-end: #5c672e;
+  --color-card-point-start: #87515d; /* 포인트 환산: 로즈우드 (0.5 0.075 5) */
+  --color-card-point-end: #6e3c43;
+
+  /* 성공 색 (theme.css --color-success-*): 강조색 탠은 채도가 낮아 실패색(rose, 브릭)과 옅은 바탕(카드·표 머리)에서
+     구별이 약하다 — 웜 뉴트럴과 어울리는 유칼립투스 제이드(emerald)로 */
+  --color-success-50: var(--color-emerald-50);
+  --color-success-100: var(--color-emerald-100);
+  --color-success-200: var(--color-emerald-200);
+  --color-success-300: var(--color-emerald-300);
+  --color-success-400: var(--color-emerald-400);
+  --color-success-500: var(--color-emerald-500);
+  --color-success-600: var(--color-emerald-600);
+  --color-success-700: var(--color-emerald-700);
+  --color-success-800: var(--color-emerald-800);
+  --color-success-900: var(--color-emerald-900);
+  --color-success-950: var(--color-emerald-950);
+
+  /* index.css의 키보드 포커스 링·스크롤바 */
+  --app-focus-ring: #ad9373;
+  --app-scrollbar-thumb: #d9cfc7;
+  --app-scrollbar-thumb-hover: #a79f98;
+  --app-scrollbar-thumb-active: #77716a;
+}
+
+/* 린넨 결정·수익 색 (theme.css --color-income-*) — 한 줄에 변수 하나씩 읽히도록 Prettier 줄바꿈을 끈다 */
+/* prettier-ignore */
+:root[data-theme='linen'] {
+  /* 결정·수익 색 (theme.css --color-income-*): 강조색 탠·모카면 번 돈이 갈색으로 보이고 가계부(캐러멜)와 섞이므로,
+     웜 뉴트럴과 어울리는 차분한 데님 블루로 — Tailwind blue를 −8°, 채도 ×0.45, 짙은 단계만 조금 깊게 */
+  --color-income-50: oklch(from --theme(--color-blue-50 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-100: oklch(from --theme(--color-blue-100 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-200: oklch(from --theme(--color-blue-200 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-300: oklch(from --theme(--color-blue-300 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-400: oklch(from --theme(--color-blue-400 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-500: oklch(from --theme(--color-blue-500 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-600: oklch(from --theme(--color-blue-600 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-700: oklch(from --theme(--color-blue-700 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-800: oklch(from --theme(--color-blue-800 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-900: oklch(from --theme(--color-blue-900 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+  --color-income-950: oklch(from --theme(--color-blue-950 inline) calc(l - 0.04 * min(1, (1 - l) * 3)) calc(c * 0.45) calc(h - 8));
+}
+
+/* 3. 나머지 유채색 — Tailwind 기본값(--theme(… inline))을 테마별 톤 변수로 바꾼다:
+   색상(h + --tone-<색>-h), 채도(c × --tone-<색>-c), 밝기(l + --tone-<색>-l × min(1, (1 - l) × 3)).
+   밝기 이동은 옅은 단계일수록 줄인다 — 50~200 바탕 틴트(안내 상자·요약 카드)는 거의 그대로 두고,
+   500 이하 채움·글자만 깊게 해 탁해지지 않게 한다. 톤 변수가 빠지면 기본값(이동 없음·채도 ×1)으로
+   Tailwind 기본색이 그대로 나온다 (var()가 비면 색 전체가 무효가 되어 투명해지는 것을 막는다).
+   새 팔레트 테마를 추가하면 선택자에 넣고 14색의 -h·-c·-l을 반드시 정한다 (없으면 이 색들이 모두 사라진다).
+   커스텀 테마는 <html>에, 설정 화면의 커스텀 예시 화면은 [data-theme-scope] 요소에 톤 변수를 인라인으로 단다
+   (예시 화면이 지금 테마와 관계없이 고르는 중인 팔레트로 다시 계산되도록 요소 단위로도 둔다).
+   한 줄에 변수 하나씩 표처럼 읽히도록 Prettier 줄바꿈을 끈다 */
+/* prettier-ignore */
+:root[data-theme='sage'],
+:root[data-theme='coral'],
+:root[data-theme='midnight'],
+:root[data-theme='linen'],
+:root[data-theme='custom'],
+[data-theme-scope] {
+  --color-red-50: oklch(from --theme(--color-red-50 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-100: oklch(from --theme(--color-red-100 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-200: oklch(from --theme(--color-red-200 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-300: oklch(from --theme(--color-red-300 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-400: oklch(from --theme(--color-red-400 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-500: oklch(from --theme(--color-red-500 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-600: oklch(from --theme(--color-red-600 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-700: oklch(from --theme(--color-red-700 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-800: oklch(from --theme(--color-red-800 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-900: oklch(from --theme(--color-red-900 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-red-950: oklch(from --theme(--color-red-950 inline) calc(l + var(--tone-red-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-red-c, 1)) calc(h + var(--tone-red-h, 0)));
+  --color-orange-50: oklch(from --theme(--color-orange-50 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-100: oklch(from --theme(--color-orange-100 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-200: oklch(from --theme(--color-orange-200 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-300: oklch(from --theme(--color-orange-300 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-400: oklch(from --theme(--color-orange-400 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-500: oklch(from --theme(--color-orange-500 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-600: oklch(from --theme(--color-orange-600 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-700: oklch(from --theme(--color-orange-700 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-800: oklch(from --theme(--color-orange-800 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-900: oklch(from --theme(--color-orange-900 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-orange-950: oklch(from --theme(--color-orange-950 inline) calc(l + var(--tone-orange-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-orange-c, 1)) calc(h + var(--tone-orange-h, 0)));
+  --color-amber-50: oklch(from --theme(--color-amber-50 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-100: oklch(from --theme(--color-amber-100 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-200: oklch(from --theme(--color-amber-200 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-300: oklch(from --theme(--color-amber-300 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-400: oklch(from --theme(--color-amber-400 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-500: oklch(from --theme(--color-amber-500 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-600: oklch(from --theme(--color-amber-600 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-700: oklch(from --theme(--color-amber-700 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-800: oklch(from --theme(--color-amber-800 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-900: oklch(from --theme(--color-amber-900 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-amber-950: oklch(from --theme(--color-amber-950 inline) calc(l + var(--tone-amber-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-amber-c, 1)) calc(h + var(--tone-amber-h, 0)));
+  --color-yellow-50: oklch(from --theme(--color-yellow-50 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-100: oklch(from --theme(--color-yellow-100 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-200: oklch(from --theme(--color-yellow-200 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-300: oklch(from --theme(--color-yellow-300 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-400: oklch(from --theme(--color-yellow-400 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-500: oklch(from --theme(--color-yellow-500 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-600: oklch(from --theme(--color-yellow-600 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-700: oklch(from --theme(--color-yellow-700 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-800: oklch(from --theme(--color-yellow-800 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-900: oklch(from --theme(--color-yellow-900 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-yellow-950: oklch(from --theme(--color-yellow-950 inline) calc(l + var(--tone-yellow-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-yellow-c, 1)) calc(h + var(--tone-yellow-h, 0)));
+  --color-lime-50: oklch(from --theme(--color-lime-50 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-100: oklch(from --theme(--color-lime-100 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-200: oklch(from --theme(--color-lime-200 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-300: oklch(from --theme(--color-lime-300 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-400: oklch(from --theme(--color-lime-400 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-500: oklch(from --theme(--color-lime-500 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-600: oklch(from --theme(--color-lime-600 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-700: oklch(from --theme(--color-lime-700 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-800: oklch(from --theme(--color-lime-800 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-900: oklch(from --theme(--color-lime-900 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-lime-950: oklch(from --theme(--color-lime-950 inline) calc(l + var(--tone-lime-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-lime-c, 1)) calc(h + var(--tone-lime-h, 0)));
+  --color-green-50: oklch(from --theme(--color-green-50 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-100: oklch(from --theme(--color-green-100 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-200: oklch(from --theme(--color-green-200 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-300: oklch(from --theme(--color-green-300 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-400: oklch(from --theme(--color-green-400 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-500: oklch(from --theme(--color-green-500 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-600: oklch(from --theme(--color-green-600 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-700: oklch(from --theme(--color-green-700 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-800: oklch(from --theme(--color-green-800 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-900: oklch(from --theme(--color-green-900 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-green-950: oklch(from --theme(--color-green-950 inline) calc(l + var(--tone-green-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-green-c, 1)) calc(h + var(--tone-green-h, 0)));
+  --color-emerald-50: oklch(from --theme(--color-emerald-50 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-100: oklch(from --theme(--color-emerald-100 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-200: oklch(from --theme(--color-emerald-200 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-300: oklch(from --theme(--color-emerald-300 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-400: oklch(from --theme(--color-emerald-400 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-500: oklch(from --theme(--color-emerald-500 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-600: oklch(from --theme(--color-emerald-600 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-700: oklch(from --theme(--color-emerald-700 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-800: oklch(from --theme(--color-emerald-800 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-900: oklch(from --theme(--color-emerald-900 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-emerald-950: oklch(from --theme(--color-emerald-950 inline) calc(l + var(--tone-emerald-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-emerald-c, 1)) calc(h + var(--tone-emerald-h, 0)));
+  --color-teal-50: oklch(from --theme(--color-teal-50 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-100: oklch(from --theme(--color-teal-100 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-200: oklch(from --theme(--color-teal-200 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-300: oklch(from --theme(--color-teal-300 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-400: oklch(from --theme(--color-teal-400 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-500: oklch(from --theme(--color-teal-500 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-600: oklch(from --theme(--color-teal-600 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-700: oklch(from --theme(--color-teal-700 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-800: oklch(from --theme(--color-teal-800 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-900: oklch(from --theme(--color-teal-900 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-teal-950: oklch(from --theme(--color-teal-950 inline) calc(l + var(--tone-teal-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-teal-c, 1)) calc(h + var(--tone-teal-h, 0)));
+  --color-cyan-50: oklch(from --theme(--color-cyan-50 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-100: oklch(from --theme(--color-cyan-100 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-200: oklch(from --theme(--color-cyan-200 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-300: oklch(from --theme(--color-cyan-300 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-400: oklch(from --theme(--color-cyan-400 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-500: oklch(from --theme(--color-cyan-500 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-600: oklch(from --theme(--color-cyan-600 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-700: oklch(from --theme(--color-cyan-700 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-800: oklch(from --theme(--color-cyan-800 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-900: oklch(from --theme(--color-cyan-900 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-cyan-950: oklch(from --theme(--color-cyan-950 inline) calc(l + var(--tone-cyan-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-cyan-c, 1)) calc(h + var(--tone-cyan-h, 0)));
+  --color-violet-50: oklch(from --theme(--color-violet-50 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-100: oklch(from --theme(--color-violet-100 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-200: oklch(from --theme(--color-violet-200 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-300: oklch(from --theme(--color-violet-300 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-400: oklch(from --theme(--color-violet-400 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-500: oklch(from --theme(--color-violet-500 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-600: oklch(from --theme(--color-violet-600 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-700: oklch(from --theme(--color-violet-700 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-800: oklch(from --theme(--color-violet-800 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-900: oklch(from --theme(--color-violet-900 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-violet-950: oklch(from --theme(--color-violet-950 inline) calc(l + var(--tone-violet-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-violet-c, 1)) calc(h + var(--tone-violet-h, 0)));
+  --color-purple-50: oklch(from --theme(--color-purple-50 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-100: oklch(from --theme(--color-purple-100 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-200: oklch(from --theme(--color-purple-200 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-300: oklch(from --theme(--color-purple-300 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-400: oklch(from --theme(--color-purple-400 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-500: oklch(from --theme(--color-purple-500 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-600: oklch(from --theme(--color-purple-600 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-700: oklch(from --theme(--color-purple-700 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-800: oklch(from --theme(--color-purple-800 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-900: oklch(from --theme(--color-purple-900 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-purple-950: oklch(from --theme(--color-purple-950 inline) calc(l + var(--tone-purple-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-purple-c, 1)) calc(h + var(--tone-purple-h, 0)));
+  --color-fuchsia-50: oklch(from --theme(--color-fuchsia-50 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-100: oklch(from --theme(--color-fuchsia-100 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-200: oklch(from --theme(--color-fuchsia-200 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-300: oklch(from --theme(--color-fuchsia-300 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-400: oklch(from --theme(--color-fuchsia-400 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-500: oklch(from --theme(--color-fuchsia-500 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-600: oklch(from --theme(--color-fuchsia-600 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-700: oklch(from --theme(--color-fuchsia-700 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-800: oklch(from --theme(--color-fuchsia-800 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-900: oklch(from --theme(--color-fuchsia-900 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-fuchsia-950: oklch(from --theme(--color-fuchsia-950 inline) calc(l + var(--tone-fuchsia-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-fuchsia-c, 1)) calc(h + var(--tone-fuchsia-h, 0)));
+  --color-pink-50: oklch(from --theme(--color-pink-50 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-100: oklch(from --theme(--color-pink-100 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-200: oklch(from --theme(--color-pink-200 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-300: oklch(from --theme(--color-pink-300 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-400: oklch(from --theme(--color-pink-400 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-500: oklch(from --theme(--color-pink-500 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-600: oklch(from --theme(--color-pink-600 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-700: oklch(from --theme(--color-pink-700 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-800: oklch(from --theme(--color-pink-800 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-900: oklch(from --theme(--color-pink-900 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-pink-950: oklch(from --theme(--color-pink-950 inline) calc(l + var(--tone-pink-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-pink-c, 1)) calc(h + var(--tone-pink-h, 0)));
+  --color-rose-50: oklch(from --theme(--color-rose-50 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-100: oklch(from --theme(--color-rose-100 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-200: oklch(from --theme(--color-rose-200 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-300: oklch(from --theme(--color-rose-300 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-400: oklch(from --theme(--color-rose-400 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-500: oklch(from --theme(--color-rose-500 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-600: oklch(from --theme(--color-rose-600 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-700: oklch(from --theme(--color-rose-700 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-800: oklch(from --theme(--color-rose-800 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-900: oklch(from --theme(--color-rose-900 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+  --color-rose-950: oklch(from --theme(--color-rose-950 inline) calc(l + var(--tone-rose-l, 0) * min(1, (1 - l) * 3)) calc(c * var(--tone-rose-c, 1)) calc(h + var(--tone-rose-h, 0)));
+}
+
+/* 가계부 도넛 카테고리 색(utils/ledgerCategories.ts chartColor, 16색이 같은 채도·두 밝기 단계)의 테마 톤 —
+   채도 배율(--chart-c)·밝기 이동(--chart-l). 화이트·다크는 기본값(×1·0). 흙빛·웜 뉴트럴 테마는 차분하게,
+   파스텔 팝은 조금 밝게. 커스텀은 themePalette.ts가 강조색 채도로 정한다 */
+:root[data-theme='sage'] {
+  --chart-c: 0.85;
+  --chart-l: -0.03;
+}
+:root[data-theme='coral'] {
+  --chart-c: 0.95;
+  --chart-l: 0.02;
+}
+:root[data-theme='midnight'] {
+  --chart-c: 1;
+  --chart-l: 0;
+}
+:root[data-theme='linen'] {
+  --chart-c: 0.82;
+  --chart-l: -0.03;
+}
