@@ -1,9 +1,23 @@
-# Maple Income
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/th0079/maplestory-income-releases/main/docs/assets/readme-banner-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/th0079/maplestory-income-releases/main/docs/assets/readme-banner-light.png" />
+    <img src="https://raw.githubusercontent.com/th0079/maplestory-income-releases/main/docs/assets/readme-banner-dark.png" alt="Maple Income — 메이플스토리 수익 정산 · 보스 · 캐릭터 통합 관리" width="100%" />
+  </picture>
+</div>
 
-메이플스토리 수익 정산 · 보스 · 캐릭터 통합 관리 Windows 데스크톱 앱
+## 다운로드
 
-[![Windows 설치 파일 다운로드](https://img.shields.io/badge/Windows%20%EC%84%A4%EC%B9%98%20%ED%8C%8C%EC%9D%BC%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-%EC%B5%9C%EC%8B%A0%20%EB%B2%84%EC%A0%84-0284c7?style=for-the-badge)](https://github.com/th0079/maplestory-income-releases/releases/latest)
+[![최신 버전 다운로드](https://img.shields.io/badge/%EC%B5%9C%EC%8B%A0%20%EB%B2%84%EC%A0%84%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Releases-0284c7?style=for-the-badge&logo=github)](https://github.com/th0079/maplestory-income-releases/releases/latest)
 [![웹 가이드](https://img.shields.io/badge/%EC%9B%B9%20%EA%B0%80%EC%9D%B4%EB%93%9C-GitHub%20Pages-2563eb?style=for-the-badge&logo=github)](https://th0079.github.io/maplestory-income-releases/)
+
+---
+
+## 화면 미리보기
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/th0079/maplestory-income-releases/main/docs/screenshots/p01-dashboard-main.png" alt="Maple Income 대시보드" width="86%" />
+</div>
 
 ---
 
@@ -23,15 +37,6 @@
 - **API 키 OS 암호화 보관**: NEXON Open API 키는 Electron `safeStorage`를 통해 사용자 PC 내부에만 암호화 보관됩니다.
 - **로컬 SQLite 저장**: 모든 데이터는 PC 로컬 SQLite DB에 저장되며 JSON 백업·복원을 지원합니다.
 - **Data based on NEXON Open API**: 본 프로그램은 NEXON Open API를 활용하여 제작된 개인 개발 애플리케이션입니다.
-
----
-
-## 개발
-
-```bash
-npm install
-npm run dev
-```
 
 ---
 
