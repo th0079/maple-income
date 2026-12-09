@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useShallow } from 'zustand/react/shallow'
-import { useAuthStore, reloadAllStores } from '../../stores/authStore'
+import { reloadAllStores } from '../../stores/reloadAllStores'
 import { useNoticeStore } from '../../stores/noticeStore'
-import { CLOUD_SYNC_ENABLED } from '../../config/features'
-import { appApi, backupApi, storeApi, syncApi, updaterApi } from '../../services/bridge'
+import { appApi, backupApi, storeApi, updaterApi } from '../../services/bridge'
 import {
   KeyRound,
   Save,
@@ -21,16 +20,10 @@ import {
   RefreshCw,
   FileText,
   Search,
-  Cloud,
   CheckCircle2,
   Camera,
-  LogOut,
   User,
   UserPen,
-  ChevronDown,
-  CloudUpload,
-  CloudDownload,
-  MonitorSmartphone,
   Download,
   Upload,
   FileUp,
@@ -92,11 +85,6 @@ export type { SettingsTabId } from './settingsTabs'
 
 type DbSearchTable = 'all' | 'app_state' | 'app_meta'
 type DataActionNotice = { tone: 'success' | 'error'; text: string }
-type CloudLoadDialogState =
-  | { status: 'closed' }
-  | { status: 'checking' }
-  | { status: 'ready'; savedAt: string | null }
-  | { status: 'error'; message: string }
 
 function formatSavedAt(iso: string): string {
   return new Date(iso).toLocaleString('ko-KR')
@@ -242,7 +230,7 @@ export default function Settings({
     setCurrentInput(goalStartAsset > 0 ? goalStartAsset.toLocaleString('ko-KR') : '0')
   }, [goalStartAsset])
 
-  // 클라우드/백업 불러오기로 설정이 교체되면 입력란도 새 값으로 맞춘다
+  // 백업 불러오기로 설정이 교체되면 입력란도 새 값으로 맞춘다
   useEffect(() => {
     setInput('')
   }, [hasApiKey, apiKeyHint])
@@ -359,9 +347,7 @@ export default function Settings({
       }
       setVtActive(true)
       // 가상시간 기준으로 리셋 즉시 적용 (UI 즉시 갱신)
-      setTestMessage(
-        '가상 시간이 적용되었습니다. (클라우드 동기화 자동 차단 및 실시간 복귀 시 기존 데이터 복원)'
-      )
+      setTestMessage('가상 시간이 적용되었습니다. (실시간 복귀 시 기존 데이터 복원)')
     } catch (err) {
       setTestMessage(userErrorMessage(err, '가상 시간을 적용하지 못했습니다.'))
     } finally {
@@ -565,29 +551,8 @@ export default function Settings({
     setTimeout(() => setRateSaved(false), 2000)
   }
 
-  const {
-    isAuthenticated,
-    user,
-    syncNow,
-    signOut,
-    openAuthModal,
-    pullCloudDataToLocal,
-    markDataChanged,
-    lastSyncedAt
-  } = useAuthStore(
-    useShallow((state) => ({
-      isAuthenticated: state.isAuthenticated,
-      user: state.user,
-      syncNow: state.syncNow,
-      signOut: state.signOut,
-      openAuthModal: state.openAuthModal,
-      pullCloudDataToLocal: state.pullCloudDataToLocal,
-      markDataChanged: state.markDataChanged,
-      lastSyncedAt: state.lastSyncedAt
-    }))
-  )
   // 대시보드와 같은 기준으로 표시명을 정한다
-  const displayName = resolveDisplayName(userNickname, isAuthenticated ? user?.email : null)
+  const displayName = resolveDisplayName(userNickname)
   // 통합 프로필 요약 — 모든 계정의 수와 캐릭터 합계
   const accountSummary = useProfileStore((state) =>
     state.loaded
@@ -597,62 +562,11 @@ export default function Settings({
         )}명`
       : ''
   )
-  const [dataAction, setDataAction] = useState<
-    'cloud-save' | 'cloud-load' | 'backup-export' | 'backup-import' | null
-  >(null)
-  const [cloudNotice, setCloudNotice] = useState<DataActionNotice | null>(null)
+  const [dataAction, setDataAction] = useState<'backup-export' | 'backup-import' | null>(null)
   const [backupNotice, setBackupNotice] = useState<DataActionNotice | null>(null)
   // 백업 파일을 가져오면 Main이 복원 전 자동 백업을 남기므로 자동 백업 목록을 다시 불러온다
   const [autoBackupListVersion, setAutoBackupListVersion] = useState(0)
-  const [cloudLoadDialog, setCloudLoadDialog] = useState<CloudLoadDialogState>({
-    status: 'closed'
-  })
   const [isBackupImportConfirmOpen, setIsBackupImportConfirmOpen] = useState(false)
-
-  const handleCloudSave = async (): Promise<void> => {
-    setDataAction('cloud-save')
-    setCloudNotice(null)
-    const res = await syncNow()
-    setDataAction(null)
-    if (res.success && !res.skipped) {
-      setCloudNotice({ tone: 'success', text: '클라우드에 저장했습니다.' })
-    } else {
-      setCloudNotice({ tone: 'error', text: res.error ?? '클라우드 저장에 실패했습니다.' })
-    }
-  }
-
-  const openCloudLoadDialog = async (): Promise<void> => {
-    setCloudNotice(null)
-    setCloudLoadDialog({ status: 'checking' })
-    try {
-      const res = await syncApi.getCloudSavedAt()
-      setCloudLoadDialog((prev) =>
-        prev.status === 'closed'
-          ? prev
-          : res.success
-            ? { status: 'ready', savedAt: res.savedAt }
-            : { status: 'error', message: res.error ?? '저장 정보를 확인하지 못했습니다.' }
-      )
-    } catch {
-      setCloudLoadDialog((prev) =>
-        prev.status === 'closed'
-          ? prev
-          : { status: 'error', message: '저장 정보를 확인하지 못했습니다.' }
-      )
-    }
-  }
-
-  const handleCloudLoad = async (): Promise<void> => {
-    setDataAction('cloud-load')
-    const res = await pullCloudDataToLocal()
-    setDataAction(null)
-    setCloudLoadDialog({ status: 'closed' })
-    setCloudNotice(
-      res.success && !res.skipped
-        ? { tone: 'success', text: '클라우드에서 데이터를 불러왔습니다.' }
-        : { tone: 'error', text: res.error ?? '클라우드에서 불러오지 못했습니다.' }
-    )
-  }
 
   const handleBackupExport = async (): Promise<void> => {
     setDataAction('backup-export')
@@ -678,7 +592,6 @@ export default function Settings({
       const res = await backupApi.importBackup()
       if (res.success) {
         await reloadAllStores()
-        markDataChanged()
         setAutoBackupListVersion((version) => version + 1)
         const exportedText = res.exportedAt ? ` (${formatSavedAt(res.exportedAt)} 백업)` : ''
         setBackupNotice({
@@ -698,7 +611,6 @@ export default function Settings({
 
   const handleAutoBackupRestored = async (exportedAt?: string): Promise<void> => {
     await reloadAllStores()
-    markDataChanged()
     const exportedText = exportedAt ? ` (${formatSavedAt(exportedAt)} 백업)` : ''
     setBackupNotice({
       tone: 'success',
@@ -739,7 +651,6 @@ export default function Settings({
           <p className="break-keep text-xs leading-relaxed text-amber-700 dark:text-amber-300">
             테스트 옵션은 이제 개발 모드에서만 사용할 수 있습니다. 실시간으로 복귀하면 가상 시간을
             켜기 전 데이터로 되돌립니다.
-            {CLOUD_SYNC_ENABLED && ' 클라우드 저장도 다시 사용할 수 있습니다.'}
           </p>
           {testMessage && (
             <p className="mt-3 rounded-lg bg-blue-100 px-3 py-2 text-xs leading-relaxed text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
@@ -825,20 +736,6 @@ export default function Settings({
                 {accountSummary && (
                   <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                     {accountSummary}
-                  </p>
-                )}
-                {/* 기본은 이 PC에 저장하므로 따로 표시하지 않고, 선택 기능인 클라우드 계정을 연결했을 때만 알린다 */}
-                {isAuthenticated && (
-                  <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px]">
-                    <Cloud size={12} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    <span className="shrink-0 font-medium text-emerald-600 dark:text-emerald-400">
-                      클라우드 연동
-                    </span>
-                    {user?.email && (
-                      <span className="truncate text-slate-500 dark:text-slate-400">
-                        · {user.email}
-                      </span>
-                    )}
                   </p>
                 )}
               </div>
@@ -947,7 +844,7 @@ export default function Settings({
                 </div>
               )}
 
-              {/* 데이터 백업 (백업 파일이 기본, 클라우드 계정은 선택 · 로컬 전용 모드에서는 백업 파일만) */}
+              {/* 데이터 백업 (백업 파일·자동 백업) */}
               <div className="px-5 py-4">
                 <div className="mb-3 flex items-center gap-2.5">
                   <div className="shrink-0 rounded-lg bg-slate-500/10 p-1.5 text-slate-500 dark:text-slate-400">
@@ -984,7 +881,7 @@ export default function Settings({
                     </Button>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    API 키는 {CLOUD_SYNC_ENABLED ? '백업·클라우드에' : '백업에'} 포함되지 않습니다.
+                    API 키는 백업에 포함되지 않습니다.
                   </p>
                   {renderNotice(backupNotice)}
                 </div>
@@ -995,122 +892,6 @@ export default function Settings({
                   disabled={dataAction !== null}
                   onRestored={handleAutoBackupRestored}
                 />
-
-                {/* 클라우드 계정 (선택 사항, 기본 접힘) — 로컬 전용 모드에서는 숨긴다 */}
-                {CLOUD_SYNC_ENABLED && (
-                  <details
-                    className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700"
-                    open={isAuthenticated}
-                  >
-                    <summary className="flex items-center justify-between gap-2 cursor-pointer text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition">
-                      <span className="flex items-center gap-2">
-                        <Cloud size={14} className="text-slate-400" />
-                        클라우드 계정으로 저장 (선택)
-                      </span>
-                      {isAuthenticated && (
-                        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                          연결됨
-                        </span>
-                      )}
-                    </summary>
-                    <div className="mt-3">
-                      {isAuthenticated ? (
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between p-3 rounded-xl bg-white/70 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                            <div className="flex items-center gap-2.5">
-                              <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
-                                <User size={16} />
-                              </div>
-                              <div>
-                                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                                  {user?.email}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => signOut()}
-                              className="px-3 py-1.5 text-xs text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-lg font-medium transition cursor-pointer flex items-center gap-1.5"
-                            >
-                              <LogOut size={14} />
-                              로그아웃
-                            </button>
-                          </div>
-
-                          {/* 다른 기기에서 이어하기: 마우스를 올리면 저장/불러오기 버튼 노출 */}
-                          <div className="group p-3 rounded-xl bg-white/70 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 hover:border-amber-500/50 focus-within:border-amber-500/50 transition-colors">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2.5">
-                                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
-                                  <MonitorSmartphone size={16} />
-                                </div>
-                                <div>
-                                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                                    다른 기기에서 이어하기
-                                  </p>
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    {lastSyncedAt
-                                      ? `마지막 저장: ${formatSavedAt(lastSyncedAt)}`
-                                      : '아직 저장한 적 없음'}
-                                  </p>
-                                </div>
-                              </div>
-                              <ChevronDown
-                                size={16}
-                                className="text-slate-400 transition-transform group-hover:rotate-180 group-focus-within:rotate-180"
-                              />
-                            </div>
-                            <div
-                              className={`grid transition-[grid-template-rows] duration-200 group-hover:grid-rows-[1fr] group-focus-within:grid-rows-[1fr] ${
-                                dataAction === 'cloud-save' ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-                              }`}
-                            >
-                              <div className="overflow-hidden">
-                                <div className="grid grid-cols-2 gap-2 pt-3">
-                                  <Button
-                                    variant="glow"
-                                    tone="amber"
-                                    weight="bold"
-                                    icon={CloudUpload}
-                                    onClick={handleCloudSave}
-                                    disabled={dataAction !== null}
-                                  >
-                                    {dataAction === 'cloud-save' ? '저장 중...' : '클라우드에 저장'}
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    tone="slate"
-                                    icon={CloudDownload}
-                                    onClick={openCloudLoadDialog}
-                                    disabled={dataAction !== null}
-                                  >
-                                    클라우드에서 불러오기
-                                  </Button>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                          {renderNotice(cloudNotice)}
-                        </div>
-                      ) : (
-                        <div>
-                          <p className="text-xs text-slate-600 dark:text-slate-400 mb-3 leading-relaxed">
-                            로그인하면 지금 데이터를 클라우드에 저장해 두고, 다른 기기에서 불러와
-                            그대로 이어서 사용할 수 있습니다.
-                          </p>
-                          <Button
-                            variant="outline"
-                            tone="slate"
-                            fullWidth
-                            icon={Cloud}
-                            onClick={() => openAuthModal('login')}
-                          >
-                            로그인 / 회원가입하기
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </details>
-                )}
               </div>
             </div>
           </section>
@@ -1920,36 +1701,6 @@ export default function Settings({
         isOpen={isChangelogModalOpen}
         onClose={() => setIsChangelogModalOpen(false)}
       />
-
-      <DataOverwriteConfirmModal
-        isOpen={cloudLoadDialog.status !== 'closed'}
-        title="클라우드에서 불러오기"
-        icon={<CloudDownload size={20} />}
-        confirmLabel={dataAction === 'cloud-load' ? '불러오는 중...' : '불러오기'}
-        isProcessing={dataAction === 'cloud-load'}
-        confirmDisabled={cloudLoadDialog.status !== 'ready' || !cloudLoadDialog.savedAt}
-        onConfirm={handleCloudLoad}
-        onClose={() => setCloudLoadDialog({ status: 'closed' })}
-      >
-        {cloudLoadDialog.status === 'checking' && <p>클라우드 저장 정보를 확인하는 중...</p>}
-        {cloudLoadDialog.status === 'error' && (
-          <p className="text-rose-300">{cloudLoadDialog.message}</p>
-        )}
-        {cloudLoadDialog.status === 'ready' &&
-          (cloudLoadDialog.savedAt ? (
-            <>
-              <p>
-                클라우드에 저장된 시간:{' '}
-                <span className="font-bold text-amber-300">
-                  {formatSavedAt(cloudLoadDialog.savedAt)}
-                </span>
-              </p>
-              <p>이 시점에 저장된 데이터를 현재 기기로 불러옵니다.</p>
-            </>
-          ) : (
-            <p>클라우드에 저장된 데이터가 없습니다. 먼저 다른 기기에서 클라우드에 저장해 주세요.</p>
-          ))}
-      </DataOverwriteConfirmModal>
 
       <DataOverwriteConfirmModal
         isOpen={isBackupImportConfirmOpen}

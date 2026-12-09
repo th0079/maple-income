@@ -12,7 +12,6 @@ import type {
 import { getCurrentWeekKey, getNow } from '../utils/resetTracker'
 import { isStorageIncomeExcluded, isStorageSale } from '@shared/dropStorage'
 import { nexonApi, storeApi } from '../services/bridge'
-import { useAuthStore } from './authStore'
 import { getCharacterWorldName, worldField } from './characterWorlds'
 import { assertLoaded } from './storeGuards'
 import { createLoadGuard, readWithoutLocalChanges } from './loadGuard'
@@ -341,7 +340,6 @@ async function persistDropState(
   storage?: DropStorageItem[]
 ): Promise<void> {
   await storeApi.setDropState(records, history, items, storage)
-  useAuthStore.getState().markDataChanged()
 }
 
 /**
@@ -1136,7 +1134,6 @@ export const useDropStore = create<DropState>((set, get) => ({
     }
     const items = [...get().items, item]
     await commitDropState(set, get, { items }, () => storeApi.setDropItems(items))
-    useAuthStore.getState().markDataChanged()
   },
 
   updateItem: async (id, updates) => {
@@ -1257,7 +1254,6 @@ export const useDropStore = create<DropState>((set, get) => ({
         await persistDropState(records, history, items)
       } else {
         await storeApi.setDropItems(items)
-        useAuthStore.getState().markDataChanged()
       }
     })
   },
@@ -2393,14 +2389,12 @@ export const useDropStore = create<DropState>((set, get) => ({
     set({ resetScoreboard: record })
     void (async () => {
       await storeApi.setPendingWeeklyResetRecord(record)
-      useAuthStore.getState().markDataChanged()
     })().catch(reportPersistError)
   },
   dismissScoreboard: () => {
     set({ resetScoreboard: null })
     void (async () => {
       await storeApi.setPendingWeeklyResetRecord(null)
-      useAuthStore.getState().markDataChanged()
     })().catch(reportPersistError)
   },
 
@@ -2447,7 +2441,6 @@ async function mutateLiveRecordDistributions(
     record.id === recordId ? { ...record, distributions: nextDistributions } : record
   )
   await commitDropState(set, get, { records }, () => storeApi.setDropRecords(records))
-  useAuthStore.getState().markDataChanged()
 }
 
 async function mutateSettledDropDistributions(
@@ -2474,7 +2467,6 @@ async function mutateSettledDropDistributions(
     )
   }
   await commitDropState(set, get, { history }, () => storeApi.setIncomeHistory(history))
-  useAuthStore.getState().markDataChanged()
 }
 
 // 이 창에서 드롭 기록·결산·보관함을 바꿨는지 (불러오기가 늦게 도착한 옛 목록으로 덮지 않게)

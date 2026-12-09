@@ -29,11 +29,6 @@ import type {
   OverallRankingQuery,
   SchedulerCharacterStateResponse,
   UnionRankingQuery,
-  AuthResponse,
-  AuthSession,
-  AuthUser,
-  SyncResult,
-  CloudSavedAtResult,
   BackupFileResult,
   AutoBackupActionResult,
   AutoBackupStatus,
@@ -267,22 +262,6 @@ interface UpdaterBridgeAPI {
   onUpdateError: (cb: (message: string) => void) => () => void
 }
 
-interface AuthBridgeAPI {
-  isConfigured: () => Promise<boolean>
-  getSession: () => Promise<AuthSession | null>
-  getUser: () => Promise<AuthUser | null>
-  signUp: (email: string, password: string) => Promise<AuthResponse>
-  signIn: (email: string, password: string) => Promise<AuthResponse>
-  signOut: () => Promise<{ success: boolean; error?: string }>
-}
-
-interface SyncBridgeAPI {
-  uploadLocal: () => Promise<SyncResult>
-  pullCloud: () => Promise<SyncResult>
-  checkCloudHasData: () => Promise<boolean>
-  getCloudSavedAt: () => Promise<CloudSavedAtResult>
-}
-
 interface BackupBridgeAPI {
   exportBackup: () => Promise<BackupFileResult>
   saveImage: (dataUrl: string, defaultFileName: string) => Promise<BackupFileResult>
@@ -387,8 +366,6 @@ declare global {
     nexonApi: NexonBridgeAPI
     devApi: DevBridgeAPI
     updaterApi: UpdaterBridgeAPI
-    authApi: AuthBridgeAPI
-    syncApi: SyncBridgeAPI
     backupApi: BackupBridgeAPI
     appApi: AppBridgeAPI
     pipApi: PipBridgeAPI

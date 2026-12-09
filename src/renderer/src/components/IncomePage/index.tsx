@@ -13,7 +13,6 @@ import { useDropStore } from '../../stores/dropStore'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useLedgerStore } from '../../stores/ledgerStore'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { useAuthStore } from '../../stores/authStore'
 import { backupApi } from '../../services/bridge'
 import { createIncomeShareImage } from '../../utils/incomeShareImage'
 import { formatMeso } from '../../utils/incomeCalculator'
@@ -826,9 +825,6 @@ export default function IncomePage(): React.JSX.Element {
       font: state.font
     }))
   )
-  const { user, isAuthenticated } = useAuthStore(
-    useShallow((state) => ({ user: state.user, isAuthenticated: state.isAuthenticated }))
-  )
 
   // 과거 주차 스냅샷 — 캐릭터 id 변경 후에도 차트 복원용
 
@@ -1203,8 +1199,8 @@ export default function IncomePage(): React.JSX.Element {
       .filter(({ amount }) => amount > 0)
       .sort((a, b) => b.amount - a.amount)
   })()
-  // 닉네임은 로그인 여부와 무관하게 사용하고, 없으면 로그인 계정 이름 → 기본값 순으로 표시한다
-  const shareDisplayName = resolveDisplayName(userNickname, isAuthenticated ? user?.email : null)
+  // 닉네임이 없으면 기본 표시명을 쓴다
+  const shareDisplayName = resolveDisplayName(userNickname)
 
   /** 지금 보고 있는 주차/월의 요약을 이미지로 만들어 미리보기 모달에 띄운다 */
   async function handleExportSummaryImage(options?: { mask?: boolean }): Promise<void> {

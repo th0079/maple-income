@@ -14,7 +14,7 @@ interface DataOverwriteConfirmModalProps {
   onClose: () => void
 }
 
-/** 현재 기기의 데이터를 덮어쓰는 작업(클라우드 불러오기, 백업 파일 가져오기) 전 확인 팝업 */
+/** 현재 기기의 데이터를 덮어쓰는 작업(백업 파일 가져오기, 자동 백업 복원) 전 확인 팝업 */
 export default function DataOverwriteConfirmModal({
   isOpen,
   title,

@@ -19,7 +19,7 @@ import {
   getVirtualNowIso,
   setVirtualNowIso
 } from '../utils/resetTracker'
-import { reloadAllStores } from '../stores/authStore'
+import { reloadAllStores } from '../stores/reloadAllStores'
 import { useCharacterStore } from '../stores/characterStore'
 
 export interface SampleDataCounts {

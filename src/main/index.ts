@@ -4,7 +4,6 @@ import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { dirname, join } from 'path'
 import { registerStoreHandlers } from './ipc/storeHandlers'
 import { registerApiHandlers } from './ipc/apiHandlers'
-import { registerAuthHandlers } from './ipc/authHandlers'
 import { scheduleProgressSnapshotRefresh } from './lib/progressRefresh'
 import { registerBackupHandlers } from './ipc/backupHandlers'
 import { registerProfileHandlers } from './ipc/profileHandlers'
@@ -27,6 +26,7 @@ import {
 import { initResetScheduler } from './resetScheduler'
 import { runStartupMigrations } from './lib/startupMigrations'
 import { backupBeforeQuit } from './lib/autoBackup'
+import { removeLegacyCloudSession } from './lib/legacyCloudSession'
 import { getRepositoryWarning } from './repository/repositoryResolver'
 import { createLogger, getLogFilePath } from './lib/logger'
 import { handleTrusted } from './ipc/trustedIpc'
@@ -108,13 +108,13 @@ function registerSystemEventBroadcasts(): void {
 function registerApplicationServices(): void {
   registerStoreHandlers()
   registerApiHandlers()
-  registerAuthHandlers()
   registerBackupHandlers()
   registerProfileHandlers()
   registerHuntingPipHandlers()
   registerDesktopHandlers()
   registerOcrHandlers()
 
+  removeLegacyCloudSession()
   // 저장 데이터 보정은 주간 초기화가 새 결산을 만들기 전에 끝낸다
   runStartupMigrations()
   initResetScheduler().catch((e) => logger.error('[main] resetScheduler init error:', e))

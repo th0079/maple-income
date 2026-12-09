@@ -20,7 +20,7 @@ import {
 } from '../design-system'
 
 /**
- * 고른 테마와 커스텀 팔레트는 기기마다 localStorage에 둔다 (설정 DB·클라우드 동기화 대상 아님).
+ * 고른 테마와 커스텀 팔레트는 기기마다 localStorage에 둔다 (설정 DB·백업 대상 아님).
  * 사냥 위젯 창도 같은 저장소를 읽고, storage 이벤트로 바뀐 테마를 바로 따른다.
  */
 export const THEME_STORAGE_KEY = 'theme'

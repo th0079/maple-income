@@ -9,7 +9,6 @@ import { useIncomeStore } from '../../stores/incomeStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useLedgerStore } from '../../stores/ledgerStore'
 import { useDropStore } from '../../stores/dropStore'
-import { useAuthStore } from '../../stores/authStore'
 import { notifySuccess, useNoticeStore } from '../../stores/noticeStore'
 import { reportQuestAction, useProgressStore } from '../../stores/progressStore'
 import { resolveActivePet, resolveActiveTown } from '@shared/attendance'
@@ -319,13 +318,11 @@ type AvatarRingStyle = React.CSSProperties & {
  * 대시보드 프로필 사진 (원형)
  * - 테두리 링: 이번 주 주간(시즌 포함) 보스 클리어 비율. 모두 끝내면 초록색으로 바뀐다
  * - 마우스를 올리면 어두운 오버레이와 카메라 아이콘이 뜨고, 누르면 사진 선택 창이 열린다
- * - 로컬 저장이 기본이라 따로 표시하지 않고, 클라우드 계정을 연결했을 때만 오른쪽 아래에 초록 점을 둔다
  */
 function ProfileAvatarButton({
   avatarUrl,
   clearedCount,
   totalCount,
-  cloudEmail,
   disabled,
   onClick,
   className = ''
@@ -333,8 +330,6 @@ function ProfileAvatarButton({
   avatarUrl: string
   clearedCount: number
   totalCount: number
-  /** 클라우드 계정을 연결하지 않았으면 null */
-  cloudEmail: string | null
   disabled: boolean
   onClick: () => void
   /** 놓일 자리에 맞춘 여백 등 */
@@ -429,13 +424,6 @@ function ProfileAvatarButton({
           <Camera size={20} />
         </span>
       </span>
-
-      {cloudEmail !== null && (
-        <span
-          className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900"
-          title={cloudEmail ? `클라우드 연동: ${cloudEmail}` : '클라우드 연동'}
-        />
-      )}
     </button>
   )
 }
@@ -2438,9 +2426,6 @@ export default function Dashboard({
       isSyncingSchedulers: state.isSyncingSchedulers
     }))
   )
-  const { user, isAuthenticated } = useAuthStore(
-    useShallow((state) => ({ user: state.user, isAuthenticated: state.isAuthenticated }))
-  )
   const accountIncome = useIncomeStore((state) => state.income)
   const {
     goalAsset,
@@ -2732,8 +2717,8 @@ export default function Dashboard({
     },
     onError: (message) => useNoticeStore.getState().pushNotice(message)
   })
-  // 닉네임은 로그인 여부와 무관하게 사용하고, 없으면 로그인 계정 이름 → 기본값 순으로 표시한다
-  const displayName = resolveDisplayName(userNickname, isAuthenticated ? user?.email : null)
+  // 닉네임이 없으면 기본 표시명을 쓴다
+  const displayName = resolveDisplayName(userNickname)
   // 대표 캐릭터는 캐릭터 목록 맨 위 캐릭터 (위로/아래로 버튼으로 순서를 바꾸면 따라 바뀐다)
   const mainCharacter = allCharacters[0]
   const mainCharacterMeta = mainCharacter ? formatCharacterMeta(mainCharacter) : ''
@@ -3032,7 +3017,6 @@ export default function Dashboard({
               avatarUrl={userAvatar}
               clearedCount={weeklyClearedBosses}
               totalCount={weeklySelectedBosses}
-              cloudEmail={isAuthenticated ? (user?.email ?? '') : null}
               disabled={avatarPicker.isReading}
               onClick={avatarPicker.openPicker}
             />
