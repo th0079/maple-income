@@ -1,7 +1,49 @@
-import { BOSS_DROPS } from '../../utils/bossDropData'
+import type { Difficulty } from '@shared/types'
+import { ALL_BOSSES } from '@shared/bossRegistry'
+import { BOSS_DROPS, BOSS_DROPS_BY_DIFFICULTY } from '../../utils/bossDropData'
+
+/** 일간 보스 (보스 이름/난이도) */
+const DAILY_BOSS_KEYS = new Set(
+  ALL_BOSSES.filter((boss) => boss.resetType === 'daily').map(
+    (boss) => `${boss.name}/${boss.difficulty}`
+  )
+)
+
+/** 드롭 아이템 불러오기에서 빼는 주간 보스 */
+const IMPORT_EXCLUDED_BOSSES: ReadonlySet<string> = new Set([
+  '자쿰',
+  '파풀라투스',
+  '피에르',
+  '반반',
+  '블러디퀸',
+  '벨룸',
+  '매그너스'
+])
+
+/** 드롭 아이템 불러오기에 보여 줄 보스·난이도별 드롭 (일간 보스 난이도와 IMPORT_EXCLUDED_BOSSES는 뺀다, 난이도 낮은 순) */
+const IMPORTABLE_DROPS_BY_DIFFICULTY = new Map<
+  string,
+  { difficulty: Difficulty; items: string[] }[]
+>(
+  Object.entries(BOSS_DROPS_BY_DIFFICULTY)
+    .filter(([bossName]) => !IMPORT_EXCLUDED_BOSSES.has(bossName))
+    .map(
+      ([bossName, byDifficulty]) =>
+        [
+          bossName,
+          Object.entries(byDifficulty)
+            .filter(([difficulty]) => !DAILY_BOSS_KEYS.has(`${bossName}/${difficulty}`))
+            .map(([difficulty, items]) => ({ difficulty: difficulty as Difficulty, items }))
+        ] as const
+    )
+    .filter(([, entries]) => entries.length > 0)
+)
 
 const BOSS_DROP_MAP = new Map<string, string[]>(
-  Object.entries(BOSS_DROPS).map(([bossName, itemNames]) => [bossName, [...itemNames]])
+  Array.from(IMPORTABLE_DROPS_BY_DIFFICULTY, ([bossName, entries]) => [
+    bossName,
+    [...new Set(entries.flatMap((entry) => entry.items))]
+  ])
 )
 
 const DROP_ITEM_TO_BOSSES_MAP = new Map<string, string[]>(
@@ -21,12 +63,24 @@ const DROP_ITEM_TO_BOSSES_MAP = new Map<string, string[]>(
   )
 )
 
+/** 드롭 아이템 불러오기의 보스 목록 (스우부터) */
 export function getBossNamesWithDrops(): string[] {
   return Array.from(BOSS_DROP_MAP.keys())
 }
 
+/** 보스의 드롭 아이템 (일간 보스 난이도를 뺀 모든 난이도를 합친 목록) */
 export function getDropItemsForBoss(bossName: string): string[] {
   return BOSS_DROP_MAP.get(bossName) ?? []
+}
+
+/** 보스의 난이도별 드롭 아이템 (일간 보스 난이도는 뺀다, 난이도 낮은 순) */
+export function getDropsByDifficultyForBoss(
+  bossName: string
+): { difficulty: Difficulty; items: string[] }[] {
+  return (IMPORTABLE_DROPS_BY_DIFFICULTY.get(bossName) ?? []).map(({ difficulty, items }) => ({
+    difficulty,
+    items: [...items]
+  }))
 }
 
 export function getBossesForDropItem(itemName: string): string[] {
