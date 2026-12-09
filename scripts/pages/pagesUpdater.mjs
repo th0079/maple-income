@@ -317,6 +317,8 @@ export function formatReadmeLatestReleaseSection({
   const downloadBadge = `https://img.shields.io/badge/${encodeURIComponent('Windows 설치 파일 다운로드')}-${encodeURIComponent(vTag.replace(/-/g, '--'))}-0284c7?style=for-the-badge`
   const guideBadge = `https://img.shields.io/badge/${encodeURIComponent('웹 가이드')}-GitHub%20Pages-2563eb?style=for-the-badge&logo=github`
   const releaseBadge = `https://img.shields.io/badge/${encodeURIComponent('릴리스 노트')}-GitHub-334155?style=for-the-badge&logo=github`
+  const sourceBadge = `https://img.shields.io/badge/${encodeURIComponent('코드 저장소')}-maple--income-0f172a?style=for-the-badge&logo=github`
+  const sourceUrl = 'https://github.com/th0079/maple-income'
   const guideUrl = 'https://th0079.github.io/maplestory-income-releases/'
   const releaseUrl = `https://github.com/${repoSlug}/releases/tag/${encodeURIComponent(vTag)}`
 
@@ -325,7 +327,8 @@ export function formatReadmeLatestReleaseSection({
     '',
     `[![Windows 설치 파일 다운로드](${downloadBadge})](${exeUrl})`,
     `[![웹 가이드](${guideBadge})](${guideUrl})`,
-    `[![릴리스 노트](${releaseBadge})](${releaseUrl})`
+    `[![릴리스 노트](${releaseBadge})](${releaseUrl})`,
+    `[![코드 저장소](${sourceBadge})](${sourceUrl})`
   ]
 
   if (totalCount > 0) {

@@ -181,6 +181,11 @@ test('updateReleasesReadme updates latest release marker block', () => {
   assert.match(next, /img\.shields\.io\/badge\/Windows.*-v2\.67\.2-0284c7/)
   assert.ok(next.includes(`](${exeUrl})`))
   assert.match(next, /\[!\[웹 가이드\]\(https:\/\/img\.shields\.io\/badge\/.*GitHub%20Pages-2563eb/)
+  assert.match(
+    next,
+    /\[!\[코드 저장소\]\(https:\/\/img\.shields\.io\/badge\/.*-maple--income-0f172a.*\)\]\(https:\/\/github\.com\/th0079\/maple-income\)/
+  )
+  assert.ok(next.indexOf('[![릴리스 노트]') < next.indexOf('[![코드 저장소]'))
   assert.doesNotMatch(next, /`Maple-Income-Setup-2\.67\.2\.exe`/)
   assert.doesNotMatch(next, /2026-11-12/)
   assert.doesNotMatch(next, /배포/)
