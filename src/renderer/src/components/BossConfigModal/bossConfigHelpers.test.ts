@@ -83,7 +83,10 @@ describe('보스 설정 필터·요약 헬퍼', () => {
     expect(summary.totalIncome).toBe(
       expectedSeren + expectedLotus + expectedBm + expectedSeasonal + expectedZakum
     )
-    expect(summary.estimatedMonthlyTotal).toBe((expectedSeren + expectedLotus) * 4 + expectedBm)
+    // 시즌 보스도 주마다 초기화되므로 4주에 넣고, 일간은 넣지 않는다
+    expect(summary.estimatedMonthlyTotal).toBe(
+      (expectedSeren + expectedLotus + expectedSeasonal) * 4 + expectedBm
+    )
   })
 
   it('프리셋 검색은 이름·환산 구간·포함 보스 초성을 모두 매칭한다', () => {

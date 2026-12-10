@@ -27,7 +27,7 @@ describe('선택한 보스 요약 패널', () => {
     (boss) => boss.price
   )
 
-  it('ul/li 없이 div 구조로 선택 요약·원클릭 해제·전체 해제를 표시한다', () => {
+  it('ul/li 없이 div 구조로 선택한 보스·원클릭 해제·전체 해제만 표시한다', () => {
     const html = renderToStaticMarkup(
       createElement(SelectedBossSidebar, {
         summary: sampleSummary,
@@ -41,7 +41,9 @@ describe('선택한 보스 요약 패널', () => {
     // E2E bossConfig.cjs가 모달 내 ul > li를 보스 목록으로만 읽도록 사이드바에는 ul/li를 쓰지 않는다
     expect(html).not.toMatch(/<ul[\s>]/)
     expect(html).not.toMatch(/<li[\s>]/)
-    expect(html).toContain('1 / 12')
+    // 주간 결정 한도 게이지·예상 수익 카드는 팝업 툴바 요약으로 옮겨 사이드바에는 없다
+    expect(html).not.toContain('1 / 12')
+    expect(html).not.toContain('role="progressbar"')
     expect(html).toContain('전체 해제')
     expect(html).toContain('data-selected-boss-item="스우__하드"')
     expect(html).toContain('data-selected-boss-item="검은 마법사__하드"')
