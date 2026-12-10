@@ -121,9 +121,6 @@ function BossCard({
         setPlayStampAnimation(true)
         toggleClear(character.id, entry.bossKey)
       }}
-      title={
-        isAutoMode ? `${template.name} ${template.difficulty} (자동 모드: 인게임 연동)` : undefined
-      }
       className={`group relative rounded-xl border select-none overflow-hidden h-32 bg-slate-950 transition-all duration-200 ${
         isAutoMode ? 'cursor-default' : 'cursor-pointer'
       } ${
