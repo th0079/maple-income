@@ -1,6 +1,6 @@
 {
   "name": "maplestory-income",
-  "version": "2.79.0",
+  "version": "2.80.0",
   "description": "Maple Income",
   "main": "./out/main/index.js",
   "author": "th0079",
