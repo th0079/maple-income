@@ -144,7 +144,7 @@ function PickedItemCard({
 
 /** 증폭 단계 이름 (0은 증폭 전) */
 function amplificationLabel(level: number): string {
-  return level === 0 ? '증폭 전' : `${level}단계`
+  return level === 0 ? '증폭 전' : `증폭 ${level}단계`
 }
 
 function ResultPanel({
@@ -291,7 +291,7 @@ function ResultPanel({
                 {ampStages.map((stage, index) => (
                   <tr key={`amp-${stage.level}`} data-amplification-row={stage.level}>
                     <td className="px-2.5 py-1.5 font-semibold whitespace-nowrap text-gray-900 dark:text-white">
-                      증폭 {amplificationLabel(stage.level - 1)} → {stage.level}단계
+                      {amplificationLabel(stage.level - 1)} → {stage.level}단계
                     </td>
                     <td className="px-2.5 py-1.5 text-right text-gray-600 tabular-nums dark:text-gray-300">
                       {formatRate(stage.firstRate * 100)}
