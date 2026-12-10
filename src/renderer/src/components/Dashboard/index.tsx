@@ -700,7 +700,7 @@ const BossIconButton = React.memo(function BossIconButton({
               ? 'cursor-pointer hover:scale-110 opacity-75'
               : 'cursor-pointer hover:scale-110'
       }`}
-      title={`${template.name} [${template.difficulty}]${isLocked ? ' (확정)' : isCleared ? ' (클리어됨)' : ''}${isLimitExcluded ? ' · 판매 한도 초과' : ''}${isAutoMode ? ' · 자동 모드 (스케줄러 연동)' : ''}`}
+      title={isLimitExcluded ? '판매 한도 초과' : undefined}
       data-limit-excluded={isLimitExcluded || undefined}
     >
       <div className="relative w-full h-full rounded-[8px] overflow-hidden bg-slate-900">
