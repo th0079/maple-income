@@ -79,7 +79,7 @@ export interface SelectedBossSummary {
   monthlyIncome: number
   seasonalIncome: number
   dailyIncome: number
-  /** 주간 4주 + 월간 예상 합계 */
+  /** 주간·시즌 4주 + 월간 예상 합계 (시즌 보스도 주마다 초기화) */
   estimatedMonthlyTotal: number
   groups: SelectedBossGroup[]
 }
@@ -130,7 +130,7 @@ export function summarizeSelectedBosses(
     monthlyIncome,
     seasonalIncome,
     dailyIncome,
-    estimatedMonthlyTotal: weeklyIncome * 4 + monthlyIncome,
+    estimatedMonthlyTotal: (weeklyIncome + seasonalIncome) * 4 + monthlyIncome,
     groups
   }
 }

@@ -100,45 +100,70 @@ module.exports = async function bossConfig(h) {
   )
   await h.shot('K-boss-config')
 
-  // ── 시즌 탭: 보스별 가격 입력은 콤마·조억만 힌트와 함께 바로 저장되고, 아래 시즌 보스 줄 가격에 반영된다 ──
+  // ── 시즌 탭: [가격 수정]을 켜면 시즌 보스 줄에서 가격을 입력하고, 칸을 벗어나면 저장·끄면 줄 가격에 반영된다 ──
   h.check(
     'K4 [시즌] 탭 클릭',
     await h.clickButtonExact('시즌', '[role="group"][aria-label="보스 주기"]')
   )
-  const NORMAL_INPUT = 'input[aria-label="메이린 노멀 결정 가격"]'
-  await h.waitFor('season price input', () =>
-    h.evaluate(`!!document.querySelector('${NORMAL_INPUT}')`)
-  )
-  const typeSeasonPrice = (raw) =>
+  const togglePriceEdit = () =>
     h.evaluate(`(() => {
+      const button = [...document.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.trim().startsWith('가격 수정'))
+      if (!button) return false
+      button.click()
+      return true
+    })()`)
+  const NORMAL_INPUT = 'input[aria-label="메이린 노멀 결정 가격"]'
+  const typeSeasonPrice = async (raw) => {
+    await h.waitFor('season price input', () =>
+      h.evaluate(`!!document.querySelector('${NORMAL_INPUT}')`)
+    )
+    return h.evaluate(`(() => {
       const input = document.querySelector('${NORMAL_INPUT}')
+      input.focus()
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
       setter.call(input, ${JSON.stringify(raw)})
       input.dispatchEvent(new Event('input', { bubbles: true }))
-      return true
+      return { value: input.value, hint: input.parentElement.textContent.trim() }
     })()`)
-  await typeSeasonPrice('1234567890')
+  }
+  const blurSeasonPrice = () =>
+    h.evaluate(`(() => { document.querySelector('${NORMAL_INPUT}')?.blur(); return true })()`)
+  h.check('K4 시즌 탭에서 [가격 수정] 켜기', await togglePriceEdit())
+  await h.sleep(200)
+  const typed = await typeSeasonPrice('1234567890')
+  await h.sleep(200)
+  await blurSeasonPrice()
+  const savedSeason = await h.waitFor('season price saved', async () => {
+    const settings = await h.evaluate('window.storeApi.getSettings()')
+    return settings?.seasonBossPrices?.byBoss?.['메이린']?.normal === 1234567890
+      ? settings.seasonBossPrices
+      : null
+  })
+  await h.shot('K-season-price')
+  await togglePriceEdit()
   await h.sleep(300)
-  const season = await h.evaluate(`(() => {
-    const input = document.querySelector('${NORMAL_INPUT}')
-    const box = input.parentElement
+  const chip = await h.evaluate(`(() => {
     const meilinRow = [...document.querySelectorAll('ul > li')].find((li) => li.textContent.includes('메이린'))
     const chip = meilinRow
       ? [...meilinRow.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.startsWith('노멀'))
       : null
-    return { value: input.value, hint: box.textContent.replace('메소', '').trim(), chip: chip?.textContent.trim() ?? null }
+    return chip?.textContent.trim() ?? null
   })()`)
-  const savedSeason = (await h.evaluate('window.storeApi.getSettings()'))?.seasonBossPrices
   h.check(
-    'K5 시즌 보스(메이린) 노멀 가격: 콤마 표시·조억만 힌트·바로 저장·아래 줄에 반영',
-    season.value === '1,234,567,890' &&
-      season.hint.includes('12억') &&
+    'K5 시즌 보스(메이린) 노멀 가격: 콤마 표시·조억만 힌트·칸을 벗어나면 저장·줄에 반영',
+    typed.value === '1,234,567,890' &&
+      typed.hint.includes('12억') &&
       savedSeason?.byBoss?.['메이린']?.normal === 1234567890 &&
-      season.chip?.includes('12.35억'),
-    { season, savedSeason }
+      !!chip?.includes('12.35억'),
+    { typed, savedSeason, chip }
   )
-  await h.shot('K-season-price')
+  // 되돌리기: 다시 켜고 비운 뒤 칸을 벗어나면 0(미입력)으로 저장, 가격 수정은 끈 채로 둔다
+  await togglePriceEdit()
+  await h.sleep(200)
   await typeSeasonPrice('')
+  await blurSeasonPrice()
+  await h.sleep(200)
+  await togglePriceEdit()
   await h.sleep(200)
   await h.clickButtonExact('주간', '[role="group"][aria-label="보스 주기"]')
 
@@ -146,7 +171,7 @@ module.exports = async function bossConfig(h) {
   await h.sleep(200)
   const incomeBadge = () =>
     h.evaluate(
-      `document.querySelector('[title="선택한 보스 전체의 예상 수익 (파티원 수 반영)"]')?.textContent.trim() ?? null`
+      `document.querySelector('[data-summary-income="weekly"]')?.textContent.trim() ?? null`
     )
   const parseMeso = (text) => {
     const units = { 조: 1e12, 억: 1e8, 만: 1e4 }
@@ -188,7 +213,7 @@ module.exports = async function bossConfig(h) {
   )
   const incomeAfter = parseMeso(await incomeBadge())
   h.check(
-    'K8 선택한 보스의 예상 수익 합계가 1억 늘어난다 (수익 계산에 반영)',
+    'K8 툴바 주간 예상 수익이 1억 늘어난다 (수익 계산에 반영)',
     Math.round((incomeAfter - incomeBefore) / 1e6) === 100,
     { incomeBefore, incomeAfter }
   )

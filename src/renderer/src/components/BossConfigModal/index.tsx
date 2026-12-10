@@ -12,7 +12,6 @@ import {
   CHARACTER_WEEKLY_BOSS_LIMIT,
   getBossEntryLevel,
   normalizeSeasonBossPrices,
-  SEASONAL_BOSS_NAMES,
   sortBossNames,
   type BossListSort,
   type NormalizedSeasonBossPrices
@@ -60,7 +59,6 @@ import {
 } from '../../utils/fixedBossPresets'
 import { formatMesoInput, parseMesoInput } from '../../utils/koreanNumber'
 import {
-  Badge,
   Button,
   Callout,
   DIFFICULTY_CHIP_FALLBACK,
@@ -84,6 +82,9 @@ const TABS: FilterTabOption<ResetType>[] = [
   { label: '월간', value: 'monthly' },
   { label: '시즌', value: 'seasonal' }
 ]
+
+/** 헤더 제목의 이름 | 레벨 | 직업 사이 구분선 */
+const HEADER_DIVIDER_CLASS = 'h-3.5 w-px shrink-0 bg-gray-300 dark:bg-gray-600'
 
 /** 보스 목록 정렬 단추: 누르면 다음 정렬로, 정렬마다 글자·아이콘 */
 const BOSS_SORT_NEXT: Record<BossListSort, BossListSort> = {
@@ -120,14 +121,14 @@ function PriceEditField({
   /** 화면 낭독기용 이름 (예: 유피테르 노멀) */
   label: string
   difficulty: string
-  /** 앱 기본 가격 */
-  basePrice: number
+  /** 앱 기본 가격 (시즌 보스는 앱 가격이 없어 생략) */
+  basePrice?: number
   /** 지금 쓰는 가격 (직접 넣었으면 그 가격) */
   price: number
   overridden: boolean
   onCommit: (price: number | null) => void
 }): React.JSX.Element {
-  const [draft, setDraft] = useState(() => formatMesoInput(String(price)))
+  const [draft, setDraft] = useState(() => (price > 0 ? formatMesoInput(String(price)) : ''))
 
   function commit(): void {
     const next = parseMesoInput(draft)
@@ -135,7 +136,7 @@ function PriceEditField({
       onCommit(next)
       return
     }
-    setDraft(formatMesoInput(String(basePrice)))
+    setDraft(basePrice ? formatMesoInput(String(basePrice)) : '')
     onCommit(null)
   }
 
@@ -160,7 +161,8 @@ function PriceEditField({
             if (e.key === 'Enter') e.currentTarget.blur()
           }}
           aria-label={`${label} 결정 가격`}
-          title={`앱 가격 ${formatMeso(basePrice)}`}
+          placeholder={basePrice === undefined ? '결정 가격 입력' : undefined}
+          title={basePrice === undefined ? undefined : `앱 가격 ${formatMeso(basePrice)}`}
           className={`w-28 rounded-md border px-2 py-1 text-xs font-semibold tabular-nums focus:ring-1 focus:ring-blue-500 focus:outline-none ${
             overridden
               ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-500/70 dark:bg-amber-950/40 dark:text-amber-200'
@@ -169,7 +171,7 @@ function PriceEditField({
         />
         <KoreanAmountHint value={draft} />
       </div>
-      {overridden && (
+      {overridden && basePrice !== undefined && (
         <IconButton
           icon={RotateCcw}
           tone="muted"
@@ -292,7 +294,8 @@ export default function BossConfigModal({
   /** 보스 목록 정렬: 기본 순(최신 보스가 위) → 기본 역순 → 결정 가격 높은 순 → 낮은 순 */
   const [bossSort, setBossSort] = useState<BossListSort>('default')
   const [searchQuery, setSearchQuery] = useState('')
-  const [onlySelected, setOnlySelected] = useState(false)
+  // 자동 모드는 스케줄러에 등록된 보스만 다루므로 선택한 보스만 먼저 보여 준다
+  const [onlySelected, setOnlySelected] = useState(isAutoMode)
   const [entries, setEntries] = useState<CharacterBossEntry[]>(() =>
     migrateCharacterBossEntries([...character.bosses])
   )
@@ -358,6 +361,7 @@ export default function BossConfigModal({
       const updated = useCharacterStore.getState().characters.find((c) => c.id === character.id)
       if (!updated) return null
       setEntries([...updated.bosses])
+      setOnlySelected(targetMode === 'auto')
       return updated.bosses
     } finally {
       setIsSyncing(false)
@@ -372,12 +376,7 @@ export default function BossConfigModal({
     await switchMode('auto')
   }
 
-  function handlePriceInput(
-    bossName: string,
-    difficulty: 'normal' | 'hard',
-    rawValue: string
-  ): void {
-    const num = parseMesoInput(rawValue)
+  function setSeasonPrice(bossName: string, difficulty: 'normal' | 'hard', num: number): void {
     const currentBoss = seasonPrices.byBoss[bossName] ?? { normal: 0, hard: 0 }
     const next: NormalizedSeasonBossPrices = {
       byBoss: {
@@ -568,10 +567,9 @@ export default function BossConfigModal({
     [sortedBossNames, searchQuery, onlySelected, selectedTabBossNames]
   )
 
-  const seasonalBossNames = useMemo(() => [...SEASONAL_BOSS_NAMES].reverse(), [])
   const SortIcon = BOSS_SORT_ICON[bossSort]
 
-  // 선택한 보스 전체 요약 (주간 한도·주기별·한달 예상)
+  // 선택한 보스 전체 요약 (주간 한도·주기별·툴바 수익)
   const summary = useMemo(
     () => summarizeSelectedBosses(entries, (key) => BOSS_MAP.get(key), effectivePrice),
     [entries, effectivePrice]
@@ -595,8 +593,8 @@ export default function BossConfigModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="boss-config-title"
-        className="flex h-[min(90vh,920px)] w-full max-w-[1080px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900"
+        aria-labelledby="boss-config-title boss-config-kind"
+        className="flex h-[min(90vh,920px)] w-full max-w-[1080px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-[color-mix(in_oklab,var(--color-gray-900),var(--color-gray-800))]"
         onClick={(e) => e.stopPropagation()}
       >
         <ModalHeader compact>
@@ -620,98 +618,65 @@ export default function BossConfigModal({
               </span>
             )}
             <div className="min-w-0">
+              <p
+                id="boss-config-kind"
+                className="text-[11px] leading-4 font-semibold text-slate-500 dark:text-slate-400"
+              >
+                보스 설정
+              </p>
               <h3
                 id="boss-config-title"
-                className="flex min-w-0 items-center gap-2 text-base font-bold text-slate-900 dark:text-white"
+                className="flex min-w-0 items-center gap-2 text-[15px] leading-5 font-bold text-slate-900 dark:text-white"
               >
                 <span className="truncate">{character.name}</span>
-                <span className="shrink-0 border-l border-gray-300 pl-2 text-sm font-medium text-slate-500 dark:border-gray-600 dark:text-slate-400">
-                  보스 설정
-                </span>
+                {liveCharacter.level ? (
+                  <>
+                    <span aria-hidden className={HEADER_DIVIDER_CLASS} />
+                    <span className="shrink-0 tabular-nums">Lv.{liveCharacter.level}</span>
+                  </>
+                ) : null}
+                {liveCharacter.className && (
+                  <>
+                    <span aria-hidden className={HEADER_DIVIDER_CLASS} />
+                    <span className="min-w-0 truncate">{liveCharacter.className}</span>
+                  </>
+                )}
               </h3>
-              {(liveCharacter.level || liveCharacter.className) && (
-                <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  {[
-                    liveCharacter.level ? `Lv.${liveCharacter.level}` : null,
-                    liveCharacter.className
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-            </div>
-            <div className="ml-1 flex shrink-0 items-center">
-              <ModeSwitch auto={isAutoMode} onToggle={handleToggleMode} disabled={isSyncing} />
             </div>
           </div>
-          <IconButton icon={X} tone="muted" size="xs" aria-label="닫기" onClick={requestClose} />
-        </ModalHeader>
-
-        {/* 툴바: 보스 주기 · 요약 칩 · 가격 수정 · 프리셋 */}
-        <ModalToolbar>
-          <FilterTabs
-            variant="solid"
-            options={TABS}
-            value={tab}
-            onChange={(next) => {
-              setTab(next)
-              setShowPresetPanel(false)
-            }}
-            aria-label="보스 주기"
-          />
-
           <div className="flex shrink-0 items-center gap-2">
-            <Badge
-              variant="stat"
-              tone={tab === 'weekly' && weeklyAtLimit ? 'amber' : 'neutral'}
-              title={
-                tab === 'weekly' && weeklyAtLimit
-                  ? '주간 결정 12마리 도달 · 다른 보스 해제 후 추가 가능'
-                  : undefined
-              }
-            >
-              {tab === 'weekly'
-                ? `주간 ${summary.weeklyCount}/${CHARACTER_WEEKLY_BOSS_LIMIT}`
-                : tab === 'seasonal'
-                  ? `시즌 ${selectedTabCount}/1`
-                  : `선택 ${selectedTabCount}개`}
-            </Badge>
-            <Badge
-              variant="stat"
-              tone="emerald"
-              weight="bold"
-              title="선택한 보스 전체의 예상 수익 (파티원 수 반영)"
-            >
-              {formatMeso(summary.totalIncome)}
-            </Badge>
+            <ModeSwitch
+              auto={isAutoMode}
+              onToggle={handleToggleMode}
+              disabled={isSyncing}
+              className="h-8"
+            />
             <HeaderToolbar size="sm">
-              {tab !== 'seasonal' && (
-                <HeaderToolButton
-                  icon={Pencil}
-                  iconClassName="text-amber-500 dark:text-amber-400"
-                  compact
-                  active={editingPrices && !showPresetPanel}
-                  activeClassName="bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-950/80"
-                  aria-pressed={editingPrices && !showPresetPanel}
-                  onClick={() => {
-                    if (showPresetPanel) {
-                      setShowPresetPanel(false)
-                      setEditingPrices(true)
-                    } else {
-                      setEditingPrices((v) => !v)
-                    }
-                  }}
-                  title="결정 가격 직접 수정"
-                  className="font-semibold"
-                >
-                  <span>가격 수정</span>
-                  {overrideCount > 0 && (
-                    <span className="rounded-full bg-amber-500/15 px-1.5 text-[10px] font-bold text-amber-700 tabular-nums dark:text-amber-300">
-                      {overrideCount}
-                    </span>
-                  )}
-                </HeaderToolButton>
-              )}
+              <HeaderToolButton
+                icon={Pencil}
+                iconClassName="text-amber-500 dark:text-amber-400"
+                compact
+                active={editingPrices && !showPresetPanel}
+                activeClassName="bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-950/80"
+                aria-pressed={editingPrices && !showPresetPanel}
+                onClick={() => {
+                  if (showPresetPanel) {
+                    setShowPresetPanel(false)
+                    setEditingPrices(true)
+                  } else {
+                    setEditingPrices((v) => !v)
+                  }
+                }}
+                title="결정 가격 직접 수정"
+                className="font-semibold"
+              >
+                <span>가격 수정</span>
+                {overrideCount > 0 && (
+                  <span className="rounded-full bg-amber-500/15 px-1.5 text-[10px] font-bold text-amber-700 tabular-nums dark:text-amber-300">
+                    {overrideCount}
+                  </span>
+                )}
+              </HeaderToolButton>
               <HeaderToolButton
                 icon={BookOpen}
                 iconClassName="text-indigo-500 dark:text-indigo-400"
@@ -736,20 +701,118 @@ export default function BossConfigModal({
                 </span>
               </HeaderToolButton>
             </HeaderToolbar>
+            <span aria-hidden className="mx-0.5 h-5 w-px bg-gray-200 dark:bg-gray-700" />
+            <IconButton icon={X} tone="muted" size="xs" aria-label="닫기" onClick={requestClose} />
+          </div>
+        </ModalHeader>
+
+        {/* 자동 모드 안내 띠 (모드 스위치가 있는 헤더 바로 아래) */}
+        {isAutoMode && (
+          <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-blue-200 bg-blue-50 px-5 text-xs text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
+            <Info size={13} className="shrink-0" />
+            <strong className="font-semibold">스케줄러 자동 연동 중</strong>
+            <span aria-hidden className="text-blue-400 dark:text-blue-400/70">
+              ·
+            </span>
+            <span>파티원 수만 변경 가능</span>
+          </div>
+        )}
+
+        {/* 툴바: 보스 주기 · 요약 */}
+        <ModalToolbar>
+          <FilterTabs
+            variant="solid"
+            options={TABS}
+            value={tab}
+            onChange={(next) => {
+              setTab(next)
+              setShowPresetPanel(false)
+            }}
+            aria-label="보스 주기"
+          />
+
+          {/* 요약: 선택 수 · 주간(시즌 포함) · 월간 · 한달(4주) 수익 (주간·시즌 4주 + 월간 보스) */}
+          <div className="flex shrink-0 items-baseline gap-3 tabular-nums">
+            <span
+              className={cx(
+                'text-sm font-bold',
+                tab === 'weekly' && weeklyAtLimit
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-slate-700 dark:text-slate-200'
+              )}
+              title={
+                tab === 'weekly' && weeklyAtLimit
+                  ? '주간 결정 12마리 도달 · 다른 보스 해제 후 추가 가능'
+                  : undefined
+              }
+            >
+              {tab === 'weekly'
+                ? `${summary.weeklyCount}/${CHARACTER_WEEKLY_BOSS_LIMIT}`
+                : tab === 'seasonal'
+                  ? `${selectedTabCount}/1`
+                  : `${selectedTabCount}개`}
+            </span>
+            <span aria-hidden className="h-4 w-px self-center bg-gray-200 dark:bg-gray-700" />
+            <span className="flex items-baseline gap-1.5" title="주간·시즌 보스 예상 수익">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                주간
+              </span>
+              <span
+                data-summary-income="weekly"
+                className="text-lg font-bold text-violet-500 dark:text-violet-300"
+              >
+                {formatMeso(summary.weeklyIncome + summary.seasonalIncome)}
+              </span>
+            </span>
+            <span aria-hidden className="h-4 w-px self-center bg-gray-200 dark:bg-gray-700" />
+            <span className="flex items-baseline gap-1.5" title="월간 보스 예상 수익">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                월간
+              </span>
+              <span
+                data-summary-income="monthly"
+                className="text-lg font-bold text-amber-500/90 dark:text-yellow-200"
+              >
+                {formatMeso(summary.monthlyIncome)}
+              </span>
+            </span>
+            <span aria-hidden className="h-4 w-px self-center bg-gray-200 dark:bg-gray-700" />
+            <span
+              className="flex items-baseline gap-1.5"
+              title="주간·시즌 4주 + 월간 보스 예상 수익"
+            >
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                한달(4주)
+              </span>
+              <span
+                data-summary-income="month-total"
+                className="text-lg font-bold text-emerald-500 dark:text-emerald-400"
+              >
+                {formatMeso(summary.estimatedMonthlyTotal)}
+              </span>
+            </span>
           </div>
         </ModalToolbar>
 
         {/* 본문: 프리셋 화면 또는 (왼쪽 보스 목록 + 오른쪽 선택한 보스 요약) */}
         <div className="flex min-h-0 flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col px-5 pt-3">
+            {/* 시즌 보스 결정 가격 안내 (가격 수정을 켜기 전) */}
+            {!showPresetPanel && !editingPrices && tab === 'seasonal' && (
+              <Callout tone="info" icon={Info} size="sm" className="mb-2.5">
+                <strong>시즌 보스 결정 가격</strong> · 상단 [가격 수정]에서 입력 · 1인 기준 · 주간
+                12마리 한도 제외 · 1종 선택
+              </Callout>
+            )}
+
             {/* 결정 가격 직접 수정 안내 */}
-            {!showPresetPanel && editingPrices && tab !== 'seasonal' && (
+            {!showPresetPanel && editingPrices && (
               <Callout tone="warning" icon={Pencil} size="sm" className="mb-2.5">
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong>결정 가격 직접 수정</strong> · 입력 후 칸을 벗어나면 저장
                   </span>
-                  {overrideCount > 0 && (
+                  {tab !== 'seasonal' && overrideCount > 0 && (
                     <Button
                       variant="ghost"
                       tone="neutral"
@@ -761,13 +824,6 @@ export default function BossConfigModal({
                     </Button>
                   )}
                 </span>
-              </Callout>
-            )}
-
-            {/* 자동 모드 안내 배너 */}
-            {isAutoMode && (
-              <Callout tone="info" icon={Info} size="sm" className="mb-2.5">
-                <strong>스케줄러 자동 연동 중</strong> · 파티원 수만 변경 가능
               </Callout>
             )}
 
@@ -791,90 +847,6 @@ export default function BossConfigModal({
               <Callout tone="warning" icon={AlertTriangle} size="sm" className="mb-2.5">
                 <strong>월간 보스 주의</strong> · 변경·삭제 시 클리어/잠금 상태 초기화
               </Callout>
-            )}
-
-            {/* 시즌 보스 결정 가격 카드 */}
-            {!showPresetPanel && tab === 'seasonal' && (
-              <section
-                aria-label="시즌 보스 결정 가격"
-                className="mb-3 rounded-xl border border-gray-200 bg-gray-50/70 p-3 pb-5 dark:border-gray-700 dark:bg-gray-800/50"
-              >
-                <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    시즌 보스 결정 가격
-                    <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">
-                      1인 기준 · 입력 즉시 저장
-                    </span>
-                  </p>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    주간 12마리 한도 제외 · 1종 선택
-                  </span>
-                </div>
-                <div className="space-y-4">
-                  {seasonalBossNames.map((bossName) => {
-                    const bossImageUrl = getBossImageUrl(bossName)
-                    const bossPrices = seasonPrices.byBoss[bossName] ?? { normal: 0, hard: 0 }
-                    return (
-                      <div
-                        key={bossName}
-                        className="grid items-center gap-2.5 sm:grid-cols-[92px_minmax(0,1fr)_minmax(0,1fr)]"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-900">
-                            {bossImageUrl ? (
-                              <img
-                                src={bossImageUrl}
-                                alt={bossName}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <span className="text-[10px] font-bold text-gray-400">?</span>
-                            )}
-                          </div>
-                          <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                            {bossName}
-                          </span>
-                        </div>
-                        {(
-                          [
-                            ['normal', '노멀'],
-                            ['hard', '하드']
-                          ] as const
-                        ).map(([key, difficulty]) => {
-                          const value = bossPrices[key]
-                            ? formatMesoInput(String(bossPrices[key]))
-                            : ''
-                          return (
-                            <label key={key} className="flex items-center gap-2">
-                              <span
-                                className={`w-12 shrink-0 rounded-md border-2 py-0.5 text-center text-[11px] font-semibold ${selectedDifficultyClass(difficulty)}`}
-                                style={{ textShadow: DIFFICULTY_TEXT_SHADOW[difficulty] }}
-                              >
-                                {difficulty}
-                              </span>
-                              <div className="relative min-w-0 flex-1">
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={value}
-                                  onChange={(e) => handlePriceInput(bossName, key, e.target.value)}
-                                  placeholder="결정 가격 입력"
-                                  aria-label={`${bossName} ${difficulty} 결정 가격`}
-                                  className="w-full rounded-lg border border-gray-300 bg-white py-1.5 pr-11 pl-2.5 text-sm font-bold tabular-nums text-slate-900 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-slate-100"
-                                />
-                                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-400">
-                                  메소
-                                </span>
-                                <KoreanAmountHint value={value} />
-                              </div>
-                            </label>
-                          )
-                        })}
-                      </div>
-                    )
-                  })}
-                </div>
-              </section>
             )}
 
             {/* 보스 목록 영역 */}
@@ -1035,7 +1007,26 @@ export default function BossConfigModal({
                             const key = bossKey(boss.name, boss.difficulty)
                             const overridden =
                               boss.resetType !== 'seasonal' && key in bossPriceOverrides
-                            if (editingPrices && boss.resetType !== 'seasonal') {
+                            if (editingPrices && boss.resetType === 'seasonal') {
+                              const price = effectivePrice(boss)
+                              return (
+                                <PriceEditField
+                                  key={`${key}:${price}`}
+                                  label={`${boss.name} ${boss.difficulty}`}
+                                  difficulty={boss.difficulty}
+                                  price={price}
+                                  overridden={false}
+                                  onCommit={(next) =>
+                                    setSeasonPrice(
+                                      boss.name,
+                                      boss.difficulty === '노멀' ? 'normal' : 'hard',
+                                      next ?? 0
+                                    )
+                                  }
+                                />
+                              )
+                            }
+                            if (editingPrices) {
                               const price = effectivePrice(boss)
                               return (
                                 <PriceEditField
@@ -1140,7 +1131,7 @@ export default function BossConfigModal({
                           className={cx(
                             'text-right text-sm font-bold tabular-nums',
                             selectedBoss
-                              ? 'text-emerald-600 dark:text-emerald-400'
+                              ? 'text-emerald-600 dark:text-emerald-300'
                               : 'text-gray-300 dark:text-gray-600'
                           )}
                         >
