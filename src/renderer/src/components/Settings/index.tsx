@@ -50,6 +50,7 @@ import ResetNoticeTestPanel from './ResetNoticeTestPanel'
 import ThemeSelector from './ThemeSelector'
 import CustomThemeEditor from './CustomThemeEditor'
 import CardColorSettings from './CardColorSettings'
+import CycleBarColorSettings from './CycleBarColorSettings'
 import FontSelector from './FontSelector'
 import { SETTINGS_TABS, type SettingsTabId } from './settingsTabs'
 import PetSettings from './PetSettings'
@@ -125,6 +126,8 @@ export default function Settings({
     setCardStyle,
     cardColors,
     setThemeCardColors,
+    cycleBarColors,
+    setCycleBarColors,
     font,
     setFont,
     goalAsset,
@@ -149,6 +152,8 @@ export default function Settings({
       setCardStyle: state.setCardStyle,
       cardColors: state.cardColors,
       setThemeCardColors: state.setThemeCardColors,
+      cycleBarColors: state.cycleBarColors,
+      setCycleBarColors: state.setCycleBarColors,
       font: state.font,
       setFont: state.setFont,
       goalAsset: state.goalAsset,
@@ -1095,6 +1100,7 @@ export default function Settings({
             onApply={(colors) => setThemeCardColors(theme, colors)}
             onReset={() => setThemeCardColors(theme, null)}
           />
+          <CycleBarColorSettings value={cycleBarColors} onApply={setCycleBarColors} />
         </div>
 
         {/* 글꼴 */}
