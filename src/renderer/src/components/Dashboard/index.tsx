@@ -22,6 +22,7 @@ import { pillSkinProgressOf } from '@shared/attendance'
 import { useAvatarPicker } from '../../hooks/useAvatarPicker'
 import { reportError, reportPersistError } from '../../utils/errorReporting'
 import { formatMeso } from '../../utils/incomeCalculator'
+import { CUSTOM_CYCLE_AMOUNT_CLASS, type CycleBarColors } from '../../utils/cycleBarColors'
 import { resolveDisplayName } from '../../utils/nickname'
 import { formatCharacterMeta } from '../../utils/characterMeta'
 import { getCharacterCrystalWarning } from '../../utils/crystalOptimizer'
@@ -809,7 +810,9 @@ const ProgressBar = React.memo(function ProgressBar({
   excludedRatio = 0,
   total,
   completeClass,
-  incompleteClass
+  incompleteClass,
+  completeColor,
+  incompleteColor
 }: {
   current: number
   /** 채워진 구간(current/total) 중 판매 한도 초과로 수익에서 빠진 비율 (0~1) */
@@ -817,13 +820,18 @@ const ProgressBar = React.memo(function ProgressBar({
   total: number
   completeClass: string
   incompleteClass: string
+  /** 설정에서 직접 고른 색 (있으면 클래스 대신 쓴다) */
+  completeColor?: string
+  incompleteColor?: string
 }): React.JSX.Element {
   const clampedCurrent = total > 0 ? Math.min(total, Math.max(0, current)) : 0
   const filledPct = total > 0 ? (clampedCurrent / total) * 100 : 0
   const clampedRatio = Math.min(1, Math.max(0, excludedRatio))
   const excludedPct = filledPct * clampedRatio
   const soldPct = filledPct - excludedPct
-  const soldColorClass = clampedCurrent >= total ? completeClass : incompleteClass
+  const isComplete = clampedCurrent >= total
+  const soldColor = isComplete ? completeColor : incompleteColor
+  const soldColorClass = soldColor ? '' : isComplete ? completeClass : incompleteClass
 
   return (
     <div className="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-200/90 dark:bg-gray-600/80">
@@ -836,7 +844,8 @@ const ProgressBar = React.memo(function ProgressBar({
           style={
             {
               width: `${soldPct}%`,
-              '--target-width': `${soldPct}%`
+              '--target-width': `${soldPct}%`,
+              ...(soldColor ? { backgroundColor: soldColor } : {})
             } as ProgressBarStyle
           }
         />
@@ -870,7 +879,9 @@ const CycleProgressRow = React.memo(function CycleProgressRow({
   excludedAmount = 0,
   overCharLimitCount = 0,
   total,
-  incompleteClass
+  incompleteClass,
+  color,
+  completeColor
 }: {
   label: string
   amount: number
@@ -883,6 +894,10 @@ const CycleProgressRow = React.memo(function CycleProgressRow({
   overCharLimitCount?: number
   total: number
   incompleteClass: string
+  /** 설정에서 직접 고른 진행 중 색 (막대·금액 글자에 쓴다) */
+  color?: string
+  /** 설정에서 직접 고른 완료 색 */
+  completeColor?: string
 }): React.JSX.Element {
   const amountText = formatMeso(amount)
   const allIncomeExcluded = amount === 0 && excludedAmount > 0
@@ -916,6 +931,8 @@ const CycleProgressRow = React.memo(function CycleProgressRow({
             total={total}
             completeClass="bg-emerald-500"
             incompleteClass={incompleteClass}
+            completeColor={completeColor}
+            incompleteColor={color}
           />
           <span className="w-[24px] shrink-0 text-right text-[9.5px] font-medium leading-none text-gray-500 dark:text-gray-400">
             {current}/{total}
@@ -926,8 +943,17 @@ const CycleProgressRow = React.memo(function CycleProgressRow({
       )}
       <span
         className={`w-[48px] shrink-0 truncate text-right text-[10.5px] font-semibold leading-tight ${
-          allIncomeExcluded ? 'text-orange-500 dark:text-orange-300' : amountClass
+          allIncomeExcluded
+            ? 'text-orange-500 dark:text-orange-300'
+            : color
+              ? CUSTOM_CYCLE_AMOUNT_CLASS
+              : amountClass
         }`}
+        style={
+          color && !allIncomeExcluded
+            ? ({ '--cycle-color': color } as React.CSSProperties)
+            : undefined
+        }
       >
         {amountText}
       </span>
@@ -956,13 +982,16 @@ function calcIncomeExcludedRatio(soldIncome: number, excludedIncome: number): nu
   return gross > 0 ? Math.min(1, excludedIncome / gross) : 0
 }
 
+const NO_CYCLE_BAR_COLORS: CycleBarColors = {}
+
 export const CharacterIncomePanel = React.memo(function CharacterIncomePanel({
   isWeeklyCleared,
   isAllCleared,
   charIncome,
   expectedIncome,
   groups,
-  progress
+  progress,
+  barColors = NO_CYCLE_BAR_COLORS
 }: {
   isWeeklyCleared: boolean
   isAllCleared: boolean
@@ -973,6 +1002,8 @@ export const CharacterIncomePanel = React.memo(function CharacterIncomePanel({
   expectedIncome: number
   groups: CharacterBossGroups
   progress: CharacterClearProgress
+  /** 설정에서 직접 고른 진행 막대 색 (없는 항목은 기본 색) */
+  barColors?: CycleBarColors
 }): React.JSX.Element | null {
   if (!charIncome) return null
 
@@ -1057,6 +1088,8 @@ export const CharacterIncomePanel = React.memo(function CharacterIncomePanel({
                 overCharLimitCount={weeklyOverCharLimit}
                 total={weeklyTotal}
                 incompleteClass="bg-purple-400"
+                color={barColors.weekly}
+                completeColor={barColors.complete}
               />
             )}
             {showDaily && (
@@ -1069,6 +1102,8 @@ export const CharacterIncomePanel = React.memo(function CharacterIncomePanel({
                 excludedAmount={excludedByCycle.daily}
                 total={groups.daily.length}
                 incompleteClass="bg-income-400"
+                color={barColors.daily}
+                completeColor={barColors.complete}
               />
             )}
             {showMonthly && (
@@ -1081,6 +1116,8 @@ export const CharacterIncomePanel = React.memo(function CharacterIncomePanel({
                 excludedAmount={excludedByCycle.monthly}
                 total={groups.monthly.length}
                 incompleteClass="bg-yellow-300 dark:bg-yellow-200/90"
+                color={barColors.monthly}
+                completeColor={barColors.complete}
               />
             )}
           </div>
@@ -2048,6 +2085,7 @@ const CharacterCard = React.memo(function CharacterCard({
     }))
   )
   const income = useIncomeStore((state) => state.income)
+  const cycleBarColors = useSettingsStore((state) => state.cycleBarColors)
   const [expanded, setExpanded] = useState(false)
   const [showConfig, setShowConfig] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
@@ -2243,6 +2281,7 @@ const CharacterCard = React.memo(function CharacterCard({
                       expectedIncome={expectedIncome}
                       groups={groups}
                       progress={progress}
+                      barColors={cycleBarColors}
                     />
                   </div>
                 )}

@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CharacterBossEntry, CharacterIncome } from '@shared/types'
+import type { CycleBarColors } from '../../utils/cycleBarColors'
 import {
   CharacterIncomePanel,
   type CharacterBossGroups,
@@ -51,6 +52,7 @@ function renderPanel(
     expectedIncome?: number
     groups?: CharacterBossGroups
     progress?: CharacterClearProgress
+    barColors?: CycleBarColors
   } = {}
 ): string {
   const charIncome = 'charIncome' in opts ? opts.charIncome : makeIncome()
@@ -75,7 +77,8 @@ function renderPanel(
       charIncome,
       expectedIncome,
       groups,
-      progress
+      progress,
+      barColors: opts.barColors
     })
   )
 }
@@ -442,5 +445,39 @@ describe('대시보드 캐릭터 카드 CharacterIncomePanel', () => {
     expect(html).toContain('text-amber-500')
     expect(extractCycleRow(html, '주간')).toContain('width:100%')
     expect(html).not.toContain('width:125%')
+  })
+
+  it('설정에서 고른 진행 막대 색을 막대·금액 글자에 쓰고, 고르지 않은 주기는 기본 색을 쓴다', () => {
+    const html = renderPanel({
+      barColors: { weekly: '#ff8800', complete: '#123456' },
+      charIncome: makeIncome({
+        weeklyIncome: 18_4200_0000,
+        dailyIncome: 2800_0000,
+        totalIncome: 18_7000_0000
+      }),
+      groups: {
+        weekly: makeEntries(12, 'w', 8),
+        daily: makeEntries(2, 'd', 2),
+        monthly: [],
+        seasonal: []
+      },
+      progress: {
+        weeklyClearedCount: 8,
+        dailyClearedCount: 2,
+        monthlyClearedCount: 0,
+        isWeeklyCleared: false,
+        isAllCleared: false
+      }
+    })
+    const weeklyRow = extractCycleRow(html, '주간')
+    expect(weeklyRow).toContain('background-color:#ff8800')
+    expect(weeklyRow).toContain('--cycle-color:#ff8800')
+    expect(weeklyRow).not.toContain('bg-purple-400')
+    expect(weeklyRow).not.toContain('text-violet-500')
+    // 일간은 진행 중 색을 고르지 않았지만, 다 깨서 고른 완료 색을 쓴다
+    const dailyRow = extractCycleRow(html, '일간')
+    expect(dailyRow).toContain('background-color:#123456')
+    expect(dailyRow).not.toContain('bg-emerald-500')
+    expect(dailyRow).toContain('text-income-500')
   })
 })

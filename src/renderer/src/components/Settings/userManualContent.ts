@@ -460,7 +460,7 @@ export const MANUAL_SECTIONS: readonly ManualSection[] = [
       },
       {
         title: '화면',
-        body: '테마(라이트·다크 등)와 직접 만드는 테마, 대시보드 카드 색, 글꼴을 바꿉니다.'
+        body: '테마(라이트·다크 등)와 직접 만드는 테마, 대시보드 카드 색, 진행 막대 색, 글꼴을 바꿉니다.'
       },
       {
         title: '알림',

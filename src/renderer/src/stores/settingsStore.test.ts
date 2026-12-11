@@ -108,6 +108,22 @@ describe('설정 저장', () => {
     expect(localStorage.getItem('cardStyle')).toBe('new')
   })
 
+  it('진행 막대 색을 고르면 localStorage에 저장되고, 빈 값이면 지운다', () => {
+    useSettingsStore.getState().setCycleBarColors({ weekly: '#ff8800', complete: '#123456' })
+    expect(useSettingsStore.getState().cycleBarColors).toEqual({
+      weekly: '#ff8800',
+      complete: '#123456'
+    })
+    expect(JSON.parse(localStorage.getItem('cycleBarColors') ?? '{}')).toEqual({
+      weekly: '#ff8800',
+      complete: '#123456'
+    })
+
+    useSettingsStore.getState().setCycleBarColors({})
+    expect(useSettingsStore.getState().cycleBarColors).toEqual({})
+    expect(localStorage.getItem('cycleBarColors')).toBeNull()
+  })
+
   it('테마별 카드 색을 고르면 그 테마만 바뀌어 localStorage에 저장되고, null이면 지운다', () => {
     const colors = { forecast: '#1f4e79', goal: '#7b2d5b', realized: '#2f6b3a', point: '#5b4a8a' }
     useSettingsStore.setState({ cardColors: {} })

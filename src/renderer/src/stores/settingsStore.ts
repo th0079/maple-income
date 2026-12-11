@@ -38,6 +38,12 @@ import {
 } from '../utils/theme'
 import { readStoredFont, storeFont } from '../utils/font'
 import {
+  parseCycleBarColors,
+  readStoredCycleBarColors,
+  storeCycleBarColors,
+  type CycleBarColors
+} from '../utils/cycleBarColors'
+import {
   EMPTY_LEDGER_CATEGORIES,
   normalizeLedgerCategories,
   withAddedCategory,
@@ -77,6 +83,8 @@ interface SettingsState {
   cardStyle: CardStyle
   /** 테마별로 직접 고른 대시보드 카드 색 (localStorage, utils/theme.ts). 없는 테마는 기본 카드 색 */
   cardColors: CardColorOverrides
+  /** 직접 고른 캐릭터 카드 주간·일간·월간·완료 진행 막대 색 (localStorage, utils/cycleBarColors.ts). 없는 항목은 기본 색 */
+  cycleBarColors: CycleBarColors
   /** 기기별 앱 글꼴 — 이 PC에 설치된 글꼴 이름, null이면 앱 기본 글꼴 (localStorage, utils/font.ts) */
   font: string | null
   goalAsset: number
@@ -143,6 +151,8 @@ interface SettingsState {
   setCardStyle: (style: CardStyle) => void
   /** 그 테마의 카드 색을 직접 고른 색으로 바꾼다. null이면 지워 테마 기본 카드 색으로 돌아간다 */
   setThemeCardColors: (theme: ThemeId, colors: SummaryCardColors | null) => void
+  /** 진행 막대 색을 바꾼다. 빈 값이면 모두 기본 색으로 돌아간다 */
+  setCycleBarColors: (colors: CycleBarColors) => void
   setFont: (font: string | null) => void
 }
 
@@ -187,6 +197,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     customPalette: readStoredCustomPalette(),
     cardStyle: readStoredCardStyle(),
     cardColors: readStoredCardColors(),
+    cycleBarColors: readStoredCycleBarColors(),
     font: readStoredFont(),
     goalAsset: 0,
     currentAsset: 0,
@@ -431,6 +442,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       else delete cardColors[theme]
       storeCardColors(cardColors)
       set({ cardColors })
+    },
+
+    setCycleBarColors: (colors: CycleBarColors) => {
+      // 인라인 style로 들어가므로 #rrggbb가 아닌 값은 버린다
+      const cycleBarColors = parseCycleBarColors(colors)
+      storeCycleBarColors(cycleBarColors)
+      set({ cycleBarColors })
     },
 
     setFont: (font: string | null) => {
