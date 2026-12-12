@@ -42,10 +42,28 @@ describe('buildBossMap', () => {
 
     expect(normalizeSeasonBossPrices({ normal: 100_000_000, hard: 300_000_000 })).toEqual({
       byBoss: {
-        카이: { normal: 0, hard: 0 },
-        메이린: { normal: 100_000_000, hard: 300_000_000 }
+        카이: { normal: 0, hard: 0, extreme: 0 },
+        메이린: { normal: 100_000_000, hard: 300_000_000, extreme: 0 },
+        힐데: { normal: 0, hard: 0, extreme: 0 }
       }
     })
+  })
+
+  it('힐데는 노멀·하드·익스트림 3단계이며 익스트림 가격을 따로 반영한다', () => {
+    for (const difficulty of ['노멀', '하드', '익스트림']) {
+      expect(BOSS_MAP.get(bossKey('힐데', difficulty))).toMatchObject({
+        price: 0,
+        resetType: 'seasonal'
+      })
+    }
+    const prices = { byBoss: { 힐데: { normal: 1, hard: 2, extreme: 3 } } }
+    const map = buildBossMap(prices)
+    expect(map.get(bossKey('힐데', '익스트림'))?.price).toBe(3)
+    expect(map.get(bossKey('힐데', '하드'))?.price).toBe(2)
+    // 예전 {normal, hard} 저장 데이터는 메이린에만 적용되고 힐데 익스트림은 0
+    const legacy = normalizeSeasonBossPrices({ normal: 5, hard: 6 })
+    expect(legacy.byBoss['메이린']).toEqual({ normal: 5, hard: 6, extreme: 0 })
+    expect(legacy.byBoss['힐데']).toEqual({ normal: 0, hard: 0, extreme: 0 })
   })
 
   it('가격이 없으면 기본 템플릿을 그대로 쓴다', () => {

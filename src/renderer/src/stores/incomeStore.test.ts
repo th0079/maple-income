@@ -56,8 +56,8 @@ describe('시즌 보스 가격', () => {
     useSettingsStore.setState({
       seasonBossPrices: {
         byBoss: {
-          메이린: { normal: 0, hard: 300_000_000 },
-          카이: { normal: 150_000_000, hard: 0 }
+          메이린: { normal: 0, hard: 300_000_000, extreme: 0 },
+          카이: { normal: 150_000_000, hard: 0, extreme: 0 }
         }
       }
     })
@@ -67,8 +67,8 @@ describe('시즌 보스 가격', () => {
     useSettingsStore.setState({
       seasonBossPrices: {
         byBoss: {
-          메이린: { normal: 0, hard: 500_000_000 },
-          카이: { normal: 200_000_000, hard: 0 }
+          메이린: { normal: 0, hard: 500_000_000, extreme: 0 },
+          카이: { normal: 200_000_000, hard: 0, extreme: 0 }
         }
       }
     })

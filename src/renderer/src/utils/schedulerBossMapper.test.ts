@@ -67,6 +67,8 @@ describe('schedulerBossMapper', () => {
       expect(normalizeSchedulerBossName('시즌 보스 카이')).toBe('카이')
       expect(normalizeSchedulerBossName('시즌보스 카이')).toBe('카이')
       expect(normalizeSchedulerBossName('시간의 방랑자 카이')).toBe('카이')
+      expect(normalizeSchedulerBossName('시즌 보스 힐데')).toBe('힐데')
+      expect(normalizeSchedulerBossName('단절의 집행자 힐데')).toBe('힐데')
     })
 
     it('난이도 영문 및 한글 표기를 정규화한다', () => {

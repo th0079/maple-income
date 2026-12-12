@@ -285,8 +285,9 @@ describe('seasonBossMigration', () => {
     const migrated = migrateSeasonBossPricesSetting(legacy)
     expect(migrated).toEqual({
       byBoss: {
-        카이: { normal: 0, hard: 0 },
-        메이린: { normal: 500_000_000, hard: 1_500_000_000 }
+        카이: { normal: 0, hard: 0, extreme: 0 },
+        메이린: { normal: 500_000_000, hard: 1_500_000_000, extreme: 0 },
+        힐데: { normal: 0, hard: 0, extreme: 0 }
       }
     })
     expect(migrateSeasonBossPricesSetting(migrated)).toBe(migrated)

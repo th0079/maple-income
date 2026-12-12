@@ -29,8 +29,9 @@ describe('설정 저장', () => {
     expect(apiCalls[1].args[0]).toEqual({
       seasonBossPrices: {
         byBoss: {
-          카이: { normal: 3, hard: 4 },
-          메이린: { normal: 1, hard: 2 }
+          카이: { normal: 3, hard: 4, extreme: 0 },
+          메이린: { normal: 1, hard: 2, extreme: 0 },
+          힐데: { normal: 0, hard: 0, extreme: 0 }
         }
       }
     })
