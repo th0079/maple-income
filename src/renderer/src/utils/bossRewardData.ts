@@ -282,6 +282,7 @@ export const BOSS_OTHER_REWARDS_BY_DIFFICULTY: Record<
       '솔 에르다의 기운'
     ]
   }
+  // TODO(수동 에셋): 힐데 드롭 상자 그림(assets/boss-reward/*.png)이 들어오면 힐데 보상을 추가한다 (updates/briefs 참고)
 }
 
 /** 시즌 보스 주요 보상 (말풍선에서 드롭 자리에 보여 준다, 수량은 확인된 것만) */
