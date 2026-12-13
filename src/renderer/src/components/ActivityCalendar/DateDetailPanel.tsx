@@ -8,6 +8,7 @@ import type {
   DayActivitySummary
 } from '../../utils/calendarData'
 import { formatMeso, formatMesoFull } from '../../utils/incomeCalculator'
+import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
 import { getDropImage } from '../../utils/dropItemImage'
 import { getBossImageUrl } from '../../registries/boss'
 import {
@@ -246,7 +247,7 @@ export const DateDetailPanel: React.FC<DateDetailPanelProps> = ({ day, onClose }
                               <img
                                 src={cg.characterAvatarUrl}
                                 alt={cg.characterName}
-                                className="w-full h-full object-contain scale-[3.4] origin-center -translate-y-0.5"
+                                className={CHARACTER_FACE_CLASS}
                               />
                             ) : (
                               <div className="w-full h-full bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-bold text-base shadow">

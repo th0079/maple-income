@@ -7,6 +7,7 @@ import {
   selectOptionClassName,
   selectTriggerClassName
 } from '../../design-system'
+import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
 import { formatCharacterMeta } from '../../utils/characterMeta'
 import WorldIcon from './WorldIcon'
 
@@ -50,11 +51,7 @@ function Avatar({
       {all ? (
         <Users size={iconSize} />
       ) : avatarUrl ? (
-        <img
-          src={avatarUrl}
-          alt=""
-          className="h-full w-full origin-center -translate-y-1 scale-[3.8] object-contain"
-        />
+        <img src={avatarUrl} alt="" className={CHARACTER_FACE_CLASS} />
       ) : (
         <User size={iconSize} />
       )}

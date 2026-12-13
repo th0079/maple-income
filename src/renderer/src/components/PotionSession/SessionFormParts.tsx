@@ -5,39 +5,42 @@ import KoreanAmountHint from '../Common/KoreanAmountHint'
 import { steppedValue, type StepperRange } from './stepper'
 
 /**
- * 새 사냥 기록 추가의 입력 묶음 (사냥 시간 · 획득량이 같은 틀): 머리(제목 · 입력 방식 탭) → 입력 칸 → 결과 한 줄
+ * 새 사냥 기록 추가의 입력 한 줄 (사냥 시간 · 획득량이 같은 틀): 제목 · 입력 방식 탭 | 입력 칸 | 결과.
+ * 세 칸 모두 라벨 줄(24px) 아래에 36px 칸이 와서 나란히 맞는다. 아래 여백은 조·억·만 힌트 자리
  */
-export function SessionFormSection({
+export function SessionFormRow({
   title,
+  titleAction,
   tabs,
-  summary,
-  className,
+  result,
+  warning,
   children
 }: {
   title: string
+  /** 제목 오른쪽 단추 (스샷 입력) */
+  titleAction?: React.ReactNode
   tabs: React.ReactNode
-  /** 입력 칸 아래 결과 한 줄 (= 1시간 30분, 획득 메소 · 조각) */
-  summary: React.ReactNode
-  className?: string
+  /** 오른쪽 끝 결과 (1시간 30분, 획득 메소 · 조각) */
+  result: React.ReactNode
+  warning?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <section
-      data-session-form-section={title}
-      className={cx(
-        'flex min-w-0 flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/60 p-3 dark:border-gray-700 dark:bg-gray-900/30',
-        className
-      )}
-    >
-      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">{title}</p>
-        {tabs}
+    <section data-session-form-row={title} className="pt-3 pb-5">
+      <div className="flex items-end gap-3">
+        <div className="flex w-38 shrink-0 flex-col gap-1">
+          <div className="flex h-6 items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">{title}</p>
+            {titleAction}
+          </div>
+          <div className="flex h-9 items-center">{tabs}</div>
+        </div>
+        <div className="min-w-0 flex-1">{children}</div>
+        <div className="flex min-h-9 w-24 shrink-0 flex-col items-end justify-center leading-tight whitespace-nowrap tabular-nums">
+          {result}
+        </div>
       </div>
-      {/* 입력 칸은 위에, 결과 줄은 아래에 붙인다 (옆 칸이 길어져도 입력이 밀려 내려가지 않게). 아래 여백은 조·억·만 힌트 자리 */}
-      <div className="flex flex-wrap items-end gap-3 pb-3">{children}</div>
-      <div className="mt-auto border-t border-gray-200/80 pt-2 text-xs text-gray-500 dark:border-gray-700/70 dark:text-gray-400">
-        {summary}
-      </div>
+      {warning && <p className="mt-5 text-xs text-red-500">{warning}</p>}
     </section>
   )
 }
@@ -57,6 +60,7 @@ export function UnitInput({
   invalid = false,
   mesoHint = false,
   hideLabel = false,
+  className,
   stepper,
   ...rest
 }: {
@@ -75,15 +79,22 @@ export function UnitInput({
   /** 사냥 후 값이 사냥 전보다 작을 때 빨간 테두리 */
   invalid?: boolean
   mesoHint?: boolean
+  /** 라벨까지 감싼 바깥 칸 (줄 안에서 늘어나는 칸) */
+  className?: string
   stepper?: StepperRange
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>): React.JSX.Element {
   const step = (delta: number): void => {
     if (stepper) onChange(steppedValue(value, delta, stepper))
   }
   return (
-    <label className="flex flex-col gap-1">
+    <label className={cx('flex flex-col gap-1', className)}>
       {!hideLabel && (
-        <span className={cx('text-xs', labelClassName ?? 'text-gray-500 dark:text-gray-400')}>
+        <span
+          className={cx(
+            'flex h-6 items-center text-xs',
+            labelClassName ?? 'text-gray-500 dark:text-gray-400'
+          )}
+        >
           {label}
         </span>
       )}
@@ -115,7 +126,7 @@ export function UnitInput({
           {unit}
         </span>
         {stepper && (
-          <span className="absolute top-1 right-1 bottom-1 flex w-5 flex-col overflow-hidden rounded-md border border-gray-200 dark:border-gray-600">
+          <span className="absolute top-1 right-1 bottom-1 flex w-5 flex-col overflow-hidden rounded-md">
             {(
               [
                 [1, ChevronUp, '올리기'],

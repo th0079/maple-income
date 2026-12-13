@@ -9,7 +9,7 @@ import RowActions from '../Common/RowActions'
 import CharacterWorldTag from '../Common/CharacterWorldTag'
 import PotionSessionEditModal from './PotionSessionEditModal'
 import SolErdaPriceChartCard from './SolErdaPriceChartCard'
-import { ModeStack, SessionFormSection, UnitInput } from './SessionFormParts'
+import { ModeStack, SessionFormRow, UnitInput } from './SessionFormParts'
 import type { PotionSessionEntry } from '@shared/types'
 import { formatMesoInput, parseMesoInput, convertToTotalMeso } from '../../utils/koreanNumber'
 import {
@@ -21,6 +21,7 @@ import {
   toDateInputValue
 } from '../../utils/dateInput'
 import {
+  ArrowRight,
   ScrollText,
   Plus,
   ChevronLeft,
@@ -838,18 +839,10 @@ export default function PotionSession(): React.JSX.Element {
       <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold">+ 새 사냥 기록 추가</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <ResetInputsButton size="xs" onClick={resetNewSessionInputs} />
-            <OcrOpenButton
-              label="시세 스샷"
-              size="xs"
-              title="경매장 스샷으로 시세 갱신"
-              onClick={openPriceOcrModal}
-            />
-          </div>
+          <ResetInputsButton size="xs" onClick={resetNewSessionInputs} />
         </div>
 
-        <div className="flex flex-wrap gap-2 items-end pb-3.5">
+        <div className="flex flex-wrap gap-2 items-end">
           {/* 날짜 */}
           <div className="flex flex-col gap-1">
             <label className="text-xs text-gray-500">날짜</label>
@@ -857,85 +850,38 @@ export default function PotionSession(): React.JSX.Element {
               type="date"
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm w-36 dark:bg-gray-700 dark:text-gray-100"
+              className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm h-[42px] w-36 dark:bg-gray-700 dark:text-gray-100"
             />
           </div>
 
           {/* 캐릭터 */}
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">캐릭터</label>
-            <select
-              value={selectedCharacterId}
-              onChange={(e) => setNewCharacterId(e.target.value)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm min-w-[7rem] dark:bg-gray-700 dark:text-gray-100"
-            >
-              {characters.length === 0 && <option value="">캐릭터 없음</option>}
-              {characters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <span className="text-xs text-gray-500">캐릭터</span>
+            <CharacterSelect
+              characters={characters}
+              selectedId={selectedCharacterId}
+              onChange={setNewCharacterId}
+              size="sm"
+              align="left"
+              widthClassName="w-48"
+            />
           </div>
 
-          {/* 솔 에르다 조각 시세 */}
-          <div className="flex flex-col gap-1 sm:ml-auto">
-            <label
-              htmlFor="sol-erda-price-input"
-              className="text-xs text-gray-500 dark:text-gray-400"
-            >
-              솔 에르다 조각 시세 (개당 메소)
-            </label>
-            <div className="flex items-center gap-1.5">
-              <div className="relative w-48">
-                <input
-                  id="sol-erda-price-input"
-                  value={priceInput}
-                  onChange={(e) => {
-                    const formatted = formatMesoInput(e.target.value)
-                    setPriceInput(formatted)
-                    setPriceEditing(parseMesoInput(formatted) !== solErdaFragmentPrice)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && canRegisterPrice) {
-                      e.preventDefault()
-                      void handleSavePrice()
-                    } else if (e.key === 'Escape') {
-                      setPriceEditing(false)
-                      setPriceInput(
-                        solErdaFragmentPrice > 0 ? solErdaFragmentPrice.toLocaleString() : ''
-                      )
-                      e.currentTarget.blur()
-                    }
-                  }}
-                  inputMode="numeric"
-                  className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 pr-10 text-sm w-48 dark:bg-gray-700 dark:text-gray-100"
-                  placeholder="0"
-                />
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">
-                  메소
-                </span>
-                <KoreanAmountHint value={priceInput} />
-              </div>
-              <Button
-                type="button"
-                tone="purple"
-                size="sm"
-                weight="medium"
-                onClick={() => void handleSavePrice()}
-                disabled={!canRegisterPrice}
-                className="shrink-0 h-[34px]"
-              >
-                {isSavingPrice ? '등록 중...' : '등록'}
-              </Button>
-            </div>
+          {/* 메모 */}
+          <div className="flex min-w-40 flex-1 flex-col gap-1">
+            <label className="text-xs text-gray-500">메모</label>
+            <input
+              value={newMemo}
+              onChange={(e) => setNewMemo(e.target.value)}
+              className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm h-[42px] dark:bg-gray-700 dark:text-gray-100"
+              placeholder="메모 (선택)"
+            />
           </div>
         </div>
 
-        {/* 사냥 시간 · 획득량: 같은 틀(머리 · 입력 칸 · 결과 한 줄)의 두 칸 */}
-        <div className="flex flex-col gap-3 border-t border-gray-100 pt-3 md:flex-row dark:border-gray-700">
-          <SessionFormSection
-            className="md:w-72 md:shrink-0"
+        {/* 사냥 시간 · 획득량: 같은 틀(제목 · 입력 방식 | 입력 칸 | 결과)의 두 줄 */}
+        <div className="divide-y divide-gray-100 border-y border-gray-100 dark:divide-gray-700 dark:border-gray-700">
+          <SessionFormRow
             title="사냥 시간"
             tabs={
               <FilterTabs
@@ -947,16 +893,13 @@ export default function PotionSession(): React.JSX.Element {
                 aria-label="사냥 시간 입력 방식"
               />
             }
-            summary={
-              <>
-                합계{' '}
-                <span
-                  data-session-duration
-                  className="font-semibold text-purple-600 tabular-nums dark:text-purple-400"
-                >
-                  {durationMinutes > 0 ? formatDuration(durationMinutes) : '-'}
-                </span>
-              </>
+            result={
+              <span
+                data-session-duration
+                className="text-base font-bold text-purple-600 dark:text-purple-400"
+              >
+                {durationMinutes > 0 ? formatDuration(durationMinutes) : '-'}
+              </span>
             }
           >
             <ModeStack
@@ -990,63 +933,52 @@ export default function PotionSession(): React.JSX.Element {
                 {
                   mode: 'unit30',
                   content: (
-                    <>
-                      <UnitInput
-                        label="소형 재물 획득의 비약"
-                        value={newUnit30Count}
-                        onChange={(value) => setNewUnit30Count(value.replace(/[^0-9]/g, ''))}
-                        unit="소재"
-                        widthClassName="w-28"
-                        stepper={{ min: 0 }}
-                      />
-                    </>
+                    <UnitInput
+                      label="소형 재물 획득의 비약"
+                      value={newUnit30Count}
+                      onChange={(value) => setNewUnit30Count(value.replace(/[^0-9]/g, ''))}
+                      unit="소재"
+                      widthClassName="w-28"
+                      stepper={{ min: 0 }}
+                    />
                   )
                 }
               ]}
             />
-          </SessionFormSection>
+          </SessionFormRow>
 
-          <SessionFormSection
-            className="md:min-w-0 md:flex-1"
+          <SessionFormRow
             title="획득량"
-            tabs={
-              <div className="flex items-center gap-1.5">
-                <OcrOpenButton
-                  label="스샷 입력"
-                  size="xs"
-                  onClick={() => huntingOcr.open('auto')}
-                />
-                <FilterTabs
-                  variant="joined"
-                  tone="purple"
-                  options={ENTRY_MODE_OPTIONS}
-                  value={newEntryMode}
-                  onChange={setNewEntryMode}
-                  aria-label="획득량 입력 방식"
-                />
-              </div>
+            titleAction={
+              <OcrOpenButton label="스샷 입력" size="xs" onClick={() => huntingOcr.open('auto')} />
             }
-            summary={
-              <div className="flex flex-col gap-0.5">
-                <span>
-                  획득 메소{' '}
-                  <span
-                    data-session-meso
-                    className="font-semibold text-amber-600 tabular-nums dark:text-amber-400"
-                  >
-                    {formatMeso(finalMeso)}
-                  </span>
-                  {' · '}솔 에르다 조각{' '}
-                  <span className="font-semibold text-income-600 tabular-nums dark:text-income-400">
-                    {finalSolErda}개
-                  </span>
+            tabs={
+              <FilterTabs
+                variant="joined"
+                tone="purple"
+                options={ENTRY_MODE_OPTIONS}
+                value={newEntryMode}
+                onChange={setNewEntryMode}
+                aria-label="획득량 입력 방식"
+              />
+            }
+            result={
+              <>
+                <span
+                  data-session-meso
+                  className="text-base font-bold text-amber-600 dark:text-amber-400"
+                >
+                  {formatMeso(finalMeso)}
                 </span>
-                {newEntryMode === 'diff' && (mesoDiffNegative || solErdaDiffNegative) && (
-                  <span className="text-red-500">
-                    ⚠ 사냥 후 값이 사냥 전보다 작아 0으로 계산됩니다. 입력값을 확인하세요.
-                  </span>
-                )}
-              </div>
+                <span className="text-sm font-bold text-income-600 dark:text-income-400">
+                  {finalSolErda}개
+                </span>
+              </>
+            }
+            warning={
+              newEntryMode === 'diff' && (mesoDiffNegative || solErdaDiffNegative)
+                ? '⚠ 사냥 후 값이 사냥 전보다 작아 0으로 계산됩니다. 입력값을 확인하세요.'
+                : undefined
             }
           >
             <ModeStack
@@ -1062,7 +994,7 @@ export default function PotionSession(): React.JSX.Element {
                         value={newMeso}
                         onChange={(value) => setNewMeso(formatMesoInput(value))}
                         unit="메소"
-                        widthClassName="w-44"
+                        widthClassName="w-52"
                         mesoHint
                       />
                       <UnitInput
@@ -1071,7 +1003,7 @@ export default function PotionSession(): React.JSX.Element {
                         value={newSolErda}
                         onChange={(value) => setNewSolErda(clampSolErdaInput(value))}
                         unit="개"
-                        widthClassName="w-24"
+                        widthClassName="w-28"
                       />
                     </>
                   )
@@ -1079,22 +1011,22 @@ export default function PotionSession(): React.JSX.Element {
                 {
                   mode: 'diff',
                   content: (
-                    <>
-                      {/* 사냥 전 → 사냥 후 (같은 칸 두 줄, 사냥 후 값이 작으면 빨간 테두리) */}
-                      <div className="grid grid-cols-[auto_auto_auto] items-end gap-x-3 gap-y-5">
-                        <span />
-                        <span className="text-xs text-amber-600 dark:text-amber-400">메소</span>
-                        <span className="text-xs text-income-600 dark:text-income-400">
-                          솔 에르다 조각
-                        </span>
-                        {(
-                          [
-                            ['before', '사냥 전'],
-                            ['after', '사냥 후']
-                          ] as const
-                        ).map(([phase, phaseLabel]) => (
-                          <React.Fragment key={phase}>
-                            <span className="flex h-9 items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200">
+                    // 사냥 전 → 사냥 후 한 줄 (사냥 후 값이 작으면 빨간 테두리)
+                    <div className="flex w-full max-w-2xl items-end gap-1.5">
+                      {(
+                        [
+                          ['before', '사냥 전'],
+                          ['after', '사냥 후']
+                        ] as const
+                      ).map(([phase, phaseLabel]) => (
+                        <React.Fragment key={phase}>
+                          {phase === 'after' && (
+                            <span className="flex h-9 shrink-0 items-center text-gray-400 dark:text-gray-500">
+                              <ArrowRight size={14} />
+                            </span>
+                          )}
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <span className="flex h-6 items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200">
                               <span
                                 className={`h-1.5 w-1.5 rounded-full ${phase === 'before' ? 'bg-gray-400 dark:bg-gray-500' : 'bg-purple-500'}`}
                               />
@@ -1103,58 +1035,52 @@ export default function PotionSession(): React.JSX.Element {
                                 label="스샷"
                                 size="xs"
                                 onClick={() => huntingOcr.open(phase)}
-                                className="ml-0.5"
+                                className="ml-auto"
                               />
                             </span>
-                            <UnitInput
-                              label={`${phaseLabel} 메소`}
-                              hideLabel
-                              value={phase === 'before' ? newMesoBefore : newMesoAfter}
-                              onChange={(value) =>
-                                (phase === 'before' ? setNewMesoBefore : setNewMesoAfter)(
-                                  formatMesoInput(value)
-                                )
-                              }
-                              unit="메소"
-                              widthClassName="w-44"
-                              invalid={phase === 'after' && mesoDiffNegative}
-                              mesoHint
-                            />
-                            <UnitInput
-                              label={`${phaseLabel} 솔 에르다 조각`}
-                              hideLabel
-                              value={phase === 'before' ? newSolErdaBefore : newSolErdaAfter}
-                              onChange={(value) =>
-                                (phase === 'before' ? setNewSolErdaBefore : setNewSolErdaAfter)(
-                                  clampSolErdaInput(value)
-                                )
-                              }
-                              unit="개"
-                              widthClassName="w-24"
-                              invalid={phase === 'after' && solErdaDiffNegative}
-                            />
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    </>
+                            <span className="flex gap-1.5">
+                              <UnitInput
+                                label={`${phaseLabel} 메소`}
+                                hideLabel
+                                className="min-w-0 flex-1"
+                                value={phase === 'before' ? newMesoBefore : newMesoAfter}
+                                onChange={(value) =>
+                                  (phase === 'before' ? setNewMesoBefore : setNewMesoAfter)(
+                                    formatMesoInput(value)
+                                  )
+                                }
+                                unit="메소"
+                                widthClassName="w-full"
+                                invalid={phase === 'after' && mesoDiffNegative}
+                                mesoHint
+                              />
+                              <UnitInput
+                                label={`${phaseLabel} 솔 에르다 조각`}
+                                hideLabel
+                                className="shrink-0"
+                                value={phase === 'before' ? newSolErdaBefore : newSolErdaAfter}
+                                onChange={(value) =>
+                                  (phase === 'before' ? setNewSolErdaBefore : setNewSolErdaAfter)(
+                                    clampSolErdaInput(value)
+                                  )
+                                }
+                                unit="개"
+                                widthClassName="w-20"
+                                invalid={phase === 'after' && solErdaDiffNegative}
+                              />
+                            </span>
+                          </div>
+                        </React.Fragment>
+                      ))}
+                    </div>
                   )
                 }
               ]}
             />
-          </SessionFormSection>
+          </SessionFormRow>
         </div>
 
-        {/* 메모 + 추가 버튼 */}
-        <div className="flex flex-wrap gap-2 items-end pt-1">
-          <div className="flex flex-col gap-1 flex-1 min-w-40">
-            <label className="text-xs text-gray-500">메모</label>
-            <input
-              value={newMemo}
-              onChange={(e) => setNewMemo(e.target.value)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm dark:bg-gray-700 dark:text-gray-100"
-              placeholder="메모 (선택)"
-            />
-          </div>
+        <div className="flex justify-end">
           <Button
             tone="purple"
             weight="medium"
@@ -1173,6 +1099,52 @@ export default function PotionSession(): React.JSX.Element {
         history={solErdaFragmentPriceHistory}
         onRemoveHistory={removeSolErdaFragmentPriceHistory}
         onOpenPriceOcr={openPriceOcrModal}
+        priceInput={
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-gray-500 dark:text-gray-400">개당</span>
+            <div className="relative w-40">
+              <input
+                aria-label="솔 에르다 조각 시세 (개당 메소)"
+                value={priceInput}
+                onChange={(e) => {
+                  const formatted = formatMesoInput(e.target.value)
+                  setPriceInput(formatted)
+                  setPriceEditing(parseMesoInput(formatted) !== solErdaFragmentPrice)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && canRegisterPrice) {
+                    e.preventDefault()
+                    void handleSavePrice()
+                  } else if (e.key === 'Escape') {
+                    setPriceEditing(false)
+                    setPriceInput(
+                      solErdaFragmentPrice > 0 ? solErdaFragmentPrice.toLocaleString() : ''
+                    )
+                    e.currentTarget.blur()
+                  }
+                }}
+                inputMode="numeric"
+                className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 pr-10 text-sm w-full dark:bg-gray-700 dark:text-gray-100"
+                placeholder="0"
+              />
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">
+                메소
+              </span>
+              <KoreanAmountHint value={priceInput} />
+            </div>
+            <Button
+              type="button"
+              tone="purple"
+              size="sm"
+              weight="medium"
+              onClick={() => void handleSavePrice()}
+              disabled={!canRegisterPrice}
+              className="h-[34px] min-w-12 shrink-0"
+            >
+              {isSavingPrice ? '등록 중...' : '등록'}
+            </Button>
+          </div>
+        }
       />
 
       {/* 타임라인 내역 */}
