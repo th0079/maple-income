@@ -279,6 +279,10 @@ interface AppBridgeAPI {
   confirmExit: (shouldQuit: boolean) => Promise<void>
   onWeeklyResetApplied: (callback: (record: WeeklyIncomeRecord | null) => void) => () => void
   onResumed: (callback: () => void) => () => void
+  /** 일간 초기화(00:00 KST) 직전 */
+  onBeforeDailyReset: (callback: () => void) => () => void
+  /** PC에 마지막 키보드·마우스 입력이 있은 뒤 지난 시간(초) */
+  getSystemIdleSeconds: () => Promise<number>
   openLogsFolder: () => Promise<void>
   /** 이 창의 바탕색(#rrggbb) — 창을 다시 불러올 때 새 화면이 그려지기 전까지 보이는 색 */
   setWindowBackground: (color: string) => Promise<void>

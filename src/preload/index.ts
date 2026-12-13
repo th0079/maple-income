@@ -400,6 +400,16 @@ const appApi = {
       ipcRenderer.removeListener('app:resumed', handler)
     }
   },
+  /** 일간 초기화(00:00 KST) 직전 */
+  onBeforeDailyReset: (callback: () => void): (() => void) => {
+    const handler = (): void => callback()
+    ipcRenderer.on('app:before-daily-reset', handler)
+    return (): void => {
+      ipcRenderer.removeListener('app:before-daily-reset', handler)
+    }
+  },
+  /** PC에 마지막 키보드·마우스 입력이 있은 뒤 지난 시간(초) */
+  getSystemIdleSeconds: (): Promise<number> => ipcRenderer.invoke('desktop:get-idle-seconds'),
   getDesktopPreferences: (): Promise<DesktopPreferences> =>
     ipcRenderer.invoke('desktop:get-preferences'),
   /** 링크 모음 사이트 아이콘 (data URL, 없으면 null) */

@@ -24,6 +24,7 @@ import {
   getFullChangelog
 } from './lib/updater'
 import { initResetScheduler } from './resetScheduler'
+import { startDailyResetSignal } from './lib/dailyResetSignal'
 import { runStartupMigrations } from './lib/startupMigrations'
 import { backupBeforeQuit } from './lib/autoBackup'
 import { removeLegacyCloudSession } from './lib/legacyCloudSession'
@@ -95,14 +96,17 @@ function registerGlobalIpcHandlers(): void {
 
 // 절전·화면 잠금에서 돌아오면 창에 알려 날짜 경계(일간·월간 초기화)를 다시 확인하게 한다
 // (긴 setTimeout은 절전 동안 밀리므로 60초 폴링 대신 이 신호를 쓴다)
+// 일간 초기화 직전에도 알려, 날이 바뀌기 전에 잡은 보스를 그날 처치로 동기화하게 한다
 function registerSystemEventBroadcasts(): void {
-  const notifyResumed = (): void => {
+  const broadcast = (channel: string): void => {
     for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) window.webContents.send('app:resumed')
+      if (!window.isDestroyed()) window.webContents.send(channel)
     }
   }
+  const notifyResumed = (): void => broadcast('app:resumed')
   powerMonitor.on('resume', notifyResumed)
   powerMonitor.on('unlock-screen', notifyResumed)
+  startDailyResetSignal(() => broadcast('app:before-daily-reset'))
 }
 
 function registerApplicationServices(): void {

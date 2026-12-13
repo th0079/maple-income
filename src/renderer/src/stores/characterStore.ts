@@ -52,6 +52,7 @@ import { findRankingIdentity } from '../services/characterHistoryService'
 import { todayKST } from '../utils/kstDate'
 import { findNewPeakCombatPower } from '../utils/peakCombatPower'
 import { userErrorMessage } from '../utils/ipcErrorMessage'
+import { needsBossSync } from '../utils/autoRefresh'
 
 function normalizeBossEntry(entry: CharacterBossEntry): CharacterBossEntry {
   // 예전 형식의 잠금 접미사(#locked)는 manualLockMonth로 옮긴다
@@ -495,6 +496,8 @@ interface CharacterState {
   isSyncingSchedulers: boolean
   /** 마지막으로 refreshCharacters를 마친 시각(ms, 실제 시각) — 자동 갱신 주기를 잰다 */
   lastRefreshedAt: number | null
+  /** 마지막으로 자동 모드 스케줄러 동기화를 시작한 시각(ms, 실제 시각) — 남은 보스 확인 주기를 잰다 */
+  lastSchedulersSyncedAt: number | null
   load: () => Promise<void>
   persist: () => Promise<void>
   addCharacter: (char: Omit<Character, 'id' | 'bosses'>) => AddCharacterResult
@@ -528,8 +531,14 @@ interface CharacterState {
     characterId: string,
     mode: BossTrackingMode
   ) => Promise<{ success: boolean; error?: string }>
-  syncCharacterScheduler: (characterId: string) => Promise<{ success: boolean; error?: string }>
+  /** saveOnlyChanges: 보스 기록이 그대로면 동기화 시각만 화면에 반영하고 저장하지 않는다 */
+  syncCharacterScheduler: (
+    characterId: string,
+    options?: { saveOnlyChanges?: boolean }
+  ) => Promise<{ success: boolean; error?: string }>
   syncAllAutoSchedulers: () => Promise<SchedulerSyncResult>
+  /** 자동 모드 중 보스가 남은 캐릭터만 동기화한다 (자동 갱신이 전체 갱신 사이에 자주 부른다) */
+  syncPendingSchedulers: () => Promise<SchedulerSyncResult>
 }
 
 /**
@@ -573,6 +582,39 @@ function setCharactersAndPersist(
     characters: updater(state.characters)
   }))
   get().persist().catch(reportPersistError)
+}
+
+/** 고른 캐릭터들의 스케줄러를 함께 동기화한다 (이미 동기화 중이거나 대상이 없으면 하지 않는다) */
+async function syncSchedulers(
+  set: (partial: Partial<CharacterState>) => void,
+  get: () => CharacterState,
+  targets: readonly Character[],
+  options?: { saveOnlyChanges?: boolean }
+): Promise<SchedulerSyncResult> {
+  if (get().isSyncingSchedulers || targets.length === 0) {
+    return { syncedCount: 0, failedCount: 0, totalCount: 0 }
+  }
+
+  set({ isSyncingSchedulers: true, lastSchedulersSyncedAt: Date.now() })
+  try {
+    const results = await Promise.allSettled(
+      targets.map((c) => get().syncCharacterScheduler(c.id, options))
+    )
+
+    let syncedCount = 0
+    let failedCount = 0
+    for (const res of results) {
+      if (res.status === 'fulfilled' && res.value.success) {
+        syncedCount += 1
+      } else {
+        failedCount += 1
+      }
+    }
+
+    return { syncedCount, failedCount, totalCount: targets.length }
+  } finally {
+    set({ isSyncingSchedulers: false })
+  }
 }
 
 async function migrateGuildNames(
@@ -724,6 +766,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   isRefreshingCharacters: false,
   isSyncingSchedulers: false,
   lastRefreshedAt: null,
+  lastSchedulersSyncedAt: null,
 
   load: async () => {
     const generation = persistGeneration
@@ -1120,7 +1163,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     }
   },
 
-  syncCharacterScheduler: async (characterId: string) => {
+  syncCharacterScheduler: async (characterId, options = {}) => {
     const char = get().characters.find((c) => c.id === characterId)
     if (!char) return { success: false, error: '캐릭터를 찾을 수 없습니다.' }
     if (!char.ocid) {
@@ -1130,6 +1173,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       }
     }
     const requestedMode = char.bossMode ?? 'manual'
+    const requestedAt = nowIso()
 
     try {
       const res = (await nexonApi.getSchedulerCharacterState(
@@ -1147,14 +1191,32 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         return { success: false, error: '보스 기록 방식이 바뀌어 동기화하지 않았습니다.' }
       }
 
-      const syncedAt = nowIso()
+      // 처치 시각은 동기화한 시각으로 남는다. 응답이 자정을 넘겨 왔으면 보낸 시각으로 남겨 그날 처치로 두고,
+      // 주간 초기화까지 넘겼으면 지난주 처치가 새 주에 들어가지 않게 버린다
+      const receivedAt = nowIso()
+      if (!isInCurrentWeekKst(requestedAt, new Date(receivedAt))) {
+        return { success: false, error: '주간 초기화가 지나 동기화하지 않았습니다.' }
+      }
+      const crossedDay = toKstDateStr(new Date(requestedAt)) !== toKstDateStr(new Date(receivedAt))
+      const syncedAt = crossedDay ? requestedAt : receivedAt
       // 기다리는 동안 바꾼 파티 인원 등이 남도록, 저장 직전의 최신 보스 목록에 스케줄러 결과를 합친다
+      const bosses = cleanBossEntries(
+        mapSchedulerBossesToEntries(res.boss_contents, latest.bosses, syncedAt)
+      )
+      // 바뀐 것이 없는 잦은 확인까지 저장하면 최근 몇 개만 남기는 자동 백업이 같은 기록으로 채워진다
+      if (options.saveOnlyChanges && JSON.stringify(bosses) === JSON.stringify(latest.bosses)) {
+        set((state) => ({
+          characters: updateCharacterById(state.characters, characterId, (c) => ({
+            ...c,
+            lastSchedulerSyncedAt: syncedAt
+          }))
+        }))
+        return { success: true }
+      }
       setCharactersAndPersist(set, get, (characters) =>
         updateCharacterById(characters, characterId, (c) => ({
           ...c,
-          bosses: cleanBossEntries(
-            mapSchedulerBossesToEntries(res.boss_contents, c.bosses, syncedAt)
-          ),
+          bosses,
           lastSchedulerSyncedAt: syncedAt
         }))
       )
@@ -1166,36 +1228,20 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     }
   },
 
-  syncAllAutoSchedulers: async () => {
-    if (get().isSyncingSchedulers) {
-      return { syncedCount: 0, failedCount: 0, totalCount: 0 }
-    }
-    const autoCharacters = get().characters.filter((c) => c.bossMode === 'auto' && c.ocid)
-    if (autoCharacters.length === 0) {
-      return { syncedCount: 0, failedCount: 0, totalCount: 0 }
-    }
+  syncAllAutoSchedulers: () =>
+    syncSchedulers(
+      set,
+      get,
+      get().characters.filter((c) => c.bossMode === 'auto' && c.ocid)
+    ),
 
-    set({ isSyncingSchedulers: true })
-    try {
-      const results = await Promise.allSettled(
-        autoCharacters.map((c) => get().syncCharacterScheduler(c.id))
-      )
-
-      let syncedCount = 0
-      let failedCount = 0
-      for (const res of results) {
-        if (res.status === 'fulfilled' && res.value.success) {
-          syncedCount += 1
-        } else {
-          failedCount += 1
-        }
-      }
-
-      return { syncedCount, failedCount, totalCount: autoCharacters.length }
-    } finally {
-      set({ isSyncingSchedulers: false })
-    }
-  }
+  syncPendingSchedulers: () =>
+    syncSchedulers(
+      set,
+      get,
+      get().characters.filter((c) => needsBossSync(c)),
+      { saveOnlyChanges: true }
+    )
 }))
 
 // 드롭·가계부·사냥 기록을 저장할 때 캐릭터의 당시 월드를 찾을 수 있게 월드 표를 맞춘다.

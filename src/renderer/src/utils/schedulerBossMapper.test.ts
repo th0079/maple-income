@@ -5,6 +5,7 @@ import {
   normalizeSchedulerBossName,
   normalizeSchedulerDifficulty
 } from './schedulerBossMapper'
+import { ALL_BOSSES, bossKey } from './bossData'
 
 // 실제 API 응답(2026-10-08 주간 초기화 직후): 캐시샵 입장 전 캐릭터는 월간 보스 항목만 온다
 const monthlyOnlyResponse: SchedulerBossContent[] = [
@@ -677,6 +678,43 @@ describe('schedulerBossMapper', () => {
         clearedAt: thisWeekClear,
         partySize: 1
       })
+    })
+  })
+})
+
+describe('지난 주기의 처치 시각이 남은 보스', () => {
+  it('새로 잡으면 남아 있던 시각이 아니라 지금 시각으로 처치를 남긴다', () => {
+    const daily = ALL_BOSSES.find((boss) => boss.resetType === 'daily')!
+    const now = '2026-09-30T11:00:00.000Z'
+    const [entry] = mapSchedulerBossesToEntries(
+      [
+        {
+          content_name: daily.name,
+          difficulty: daily.difficulty,
+          cycle: 'bossDaily',
+          list_order_no: 1,
+          registration_flag: 'true',
+          complete_flag: 'true'
+        }
+      ],
+      [
+        {
+          bossKey: bossKey(daily.name, daily.difficulty),
+          partySize: 1,
+          isCleared: false,
+          // 자정을 넘겨 온 응답이 남긴 어제(KST) 시각
+          clearedAt: '2026-09-29T14:59:50.000Z',
+          clearState: 'pending',
+          weeklyDailyClearedDates: ['2026-09-29']
+        }
+      ],
+      now
+    )
+    expect(entry).toMatchObject({
+      isCleared: true,
+      clearedAt: now,
+      clearState: 'cleared',
+      weeklyDailyClearedDates: ['2026-09-29', '2026-09-30']
     })
   })
 })
