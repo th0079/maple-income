@@ -69,14 +69,15 @@ function isAfterCovered(coveredUntil: CoveredUntil, key: string, dateCreate: str
 
 /**
  * 고른 날(KST)에 빠른 등록으로 넣은 가계부 지출에서, 묶음마다 넣은 마지막 강화 기록 시각.
- * 같은 날 다시 열면 그 뒤의 기록만 새 초안이 된다 (하루 두 번 등록해도 앞선 금액이 다시 들어가지 않는다)
+ * 같은 날 다시 열면 그 뒤의 기록만 새 초안이 된다 (하루 두 번 등록해도 앞선 금액이 다시 들어가지 않는다).
+ * 날은 가계부 항목 날짜가 아니라 강화 기록 시각으로 본다 — 항목 날짜를 다른 날로 고쳐도 등록한 기록은 그대로다
  */
 export function buildCoveredUntil(entries: LedgerEntry[], dateKst: string): CoveredUntil {
   const covered: CoveredUntil = new Map()
   for (const entry of entries) {
-    if (!entry.enhanceDraft || formatKstDate(new Date(entry.date)) !== dateKst) continue
+    if (!entry.enhanceDraft) continue
     const time = new Date(entry.enhanceDraft.coveredUntil).getTime()
-    if (Number.isNaN(time)) continue
+    if (Number.isNaN(time) || formatKstDate(new Date(time)) !== dateKst) continue
     const key = entry.enhanceDraft.key
     covered.set(key, Math.max(covered.get(key) ?? 0, time))
   }
@@ -217,7 +218,8 @@ export function buildPotentialDrafts(
 
 /**
  * 같은 날·캐릭터·분류·메모·금액의 지출이 이미 가계부에 있으면 등록한 것으로 본다 (두 번 누르지 않게).
- * characterId는 기록의 캐릭터 이름으로 찾은 등록 캐릭터 (없으면 캐릭터 없는 항목)
+ * characterId는 기록의 캐릭터 이름으로 찾은 등록 캐릭터 (없으면 캐릭터 없는 항목).
+ * 같은 묶음 키로 넣은 지출은 보지 않는다 — 그 기록은 이미 초안에서 빠졌으므로, 횟수·금액이 같아도 새 기록이다
  */
 export function isDraftRegistered(
   draft: QuickLedgerDraft,
@@ -227,6 +229,7 @@ export function isDraftRegistered(
   const day = formatKstDate(new Date(draft.date))
   return entries.some(
     (entry) =>
+      entry.enhanceDraft?.key !== draft.key &&
       entry.type === 'expense' &&
       (entry.characterId || undefined) === characterId &&
       entry.category === draft.category &&

@@ -276,6 +276,54 @@ describe('하루에 두 번 등록', () => {
     expect(drafts[0].amount).toBeLessThan(buildStarforceDrafts([morning, evening], {})[0].amount)
   })
 
+  it('잠재능력 재설정도 등록한 기록은 빼고, 남은 기록이 앞 등록과 횟수·금액이 같아도 새 초안이다', () => {
+    const reset = (time: string): PotentialHistoryItem =>
+      potential('잠재능력 재설정', `2026-10-31T${time}+09:00`, ['유니크', '유니크'])
+    const before = reset('15:00:00.123')
+    const after = reset('15:10:00.456')
+    const build = (
+      items: PotentialHistoryItem[],
+      entries: LedgerEntry[] = []
+    ): QuickLedgerDraft[] =>
+      buildPotentialDrafts(
+        { potential: items, cube: [], soulPotential: [] },
+        buildCoveredUntil(entries, '2026-10-31')
+      )
+    const [first] = build([before])
+    const registered: LedgerEntry = {
+      id: 'e',
+      type: 'expense',
+      category: first.category,
+      amount: first.amount,
+      description: first.description,
+      date: first.date,
+      enhanceDraft: { key: first.key, coveredUntil: first.date }
+    }
+
+    expect(build([before], [registered])).toEqual([])
+    const drafts = build([before, after], [registered])
+    expect(drafts).toHaveLength(1)
+    expect(drafts[0]).toMatchObject({ amount: first.amount, description: first.description })
+    expect(isDraftRegistered(drafts[0], undefined, [registered])).toBe(false)
+  })
+
+  it('등록한 가계부 항목의 날짜를 다른 날로 고쳐도 그 기록은 다시 나오지 않는다', () => {
+    const [first] = buildStarforceDrafts([morning], {})
+    const moved: LedgerEntry = {
+      id: 'e',
+      type: 'expense',
+      category: first.category,
+      amount: first.amount,
+      description: first.description,
+      date: '2026-10-30T15:00:00+09:00',
+      enhanceDraft: { key: first.key, coveredUntil: first.date }
+    }
+    expect(buildStarforceDrafts([morning], {}, buildCoveredUntil([moved], '2026-10-31'))).toEqual(
+      []
+    )
+    expect(buildCoveredUntil([moved], '2026-10-30').size).toBe(0)
+  })
+
   it('묶음 정보가 없는 예전 등록이 같은 날·아이템에 있으면 기본으로 체크하지 않는다', () => {
     const [draft] = buildStarforceDrafts([morning, evening], {})
     const legacy: LedgerEntry = {
