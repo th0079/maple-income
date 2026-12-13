@@ -7,6 +7,7 @@ import { assertLoaded } from './storeGuards'
 import { reportQuestAction } from './progressStore'
 import { createLoadGuard, readWithoutLocalChanges } from './loadGuard'
 import { currentCategoryName } from '../utils/ledgerCategories'
+import { revertListChange } from '../utils/undoMerge'
 
 /**
  * 예전 카테고리 이름('기타 수입'·'기타 지출' → '기타', '스킬코어 강화' → '솔 에르다 조각 구매')을 지금 이름으로 바꾼다.
@@ -99,7 +100,7 @@ interface LedgerState {
     to: LedgerCategory
   ) => Promise<number>
   removeEntry: (id: string) => Promise<void>
-  /** 지우기 되돌리기: 지금 목록이 after 그대로일 때만(그 사이 다른 변경이 없을 때) before로 되돌린다 */
+  /** 되돌리기: before → after로 바뀐 항목만 되돌린다 (그 뒤 다른 변경은 남긴다). 같은 항목이 또 바뀌었으면 false */
   restoreEntries: (before: LedgerEntry[], after: LedgerEntry[]) => Promise<boolean>
 }
 
@@ -196,9 +197,10 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
 
   restoreEntries: async (before, after) => {
     assertLoaded(get().loaded)
-    if (get().entries !== after) return false
-    set({ entries: before })
-    await storeApi.setLedgerEntries(before)
+    const entries = revertListChange(before, after, get().entries, (entry) => entry.id)
+    if (!entries) return false
+    set({ entries })
+    await storeApi.setLedgerEntries(entries)
     return true
   }
 }))

@@ -47,6 +47,7 @@ import {
   upsertSavedPartyMember,
   partyDayFields
 } from '../utils/bossParty'
+import { revertListChange } from '../utils/undoMerge'
 
 export interface AddBossClearTimeInput {
   characterId: string
@@ -135,6 +136,49 @@ export interface AddBossPartyInput {
   memo?: string
 }
 
+/** before → after로 바뀐 노트 항목만 지금 자료에서 되돌린다 (같은 항목이 또 바뀌었으면 null) */
+function revertNotesChange(
+  before: NotesData,
+  after: NotesData,
+  current: NotesData
+): NotesData | null {
+  const revert = <T extends { id: string }>(pick: (data: NotesData) => T[]): T[] | null =>
+    revertListChange(pick(before), pick(after), pick(current), (item) => item.id)
+  const notes = revert((data) => data.notes)
+  const bossClearTimes = revert((data) => data.bossClearTimes)
+  const equipmentSnapshots = revert((data) => data.equipmentSnapshots)
+  const specGoals = revert((data) => data.specGoals)
+  const bossParties = revert((data) => data.bossParties)
+  const links = revert((data) => data.links)
+  const savedPartyMembers = revertListChange(
+    before.savedPartyMembers,
+    after.savedPartyMembers,
+    current.savedPartyMembers,
+    (member) => member.name.trim().toLowerCase()
+  )
+  if (
+    !notes ||
+    !bossClearTimes ||
+    !equipmentSnapshots ||
+    !specGoals ||
+    !bossParties ||
+    !links ||
+    !savedPartyMembers
+  ) {
+    return null
+  }
+  return {
+    ...current,
+    notes,
+    bossClearTimes,
+    equipmentSnapshots,
+    specGoals,
+    bossParties,
+    links,
+    savedPartyMembers
+  }
+}
+
 interface NotesState {
   data: NotesData
   loaded: boolean
@@ -212,9 +256,10 @@ export const useNotesStore = create<NotesState>((set, get) => {
 
     restoreNotesData: async (before, after) => {
       assertLoaded(get().loaded)
-      if (get().data !== after) return false
-      set({ data: before })
-      await storeApi.setNotesData(before)
+      const data = revertNotesChange(before, after, get().data)
+      if (!data) return false
+      set({ data })
+      await storeApi.setNotesData(data)
       return true
     },
 

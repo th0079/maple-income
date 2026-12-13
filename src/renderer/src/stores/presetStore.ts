@@ -5,6 +5,7 @@ import type { BossPreset, CharacterBossEntry } from '@shared/types'
 import { migratePresetsSeasonBoss } from '@shared/seasonBossMigration'
 import { storeApi } from '../services/bridge'
 import { assertLoaded } from './storeGuards'
+import { revertListChange } from '../utils/undoMerge'
 
 interface PresetState {
   presets: BossPreset[]
@@ -14,7 +15,7 @@ interface PresetState {
   savePreset: (name: string, bosses: CharacterBossEntry[]) => void
   deletePreset: (id: string) => void
   renamePreset: (id: string, name: string) => void
-  /** 지운 프리셋 되돌리기: 현재 목록이 삭제 직후(after) 그대로일 때만 이전(before)으로 복원한다 */
+  /** 지운 프리셋 되돌리기: before → after로 바뀐 프리셋만 되돌린다 (그 뒤 다른 변경은 남긴다) */
   restorePresets: (before: BossPreset[], after: BossPreset[]) => Promise<boolean>
 }
 
@@ -60,13 +61,15 @@ export const usePresetStore = create<PresetState>((set, get) => ({
 
   restorePresets: async (before, after) => {
     if (!get().loaded) return false
-    if (JSON.stringify(get().presets) !== JSON.stringify(after)) return false
-    set({ presets: before })
+    const current = get().presets
+    const presets = revertListChange(before, after, current, (preset) => preset.id)
+    if (!presets) return false
+    set({ presets })
     try {
       await get().persist()
       return true
     } catch {
-      set({ presets: after })
+      set({ presets: current })
       return false
     }
   }

@@ -33,7 +33,7 @@ describe('presetStore 이름 변경 및 삭제 되돌리기', () => {
     expect(usePresetStore.getState().presets.find((p) => p.id === 'p1')?.name).toBe('하스데 2인')
   })
 
-  it('삭제 직후 상태가 그대로일 때만 되돌리기에 성공한다', async () => {
+  it('삭제한 프리셋을 원래 자리로 되돌린다', async () => {
     const before = usePresetStore.getState().presets
     usePresetStore.getState().deletePreset('p1')
     const after = usePresetStore.getState().presets
@@ -44,7 +44,7 @@ describe('presetStore 이름 변경 및 삭제 되돌리기', () => {
     expect(usePresetStore.getState().presets.map((p) => p.id)).toEqual(['p1', 'p2'])
   })
 
-  it('삭제 후 다른 변경이 생기면 되돌리지 않고 false를 반환한다', async () => {
+  it('삭제 후 다른 프리셋이 바뀌어도 그 변경은 두고 되돌린다', async () => {
     const before = usePresetStore.getState().presets
     usePresetStore.getState().deletePreset('p1')
     const after = usePresetStore.getState().presets
@@ -53,8 +53,9 @@ describe('presetStore 이름 변경 및 삭제 되돌리기', () => {
     usePresetStore.getState().renamePreset('p2', '바뀐 이름')
 
     const restored = await usePresetStore.getState().restorePresets(before, after)
-    expect(restored).toBe(false)
-    expect(usePresetStore.getState().presets.map((p) => p.name)).toEqual(['바뀐 이름'])
+    expect(restored).toBe(true)
+    expect(usePresetStore.getState().presets.map((p) => p.id)).toEqual(['p1', 'p2'])
+    expect(usePresetStore.getState().presets[1].name).toBe('바뀐 이름')
   })
 
   it('로드 전이거나 저장에 실패하면 상태를 롤백하고 false를 반환한다', async () => {

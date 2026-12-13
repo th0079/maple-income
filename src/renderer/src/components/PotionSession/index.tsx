@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { usePotionSessionStore } from '../../stores/potionSessionStore'
+import { usePotionSessionStore, withoutPotionSession } from '../../stores/potionSessionStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -461,7 +461,7 @@ export default function PotionSession(): React.JSX.Element {
       const { captureUndoSnapshot, restoreUndoSnapshot } = usePotionSessionStore.getState()
       const before = captureUndoSnapshot()
       await removeEntry(id)
-      const after = captureUndoSnapshot()
+      const after = withoutPotionSession(before, id)
       if (entry) {
         notifyUndoable(
           `사냥 기록 삭제 · ${formatDuration(entry.durationMinutes)} · ${formatMeso(

@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react'
 import Collapsible from '../Common/Collapsible'
 import type { DropItem } from '@shared/types'
-import { useDropStore } from '../../stores/dropStore'
+import { runUndoableDropChange, useDropStore } from '../../stores/dropStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useBossMap } from '../../hooks/useBossMap'
@@ -2893,16 +2893,12 @@ export default function DropItemSettings({
                                   onCancelDelete={() => setDeleteConfirmId(null)}
                                   onConfirmDelete={() => {
                                     setDeleteConfirmId(null)
-                                    // 아이템과 그 아이템의 기록·결산·보관함을 통째로 되돌릴 수 있게 지우기 전 상태를 잡아 둔다
-                                    const { captureUndoSnapshot, restoreUndoSnapshot } =
-                                      useDropStore.getState()
-                                    const before = captureUndoSnapshot()
-                                    void removeItem(item.id).then(() => {
-                                      const after = captureUndoSnapshot()
-                                      notifyUndoable(`${item.name} 삭제 완료`, () =>
-                                        restoreUndoSnapshot(before, after)
-                                      )
-                                    })
+                                    // 아이템과 그 아이템의 기록·결산·보관함을 함께 되돌릴 수 있게 한다
+                                    void runUndoableDropChange(() => removeItem(item.id)).then(
+                                      ({ undo }) => {
+                                        if (undo) notifyUndoable(`${item.name} 삭제 완료`, undo)
+                                      }
+                                    )
                                   }}
                                 />
                               </div>

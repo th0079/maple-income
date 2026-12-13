@@ -1,4 +1,5 @@
 import { MAX_MESO_AMOUNT } from './koreanNumber'
+import { revertListChange } from './undoMerge'
 
 /** 큐브 가격 등록 모달 분류 */
 export type CubePriceGroup = 'main' | 'additional' | 'karma' | 'memento' | 'special'
@@ -152,6 +153,21 @@ export function collectExtraCubeNames(
     if (!CUBE_CATALOG_NAME_SET.has(key)) extras.add(key)
   }
   return Array.from(extras).sort((a, b) => a.localeCompare(b, 'ko'))
+}
+
+/** before → after로 바뀐 큐브 가격만 되돌린다 (같은 큐브 가격이 또 바뀌었으면 null) */
+export function revertCubePrices(
+  before: Record<string, number>,
+  after: Record<string, number>,
+  current: Record<string, number>
+): Record<string, number> | null {
+  const prices = revertListChange(
+    Object.entries(before),
+    Object.entries(after),
+    Object.entries(current),
+    ([name]) => name
+  )
+  return prices && Object.fromEntries(prices)
 }
 
 /** 두 큐브 가격 맵이 동일한지 비교한다 */

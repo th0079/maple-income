@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLedgerStore } from '../../stores/ledgerStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useShallow } from 'zustand/react/shallow'
-import { usePotionSessionStore } from '../../stores/potionSessionStore'
+import { usePotionSessionStore, withoutPotionSession } from '../../stores/potionSessionStore'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useDropStore } from '../../stores/dropStore'
 import { formatMeso } from '../../utils/incomeCalculator'
@@ -539,8 +539,9 @@ export default function Ledger(): React.JSX.Element {
     setOcrBulkSaving(true)
     try {
       const before = useLedgerStore.getState().entries
-      await addEntries(items)
+      const adding = addEntries(items)
       const after = useLedgerStore.getState().entries
+      await adding
       const total = items.reduce(
         (sum, item) => sum + (item.type === 'income' ? item.amount : -item.amount),
         0
@@ -670,9 +671,11 @@ export default function Ledger(): React.JSX.Element {
     try {
       const before = useLedgerStore.getState().entries
       await removeEntry(id)
-      const after = useLedgerStore.getState().entries
+      // 저장하는 사이 바뀐 다른 항목이 섞이지 않게 이 항목만 뺀 목록을 쓴다
+      const after = before.filter((candidate) => candidate.id !== id)
+      const removed = !useLedgerStore.getState().entries.some((candidate) => candidate.id === id)
       // 지우지 않았으면(사냥 기록 연동 항목) 알리지 않는다
-      if (entry && after !== before) {
+      if (entry && removed) {
         notifyUndoable(
           `${normalizeCategory(entry.category, entry.type)} 삭제 · ${formatMeso(entry.amount)}`,
           () => restoreEntries(before, after)
@@ -708,7 +711,7 @@ export default function Ledger(): React.JSX.Element {
       const { captureUndoSnapshot, restoreUndoSnapshot } = usePotionSessionStore.getState()
       const before = captureUndoSnapshot()
       await removeSession(session.id)
-      const after = captureUndoSnapshot()
+      const after = withoutPotionSession(before, session.id)
       notifyUndoable(`사냥 기록 삭제 · ${formatMeso(entry.amount)}`, () =>
         restoreUndoSnapshot(before, after)
       )

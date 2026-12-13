@@ -16,6 +16,7 @@ import {
 import { useCharacterStore } from '../../stores/characterStore'
 import { useShallow } from 'zustand/react/shallow'
 import {
+  runUndoableDropChange,
   useDropStore,
   type DropPartyLinkInput,
   type SettledDropUnitSource
@@ -36,6 +37,7 @@ import { getDropImage } from '../../utils/dropItemImage'
 import { reportPersistError } from '../../utils/errorReporting'
 import DropItemCombobox, { type SelectedDropItemResult } from './DropItemCombobox'
 import DropStoragePanel from './DropStoragePanel'
+import DropSettlementPanel from './DropSettlementPanel'
 import PartyDistributionChecklist from './PartyDistributionChecklist'
 import PartyShareWeightEditor from './PartyShareWeightEditor'
 import { auctionRowSaleUnits } from './auctionRowSale'
@@ -67,6 +69,13 @@ import {
   type DropDetailSort,
   type DropItemSummary
 } from '../../utils/dropAnalytics'
+import {
+  buildSettlementEntries,
+  isSettledInPeriod,
+  matchesAcquisitionFilter,
+  type AcquisitionFilter,
+  type DropSettlementEntry
+} from '../../utils/dropSettlement'
 import {
   dayWithWeekdayLabel,
   getDropRecordDateOptions,
@@ -155,7 +164,18 @@ const FEE_RATE_OPTIONS: FilterTabOption<FeeRateString>[] = [
 ]
 
 /** 기록 보기 탭 */
-type RecordsTab = 'records' | 'acquisitions' | 'storage' | 'used' | 'summary'
+type RecordsTab = 'records' | 'acquisitions' | 'settlements' | 'storage' | 'summary'
+const ACQUISITION_FILTER_OPTIONS: FilterTabOption<AcquisitionFilter>[] = [
+  { value: 'all', label: '전체' },
+  { value: 'stored', label: '보관' },
+  { value: 'used', label: '사용' },
+  { value: 'sold', label: '판매' }
+]
+type SettlementFilter = 'pending' | 'settled'
+const SETTLEMENT_FILTER_OPTIONS: FilterTabOption<SettlementFilter>[] = [
+  { value: 'pending', label: '미정산' },
+  { value: 'settled', label: '정산 완료' }
+]
 /** 획득 내역에서 아이템의 지금 상태 (보관함 구분별) */
 const ACQUISITION_STATUS = {
   normal: { label: '수익 등록', tone: 'emerald' },
@@ -235,6 +255,8 @@ export default function DropManagementPanel({
     updateUsedRecordMemo,
     updateSettledEntryMemo,
     updateSettledUsedMemo,
+    toggleStorageDistribution,
+    setAllStorageDistributions,
     updateStorageSale,
     cancelStorageSale,
     toggleRecordDistribution,
@@ -252,6 +274,8 @@ export default function DropManagementPanel({
       updateUsedRecordMemo: state.updateUsedRecordMemo,
       updateSettledEntryMemo: state.updateSettledEntryMemo,
       updateSettledUsedMemo: state.updateSettledUsedMemo,
+      toggleStorageDistribution: state.toggleStorageDistribution,
+      setAllStorageDistributions: state.setAllStorageDistributions,
       updateStorageSale: state.updateStorageSale,
       cancelStorageSale: state.cancelStorageSale,
       addItem: state.addItem,
@@ -353,6 +377,8 @@ export default function DropManagementPanel({
   const [grouping, setGrouping] = useState<DropListGrouping>(readStoredGrouping)
   const [showAllFlat, setShowAllFlat] = useState(false)
   const [showAllAcquisitions, setShowAllAcquisitions] = useState(false)
+  const [acquisitionFilter, setAcquisitionFilter] = useState<AcquisitionFilter>('all')
+  const [settlementFilter, setSettlementFilter] = useState<SettlementFilter>('pending')
   const [ocrOpen, setOcrOpen] = useState(false)
   const [ocrBusy, setOcrBusy] = useState(false)
   const [ocrDraft, setOcrDraft] = useState<{
@@ -432,14 +458,26 @@ export default function DropManagementPanel({
     (detail) =>
       countsAsAcquisition(detail.storage) && (!itemFilter || detail.itemId === itemFilter.itemId)
   )
-  const sortedAcquisitions = sortDropDetails(acquisitionDetails, sort)
-  // 사용 내역: 보관함에서 사용한 아이템만 (수익 0). 되돌리면 드롭 보관함으로 돌아간다
-  const usedDetails = sortDropDetails(
-    activeDetails.filter(
-      (detail) => detail.storage === 'used' && (!itemFilter || detail.itemId === itemFilter.itemId)
+  const sortedAcquisitions = sortDropDetails(
+    acquisitionDetails.filter((detail) =>
+      matchesAcquisitionFilter(detail.storage, acquisitionFilter)
     ),
     sort
   )
+  // 정산 내역: 미정산은 기간과 상관없이 모두, 정산 완료는 보는 기간에 정산을 마친 것만
+  const settlementEntries = buildSettlementEntries(
+    allDetails,
+    storage,
+    items,
+    allCharacters
+  ).filter((entry) => !itemFilter || entry.itemId === itemFilter.itemId)
+  const pendingSettlements = settlementEntries.filter((entry) => entry.pendingCount > 0)
+  const visibleSettlements =
+    settlementFilter === 'pending'
+      ? pendingSettlements
+      : settlementEntries.filter((entry) =>
+          isSettledInPeriod(entry, view, selectedWeekKey, selectedMonthKey)
+        )
   const visibleAcquisitions = showAllAcquisitions
     ? sortedAcquisitions
     : sortedAcquisitions.slice(0, FLAT_PREVIEW_COUNT)
@@ -1570,25 +1608,66 @@ export default function DropManagementPanel({
     })()
   }
 
-  function toggleDetailDistribution(detail: DropDetailItem, memberName: string): void {
+  function toggleDistribution(detail: DropDetailItem, memberName: string): Promise<void> {
     const liveRecord = findLiveRecord(detail)
-    if (liveRecord) {
-      void toggleRecordDistribution(liveRecord.id, memberName).catch(reportPersistError)
-      return
-    }
-    void toggleSettledDropDistribution(detail.weekKey, settledSourceOf(detail), memberName).catch(
-      reportPersistError
-    )
+    return liveRecord
+      ? toggleRecordDistribution(liveRecord.id, memberName)
+      : toggleSettledDropDistribution(detail.weekKey, settledSourceOf(detail), memberName)
+  }
+
+  function setAllDistributions(detail: DropDetailItem, settled: boolean): Promise<void> {
+    const liveRecord = findLiveRecord(detail)
+    return liveRecord
+      ? setAllRecordDistributions(liveRecord.id, settled)
+      : setAllSettledDropDistributions(detail.weekKey, settledSourceOf(detail), settled)
+  }
+
+  function toggleDetailDistribution(detail: DropDetailItem, memberName: string): void {
+    void toggleDistribution(detail, memberName).catch(reportPersistError)
   }
 
   function setAllDetailDistributions(detail: DropDetailItem, settled: boolean): void {
-    const liveRecord = findLiveRecord(detail)
-    if (liveRecord) {
-      void setAllRecordDistributions(liveRecord.id, settled).catch(reportPersistError)
-      return
+    void setAllDistributions(detail, settled).catch(reportPersistError)
+  }
+
+  /** 정산 내역에서 체크를 바꾼다. 미정산 ↔ 정산 완료로 넘어가 줄이 사라지면 [되돌리기]를 준다 */
+  async function changeSettlement(
+    entry: DropSettlementEntry,
+    change: () => Promise<void>,
+    nextPendingCount: number
+  ): Promise<void> {
+    try {
+      const { undo } = await runUndoableDropChange(change)
+      const isPending = nextPendingCount > 0
+      if (!undo || entry.pendingCount > 0 === isPending) return
+      notifyUndoable(`${entry.name} ${isPending ? '미정산' : '정산 완료'}`, undo)
+    } catch (err) {
+      reportPersistError(err)
     }
-    void setAllSettledDropDistributions(detail.weekKey, settledSourceOf(detail), settled).catch(
-      reportPersistError
+  }
+
+  function toggleSettlementMember(entry: DropSettlementEntry, memberName: string): void {
+    const { detail, storageId } = entry
+    const settled = entry.distributions.find((item) => item.memberName === memberName)?.settled
+    void changeSettlement(
+      entry,
+      async () => {
+        if (storageId) await toggleStorageDistribution(storageId, memberName)
+        else if (detail) await toggleDistribution(detail, memberName)
+      },
+      entry.pendingCount + (settled ? 1 : -1)
+    )
+  }
+
+  function setAllSettlementMembers(entry: DropSettlementEntry, settled: boolean): void {
+    const { detail, storageId } = entry
+    void changeSettlement(
+      entry,
+      async () => {
+        if (storageId) await setAllStorageDistributions(storageId, settled)
+        else if (detail) await setAllDistributions(detail, settled)
+      },
+      settled ? 0 : entry.distributions.length
     )
   }
 
@@ -1685,16 +1764,13 @@ export default function DropManagementPanel({
       remove = () => moveSettledDropUnit(detail.weekKey, settledSourceOf(detail), null)
     }
     setPendingDeleteDetail(null)
-    // 지우기 직전·직후 상태를 잡아 [되돌리기]로 기록·결산·보관함을 통째로 되돌린다
-    const { captureUndoSnapshot, restoreUndoSnapshot } = useDropStore.getState()
-    const before = captureUndoSnapshot()
-    void remove().then((removed) => {
-      if (removed === false) {
+    // [되돌리기]는 이 삭제로 바뀐 기록·결산·보관함만 되돌린다
+    void runUndoableDropChange(remove).then(({ result: removed, undo }) => {
+      if (removed === false || !undo) {
         useNoticeStore.getState().pushNotice(`${name} 기록을 찾지 못했습니다`)
         return
       }
-      const after = captureUndoSnapshot()
-      notifyUndoable(message, () => restoreUndoSnapshot(before, after))
+      notifyUndoable(message, undo)
     })
   }
 
@@ -1857,8 +1933,7 @@ export default function DropManagementPanel({
     </div>
   ) : null
 
-  /** 획득 내역 한 줄: 아이템 · 지금 상태 · 파티 · 캐릭터 · 획득 시각 (수익이 들어간 기록이면 금액) */
-  /** 사용 내역에서 되돌리면 드롭 보관함으로 돌아간다 */
+  /** 사용한 아이템을 되돌리면 드롭 보관함으로 돌아간다 */
   async function handleRestoreUsed(detail: DropDetailItem): Promise<void> {
     try {
       await restoreFromUsed({
@@ -1880,6 +1955,7 @@ export default function DropManagementPanel({
     }
   }
 
+  /** 획득 내역 한 줄: 아이템 · 지금 상태 · 파티 · 캐릭터 · 획득 시각 (수익이 들어간 기록이면 금액) */
   function renderAcquisitionRow(detail: DropDetailItem): React.JSX.Element {
     const item = items.find((candidate) => candidate.id === detail.itemId)
     const imageUrl = getDropImage(detail.name) ?? item?.iconUrl
@@ -1887,82 +1963,200 @@ export default function DropManagementPanel({
     // 나중에 판 보관함 아이템은 판매한 주의 판매 수익을 보여 준다 (그 수익은 판매한 주에 들어간다)
     const laterSaleAmount = findLaterSaleAmount(detail, allDetails)
     const incomeAmount = isStorageIncomeExcluded(detail.storage) ? laterSaleAmount : detail.total
+    const isUsed = detail.storage === 'used'
+    // 판매 기록의 정산은 수익 내역에서, 보관 중인 정산은 드롭 보관함에서 체크한다
+    const distList = isUsed ? detail.distributions : undefined
+    const pendingDistCount = getPendingDistributionCount(distList)
+    const hasDist = Boolean(distList && distList.length > 0)
+    const distOpen = Boolean(hasDist && expandedDistId === detail.id)
     return (
       <li
         key={detail.id}
-        className={`flex items-center gap-3 px-3 py-2 ${
-          freshAcquisitionIds.has(detail.id) ? 'animate-row-enter' : ''
-        }`}
+        className={freshAcquisitionIds.has(detail.id) ? 'animate-row-enter' : undefined}
       >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-          {imageUrl ? (
-            <img src={imageUrl} alt={detail.name} className="h-full w-full object-contain p-0.5" />
-          ) : (
-            <Package size={16} className="text-blue-500 dark:text-emerald-300" />
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 truncate">
-            <p
-              className="truncate text-sm font-semibold text-gray-900 dark:text-white"
-              title={detail.name}
-            >
-              {detail.name}
-            </p>
-            <Badge variant="soft" tone={status.tone} size="sm" className="shrink-0">
-              {status.label}
-              {detail.storage === 'soldLater' && detail.storageLinkedAt
-                ? ` · ${shortDateLabel(detail.storageLinkedAt)}`
-                : ''}
-            </Badge>
-            {detail.partyTitle && (
-              <Badge variant="soft" tone="violet" size="sm" className="shrink-0">
-                {detail.partyTitle}
-              </Badge>
-            )}
-            {detail.splitExcluded && (
-              <Badge variant="soft" tone="slate" size="sm" className="shrink-0">
-                분배 제외
-              </Badge>
+        <div className="flex items-center gap-3 px-3 py-2">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+            {imageUrl ? (
+              <img
+                src={imageUrl}
+                alt={detail.name}
+                className="h-full w-full object-contain p-0.5"
+              />
+            ) : (
+              <Package size={16} className="text-blue-500 dark:text-emerald-300" />
             )}
           </div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-[11px] text-gray-500 dark:text-gray-400">
-            <span className="w-[34px] shrink-0 rounded-full bg-blue-50 py-0.5 text-center font-semibold tabular-nums text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
-              {detail.partySize ?? 1}인
-            </span>
-            <CharacterWorldTag
-              name={detail.characterName}
-              worldName={resolve(detail.characterId, detail.worldName)}
-            />
-            <span className="shrink-0 tabular-nums" title="획득 시각">
-              {detail.recordedAt ? recordedAtLabel(detail.recordedAt) : weekLabel(detail.weekKey)}
-            </span>
-            {detail.memo && (
-              <span className="min-w-0 truncate" title={detail.memo}>
-                · {detail.memo}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 truncate">
+              <p
+                className="truncate text-sm font-semibold text-gray-900 dark:text-white"
+                title={detail.name}
+              >
+                {detail.name}
+              </p>
+              <Badge variant="soft" tone={status.tone} size="sm" className="shrink-0">
+                {status.label}
+                {detail.storage === 'soldLater' && detail.storageLinkedAt
+                  ? ` · ${shortDateLabel(detail.storageLinkedAt)}`
+                  : ''}
+              </Badge>
+              {detail.partyTitle && (
+                <Badge variant="soft" tone="violet" size="sm" className="shrink-0">
+                  {detail.partyTitle}
+                </Badge>
+              )}
+              {detail.splitExcluded && (
+                <Badge variant="soft" tone="slate" size="sm" className="shrink-0">
+                  분배 제외
+                </Badge>
+              )}
+              {hasDist && distList && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedDistId((current) => (current === detail.id ? null : detail.id))
+                  }
+                  aria-expanded={distOpen}
+                  className={cx(
+                    'inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums transition',
+                    pendingDistCount > 0
+                      ? 'bg-amber-100 text-amber-700 hover:bg-amber-200/80 dark:bg-amber-900/40 dark:text-amber-300 dark:hover:bg-amber-900/60'
+                      : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
+                  )}
+                >
+                  {pendingDistCount > 0
+                    ? `미정산 ${pendingDistCount}/${distList.length}`
+                    : '정산 완료'}
+                  {distOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                </button>
+              )}
+              {isUsed && detail.usedMemo && (
+                <span
+                  className="inline-flex max-w-[240px] shrink-0 items-center gap-1 truncate rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                  title={detail.usedMemo}
+                >
+                  {detail.usedMemo}
+                </span>
+              )}
+            </div>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-[11px] text-gray-500 dark:text-gray-400">
+              <span className="w-[34px] shrink-0 rounded-full bg-blue-50 py-0.5 text-center font-semibold tabular-nums text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
+                {detail.partySize ?? 1}인
+              </span>
+              <CharacterWorldTag
+                name={detail.characterName}
+                worldName={resolve(detail.characterId, detail.worldName)}
+              />
+              <span className="shrink-0 tabular-nums" title="획득 시각">
+                {detail.recordedAt ? recordedAtLabel(detail.recordedAt) : weekLabel(detail.weekKey)}
+              </span>
+              {isUsed && detail.salePrice && detail.salePrice > 0 ? (
+                <span className="shrink-0">· 기준 {formatMeso(detail.salePrice)}</span>
+              ) : null}
+              {detail.memo && (
+                <span className="min-w-0 truncate" title={detail.memo}>
+                  · {detail.memo}
+                </span>
+              )}
+            </div>
+          </div>
+          <span
+            className="w-[112px] shrink-0 truncate text-right"
+            title={
+              laterSaleAmount !== null && detail.storageLinkedAt
+                ? `${shortDateLabel(detail.storageLinkedAt)}에 판매해 그 주 수익에 들어갔습니다`
+                : undefined
+            }
+          >
+            {incomeAmount === null ||
+            (isStorageIncomeExcluded(detail.storage) && incomeAmount <= 0) ? (
+              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500">
+                {detail.storage === 'soldLater' ? '판매 주 반영' : '–'}
+              </span>
+            ) : (
+              <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
+                +{formatMeso(incomeAmount)}
               </span>
             )}
-          </div>
-        </div>
-        <span
-          className="w-[112px] shrink-0 truncate text-right"
-          title={
-            laterSaleAmount !== null && detail.storageLinkedAt
-              ? `${shortDateLabel(detail.storageLinkedAt)}에 판매해 그 주 수익에 들어갔습니다`
-              : undefined
-          }
-        >
-          {incomeAmount === null ||
-          (isStorageIncomeExcluded(detail.storage) && incomeAmount <= 0) ? (
-            <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500">
-              {detail.storage === 'soldLater' ? '판매 주 반영' : '–'}
-            </span>
-          ) : (
-            <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
-              +{formatMeso(incomeAmount)}
-            </span>
+          </span>
+          {isUsed && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                variant="outline"
+                tone="surface"
+                size="sm"
+                icon={StickyNote}
+                onClick={() => openUsedMemo(detail)}
+                className={
+                  detail.usedMemo
+                    ? '!border-amber-300 !bg-amber-50 !text-amber-700 hover:!bg-amber-100 dark:!border-amber-500/40 dark:!bg-amber-500/10 dark:!text-amber-300 dark:hover:!bg-amber-500/20'
+                    : undefined
+                }
+              >
+                메모
+              </Button>
+              <Button
+                variant="outline"
+                tone="neutral"
+                size="sm"
+                icon={RotateCcw}
+                onClick={() => void handleRestoreUsed(detail)}
+                className="shrink-0"
+                title="드롭 보관함으로 되돌립니다"
+              >
+                보관함으로
+              </Button>
+            </div>
           )}
-        </span>
+        </div>
+        {expandedUsedMemoId === detail.id && (
+          <div className="flex items-center gap-1.5 border-t border-amber-100 bg-amber-50/60 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/20">
+            <input
+              type="text"
+              value={usedMemoDraft}
+              onChange={(event) => setUsedMemoDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') saveUsedMemo(detail)
+              }}
+              placeholder="사용 기록을 입력하세요"
+              aria-label="사용 기록 메모"
+              className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-xs focus:ring-2 focus:ring-amber-400 focus:outline-none dark:border-amber-800 dark:bg-gray-800 dark:text-gray-100"
+              autoFocus
+            />
+            <Button
+              variant="outline"
+              tone="surface"
+              size="sm"
+              onClick={() => setExpandedUsedMemoId(null)}
+              className="shrink-0"
+            >
+              취소
+            </Button>
+            <Button
+              tone="amber"
+              size="sm"
+              onClick={() => saveUsedMemo(detail)}
+              className="shrink-0"
+            >
+              저장
+            </Button>
+          </div>
+        )}
+        {distOpen && distList && (
+          <PartyDistributionChecklist
+            distributions={distList}
+            tradeSendAmount={computePartyDropTradeSendAmount(
+              detail.salePrice,
+              detail.feeRate,
+              detail.partySize ?? 1
+            )}
+            partySize={detail.partySize}
+            salePrice={detail.salePrice}
+            feeRate={detail.feeRate}
+            onToggleMember={(memberName) => toggleDetailDistribution(detail, memberName)}
+            onToggleAll={(settled) => setAllDetailDistributions(detail, settled)}
+          />
+        )}
       </li>
     )
   }
@@ -2651,7 +2845,7 @@ export default function DropManagementPanel({
             </div>
           </div>
 
-          {/* 통계 3분할: 실수령액 · 정산 건수 · 최고 수익 아이템 */}
+          {/* 통계 3분할: 실수령액 · 수익 등록 건수 · 최고 수익 아이템 */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div className="flex flex-col justify-between rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-4 shadow-xs transition-all duration-200 hover:border-emerald-300 hover:shadow-md dark:border-emerald-800/50 dark:bg-emerald-950/25 dark:hover:border-emerald-600/70">
               <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -2667,7 +2861,7 @@ export default function DropManagementPanel({
             <div className="flex flex-col justify-between rounded-2xl border border-income-200/80 bg-income-50/70 p-4 shadow-xs transition-all duration-200 hover:border-income-300 hover:shadow-md dark:border-income-800/50 dark:bg-income-950/25 dark:hover:border-income-600/70">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-income-700 dark:text-income-400">
-                  정산 완료 건수
+                  수익 등록 건수
                 </p>
                 <button
                   type="button"
@@ -3013,7 +3207,7 @@ export default function DropManagementPanel({
         </div>
       </div>
 
-      {/* 기록 보기: 수익 내역 · 드롭 보관함 · 아이템 요약 */}
+      {/* 기록 보기: 획득 내역 · 수익 내역 · 정산 내역 · 드롭 보관함 · 아이템 요약 */}
       <div className="rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 p-3 dark:border-gray-700/70">
           <div
@@ -3025,7 +3219,7 @@ export default function DropManagementPanel({
               [
                 ['acquisitions', '획득 내역', acquisitionDetails.length],
                 ['records', '수익 내역', filteredDetails.length],
-                ['used', '사용 내역', usedDetails.length],
+                ['settlements', '정산 내역', pendingSettlements.length],
                 ['storage', '드롭 보관함', storage.length],
                 ['summary', '아이템 요약', `${itemSummaries.length}종`]
               ] as const
@@ -3048,7 +3242,7 @@ export default function DropManagementPanel({
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                       active
-                        ? value === 'storage'
+                        ? value === 'storage' || value === 'settlements'
                           ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
                           : 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
                         : 'bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
@@ -3060,6 +3254,15 @@ export default function DropManagementPanel({
               )
             })}
           </div>
+          {tab === 'settlements' && (
+            <FilterTabs
+              size="sm"
+              options={SETTLEMENT_FILTER_OPTIONS}
+              value={settlementFilter}
+              onChange={setSettlementFilter}
+              aria-label="정산 내역 거르기"
+            />
+          )}
           {(tab === 'records' || tab === 'acquisitions') && (
             <div className="flex flex-wrap items-center gap-2">
               {tab === 'records' && (
@@ -3069,6 +3272,15 @@ export default function DropManagementPanel({
                   value={grouping}
                   onChange={changeGrouping}
                   aria-label="드롭 목록 묶기"
+                />
+              )}
+              {tab === 'acquisitions' && (
+                <FilterTabs
+                  size="sm"
+                  options={ACQUISITION_FILTER_OPTIONS}
+                  value={acquisitionFilter}
+                  onChange={setAcquisitionFilter}
+                  aria-label="획득 내역 거르기"
                 />
               )}
               <select
@@ -3206,9 +3418,11 @@ export default function DropManagementPanel({
                 <div className="rounded-2xl border border-dashed border-gray-200 py-10 text-center dark:border-gray-700">
                   <Package size={28} className="mx-auto mb-2 text-gray-400 dark:text-gray-500" />
                   <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    {itemFilter
-                      ? `이 기간에는 ${itemFilter.name}을(를) 얻은 기록이 없습니다.`
-                      : '이 기간에 얻은 아이템이 없습니다.'}
+                    {acquisitionFilter !== 'all'
+                      ? `이 기간에 ${ACQUISITION_FILTER_OPTIONS.find(({ value }) => value === acquisitionFilter)?.label}한 아이템이 없습니다.`
+                      : itemFilter
+                        ? `이 기간에는 ${itemFilter.name}을(를) 얻은 기록이 없습니다.`
+                        : '이 기간에 얻은 아이템이 없습니다.'}
                   </p>
                 </div>
               ) : (
@@ -3234,229 +3448,22 @@ export default function DropManagementPanel({
 
           {tab === 'storage' && <DropStoragePanel onSold={() => setTab('records')} />}
 
-          {tab === 'used' && (
-            <section aria-label="사용 내역" className="space-y-3">
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                드롭 보관함에서 사용한 아이템입니다. 수익에는 넣지 않습니다. 되돌리면 다시 드롭
-                보관함으로 돌아갑니다.
-              </p>
+          {tab === 'settlements' && (
+            <section aria-label="정산 내역" className="space-y-3">
               {itemFilterChip}
-              {usedDetails.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-gray-200 py-10 text-center dark:border-gray-700">
-                  <Package size={28} className="mx-auto mb-2 text-gray-400 dark:text-gray-500" />
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                    {itemFilter
-                      ? `이 기간에는 ${itemFilter.name}을(를) 사용한 기록이 없습니다.`
-                      : '이 기간에 보관함에서 사용한 아이템이 없습니다.'}
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white/70 dark:border-gray-700 dark:bg-gray-900/30">
-                  <ul className="divide-y divide-gray-100 dark:divide-gray-700/70">
-                    {usedDetails.map((detail) => {
-                      const imageUrl =
-                        getDropImage(detail.name) ??
-                        items.find((candidate) => candidate.id === detail.itemId)?.iconUrl
-                      const distList = detail.distributions
-                      const pendingDistCount = getPendingDistributionCount(distList)
-                      const hasDist = Boolean(distList && distList.length > 0)
-                      const distOpen = Boolean(hasDist && expandedDistId === detail.id)
-                      const tradeSendAmountForRow = computePartyDropTradeSendAmount(
-                        detail.salePrice,
-                        detail.feeRate,
-                        detail.partySize ?? 1
-                      )
-                      return (
-                        <li key={detail.id}>
-                          <div
-                            onClick={
-                              hasDist
-                                ? () =>
-                                    setExpandedDistId((current) =>
-                                      current === detail.id ? null : detail.id
-                                    )
-                                : undefined
-                            }
-                            className={cx(
-                              'flex items-center gap-3 px-3 py-2',
-                              hasDist &&
-                                'cursor-pointer transition hover:bg-gray-50/80 dark:hover:bg-gray-800/50'
-                            )}
-                          >
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-                              {imageUrl ? (
-                                <img
-                                  src={imageUrl}
-                                  alt={detail.name}
-                                  className="h-full w-full object-contain p-0.5"
-                                />
-                              ) : (
-                                <Package
-                                  size={16}
-                                  className="text-blue-500 dark:text-emerald-300"
-                                />
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 truncate">
-                                <p
-                                  className="truncate text-sm font-semibold text-gray-900 dark:text-white"
-                                  title={detail.name}
-                                >
-                                  {detail.name}
-                                </p>
-                                {detail.partyTitle && (
-                                  <Badge
-                                    variant="soft"
-                                    tone="violet"
-                                    size="sm"
-                                    className="shrink-0"
-                                  >
-                                    {detail.partyTitle}
-                                  </Badge>
-                                )}
-                                {detail.splitExcluded && (
-                                  <Badge variant="soft" tone="slate" size="sm" className="shrink-0">
-                                    분배 제외
-                                  </Badge>
-                                )}
-                                {hasDist && distList && (
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.stopPropagation()
-                                      setExpandedDistId((current) =>
-                                        current === detail.id ? null : detail.id
-                                      )
-                                    }}
-                                    aria-expanded={distOpen}
-                                    className={cx(
-                                      'inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums transition',
-                                      pendingDistCount > 0
-                                        ? 'bg-amber-100 text-amber-700 hover:bg-amber-200/80 dark:bg-amber-900/40 dark:text-amber-300 dark:hover:bg-amber-900/60'
-                                        : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
-                                    )}
-                                  >
-                                    {pendingDistCount > 0
-                                      ? `미정산 ${pendingDistCount}/${distList.length}`
-                                      : '정산 완료'}
-                                    {distOpen ? (
-                                      <ChevronDown size={11} />
-                                    ) : (
-                                      <ChevronRight size={11} />
-                                    )}
-                                  </button>
-                                )}
-                                {detail.usedMemo && (
-                                  <span
-                                    className="inline-flex max-w-[240px] shrink-0 items-center gap-1 truncate rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
-                                    title={detail.usedMemo}
-                                  >
-                                    {detail.usedMemo}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
-                                <CharacterWorldTag
-                                  name={detail.characterName}
-                                  worldName={resolve(detail.characterId, detail.worldName)}
-                                  className="mr-1"
-                                />
-                                {detail.partySize && detail.partySize > 1
-                                  ? ` · 파티 ${detail.partySize}명`
-                                  : ''}
-                                {detail.salePrice && detail.salePrice > 0
-                                  ? ` · 기준 ${formatMeso(detail.salePrice)}`
-                                  : ''}
-                                {detail.recordedAt
-                                  ? ` · ${recordedAtLabel(detail.recordedAt)}`
-                                  : ''}
-                                {detail.memo ? ` · ${detail.memo}` : ''}
-                              </p>
-                            </div>
-                            <div
-                              className="flex shrink-0 items-center gap-1.5"
-                              onClick={(event) => event.stopPropagation()}
-                            >
-                              <Button
-                                variant="outline"
-                                tone="surface"
-                                size="sm"
-                                icon={StickyNote}
-                                onClick={() => openUsedMemo(detail)}
-                                className={
-                                  detail.usedMemo
-                                    ? '!border-amber-300 !bg-amber-50 !text-amber-700 hover:!bg-amber-100 dark:!border-amber-500/40 dark:!bg-amber-500/10 dark:!text-amber-300 dark:hover:!bg-amber-500/20'
-                                    : undefined
-                                }
-                              >
-                                메모
-                              </Button>
-                              <Button
-                                variant="outline"
-                                tone="neutral"
-                                size="sm"
-                                icon={RotateCcw}
-                                onClick={() => void handleRestoreUsed(detail)}
-                                className="shrink-0"
-                                title="사용 내역에서 지우고 드롭 보관함으로 되돌립니다"
-                              >
-                                보관함으로
-                              </Button>
-                            </div>
-                          </div>
-                          {expandedUsedMemoId === detail.id && (
-                            <div className="flex items-center gap-1.5 border-t border-amber-100 bg-amber-50/60 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/20">
-                              <input
-                                type="text"
-                                value={usedMemoDraft}
-                                onChange={(event) => setUsedMemoDraft(event.target.value)}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Enter') saveUsedMemo(detail)
-                                }}
-                                placeholder="사용 기록을 입력하세요"
-                                aria-label="사용 기록 메모"
-                                className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-xs focus:ring-2 focus:ring-amber-400 focus:outline-none dark:border-amber-800 dark:bg-gray-800 dark:text-gray-100"
-                                autoFocus
-                              />
-                              <Button
-                                variant="outline"
-                                tone="surface"
-                                size="sm"
-                                onClick={() => setExpandedUsedMemoId(null)}
-                                className="shrink-0"
-                              >
-                                취소
-                              </Button>
-                              <Button
-                                tone="amber"
-                                size="sm"
-                                onClick={() => saveUsedMemo(detail)}
-                                className="shrink-0"
-                              >
-                                저장
-                              </Button>
-                            </div>
-                          )}
-                          {distOpen && distList && (
-                            <PartyDistributionChecklist
-                              distributions={distList}
-                              tradeSendAmount={tradeSendAmountForRow}
-                              partySize={detail.partySize}
-                              salePrice={detail.salePrice}
-                              feeRate={detail.feeRate}
-                              onToggleMember={(memberName) =>
-                                toggleDetailDistribution(detail, memberName)
-                              }
-                              onToggleAll={(settled) => setAllDetailDistributions(detail, settled)}
-                            />
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              )}
+              <DropSettlementPanel
+                key={settlementFilter}
+                entries={visibleSettlements}
+                items={items}
+                emptyMessage={
+                  settlementFilter === 'pending'
+                    ? '미정산 내역이 없습니다.'
+                    : '이 기간에 정산을 마친 내역이 없습니다.'
+                }
+                resolveWorld={resolve}
+                onToggleMember={toggleSettlementMember}
+                onToggleAll={setAllSettlementMembers}
+              />
             </section>
           )}
 

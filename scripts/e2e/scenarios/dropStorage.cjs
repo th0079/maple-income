@@ -342,32 +342,39 @@ module.exports = async function dropStorage(h) {
       )),
     rowsAfterUse
   )
-  // ── 3-1. 사용 내역: 사용한 보관함 아이템만 보이고, 되돌리면 드롭 보관함으로 돌아간다 ─────────
-  h.check('S17c [사용 내역] 탭 클릭', await clickTab('사용 내역'))
+  // ── 3-1. 획득 내역 [사용]: 사용한 보관함 아이템만 보이고, 되돌리면 드롭 보관함으로 돌아간다 ─────────
+  h.check('S17c [획득 내역] 탭 클릭', await clickTab('획득 내역'))
+  await h.waitFor('acquisition filter', () => exists('[aria-label="획득 내역 거르기"]'))
+  h.check(
+    'S17c-1 [사용] 거르기 클릭',
+    await h.clickButtonExact('사용', '[aria-label="획득 내역 거르기"]')
+  )
+  await h.sleep(200)
   const usedRows = () =>
     h.evaluate(
-      `[...document.querySelectorAll('section[aria-label="사용 내역"] li')].map((li) => li.querySelector('p')?.textContent.trim())`
+      `[...document.querySelectorAll('section[aria-label="획득 내역"] li')].map((li) => li.querySelector('p')?.textContent.trim())`
     )
   const usedBefore = await usedRows()
   h.check(
-    'S17d 사용 내역에 사용한 아이템만 보인다 (수익 0)',
+    'S17d [사용]으로 거르면 사용한 아이템만 보인다 (수익 0)',
     usedBefore.length === 1 && usedBefore[0] === '몽환의 벨트',
     usedBefore
   )
   h.check(
-    'S17e 사용 내역 [보관함으로] 클릭',
-    await h.clickButtonExact('보관함으로', 'section[aria-label="사용 내역"]')
+    'S17e [보관함으로] 클릭',
+    await h.clickButtonExact('보관함으로', 'section[aria-label="획득 내역"]')
   )
   await h.waitFor('storage back after restore', async () => (await getStorage()).length === 1)
   await h.shot('S17k-used-tab')
   const restored = await getRecords()
   h.check(
-    'S17f 되돌리면 드롭 기록이 다시 보관함 획득이 되고 사용 내역에서 빠진다',
+    'S17f 되돌리면 드롭 기록이 다시 보관함 획득이 되고 [사용] 목록에서 빠진다',
     restored.filter((record) => record.storage === 'acquired').length === 1 &&
       restored.filter((record) => record.storage === 'used').length === 0 &&
       (await usedRows()).length === 0,
     restored.map((record) => record.storage ?? 'normal')
   )
+  await h.clickButtonExact('전체', '[aria-label="획득 내역 거르기"]')
   // 뒤 시나리오의 보관함 상태를 맞추려고 다시 사용 처리한다
   await openStorage('S17g')
   h.check('S17h 아이템 클릭', await selectFirstStorageItem())

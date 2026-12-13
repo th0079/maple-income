@@ -319,7 +319,7 @@ export function findLaterSaleAmount(
   return sale ? sale.total : null
 }
 
-/** 드롭 아이템 화면 통계 카드: 기간의 실수령액과 정산 건수 */
+/** 드롭 아이템 화면 통계 카드: 기간의 실수령액과 수익 등록 건수 */
 export interface DropPeriodSummary {
   /** 실수령액 합 (목록 금액 = 수수료를 뗀 1인 몫) */
   net: number

@@ -641,8 +641,9 @@ export default function BossPartyTab(): React.JSX.Element {
     setDeletingSavedName(null)
     try {
       const before = useNotesStore.getState().data
-      await removeSavedPartyMember(name)
+      const removing = removeSavedPartyMember(name)
       const after = useNotesStore.getState().data
+      await removing
       if (after !== before) {
         notifyUndoable(`${name} 삭제`, () => restoreNotesData(before, after))
       }
@@ -833,8 +834,9 @@ export default function BossPartyTab(): React.JSX.Element {
     if (editingId === id) resetForm()
     try {
       const before = useNotesStore.getState().data
-      await removeBossParty(id)
+      const removing = removeBossParty(id)
       const after = useNotesStore.getState().data
+      await removing
       if (target && after !== before) {
         notifyUndoable(`${target.title} 삭제`, () => restoreNotesData(before, after))
       }

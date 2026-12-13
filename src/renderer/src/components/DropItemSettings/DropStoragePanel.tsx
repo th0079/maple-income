@@ -3,7 +3,7 @@ import { Archive, Coins, Package, PackageCheck, StickyNote, Trash2, X } from 'lu
 import { useShallow } from 'zustand/react/shallow'
 import type { BossPartyMemo, DropStorageItem } from '@shared/types'
 import { useCharacterStore } from '../../stores/characterStore'
-import { useDropStore } from '../../stores/dropStore'
+import { runUndoableDropChange, useDropStore } from '../../stores/dropStore'
 import { useNotesStore } from '../../stores/notesStore'
 import { notifySuccess, notifyUndoable } from '../../stores/noticeStore'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
@@ -619,7 +619,7 @@ function StorageUseDialog({
       notifySuccess(
         distributions?.length
           ? `${view.name} 사용 · 정산 ${distributions.length}명`
-          : `${view.name} 사용 · 사용 내역으로 이동`
+          : `${view.name} 사용 · 획득 내역으로 이동`
       )
       onClose()
     } finally {
@@ -876,13 +876,8 @@ export default function DropStoragePanel({
     const entry = storage.find((candidate) => candidate.id === id)
     const name =
       items.find((item) => item.id === entry?.dropItemId)?.name ?? entry?.dropItemName ?? '아이템'
-    const { captureUndoSnapshot, restoreUndoSnapshot } = useDropStore.getState()
-    const before = captureUndoSnapshot()
-    await removeFromStorage(id)
-    const after = captureUndoSnapshot()
-    if (after.storage !== before.storage) {
-      notifyUndoable(`${name} 보관함에서 삭제`, () => restoreUndoSnapshot(before, after))
-    }
+    const { undo } = await runUndoableDropChange(() => removeFromStorage(id))
+    if (undo) notifyUndoable(`${name} 보관함에서 삭제`, undo)
     setSelectedId(null)
     setPending(null)
   }

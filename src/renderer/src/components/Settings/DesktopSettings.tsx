@@ -21,6 +21,7 @@ import { appApi } from '../../services/bridge'
 import { Button, cx } from '../../design-system'
 import InlineDeleteConfirm from '../Common/InlineDeleteConfirm'
 import { notifyUndoable } from '../../stores/noticeStore'
+import { restoreRemovedReminderList } from '../../utils/reminderUndo'
 import { getNow } from '../../utils/resetTracker'
 import { WEEKDAY_LABELS } from '../../utils/reminders'
 import {
@@ -102,20 +103,21 @@ function describeReminder(reminder: ReminderSchedule): string {
 /** 되돌리기로 알림 목록을 되살렸을 때 설정 화면이 열려 있으면 다시 그리게 알린다 */
 const PREFERENCES_RESTORED_EVENT = 'msi:desktop-preferences-restored'
 
-/**
- * 지운 알림 되돌리기 — 지금 알림 목록이 지운 직후(after) 그대로일 때만 지우기 전(before)으로 되돌린다.
- * 지울 때 그 알림의 알린 기록도 함께 지워졌으므로, 되살린 알림은 바꾼 시각을 지금으로 해 이미 알린 회차를 또 알리지 않게 한다
- */
+/** 지운 알림 되돌리기 — 그 사이 바꾼 다른 알림은 그대로 둔다 */
 async function restoreRemovedReminder(
   before: ReminderSchedule[],
   after: ReminderSchedule[],
   removedId: string
 ): Promise<boolean> {
   const current = await appApi.getDesktopPreferences()
-  if (JSON.stringify(current.reminders) !== JSON.stringify(after)) return false
-  const restored = before.map((reminder) =>
-    reminder.id === removedId ? { ...reminder, updatedAt: getNow().toISOString() } : reminder
+  const restored = restoreRemovedReminderList(
+    before,
+    after,
+    current.reminders,
+    removedId,
+    getNow().toISOString()
   )
+  if (!restored) return false
   const saved = await appApi.setDesktopPreferences({ reminders: restored })
   window.dispatchEvent(
     new CustomEvent<DesktopPreferences>(PREFERENCES_RESTORED_EVENT, { detail: saved })
