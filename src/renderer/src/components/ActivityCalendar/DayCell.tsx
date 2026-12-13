@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import type { DayActivitySummary } from '../../utils/calendarData'
+import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { User } from 'lucide-react'
 import {
@@ -129,7 +130,7 @@ export const DayCell: React.FC<DayCellProps> = ({ day, isSelected, onClick }) =>
                     <img
                       src={c.avatarUrl}
                       alt={c.name}
-                      className="w-full h-full object-contain scale-[3.4] origin-center -translate-y-0.5 pointer-events-none"
+                      className={`${CHARACTER_FACE_CLASS} pointer-events-none`}
                     />
                   ) : (
                     <User size={13} className="text-gray-400" />

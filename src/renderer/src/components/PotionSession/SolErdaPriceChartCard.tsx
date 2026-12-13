@@ -69,12 +69,15 @@ export default function SolErdaPriceChartCard({
   price,
   history,
   onRemoveHistory,
-  onOpenPriceOcr
+  onOpenPriceOcr,
+  priceInput
 }: {
   price: number
   history: readonly PriceHistoryPoint[]
   onRemoveHistory: (index: number) => Promise<void>
   onOpenPriceOcr?: () => void
+  /** 시세 입력 칸 · [등록] (접어 둬도 머리에 보인다) */
+  priceInput?: React.ReactNode
 }): React.JSX.Element {
   const [isExpanded, setIsExpanded] = useState(false)
   const [range, setRange] = useState<SolErdaPriceRange>('all')
@@ -175,7 +178,7 @@ export default function SolErdaPriceChartCard({
         isExpanded ? 'space-y-3' : ''
       }`}
     >
-      {/* 헤더 + 요약 뱃지 + 기간 탭 + 접기/펼치기 토글 */}
+      {/* 헤더 + 요약 뱃지 + 시세 입력 + 접기/펼치기 토글 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
@@ -229,7 +232,7 @@ export default function SolErdaPriceChartCard({
           )}
         </button>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           {onOpenPriceOcr && (
             <OcrOpenButton
               size="xs"
@@ -238,15 +241,7 @@ export default function SolErdaPriceChartCard({
               onClick={onOpenPriceOcr}
             />
           )}
-          {isExpanded && (
-            <FilterTabs
-              options={RANGE_OPTIONS}
-              value={range}
-              onChange={setRange}
-              size="sm"
-              aria-label="시세 차트 기간"
-            />
-          )}
+          {priceInput}
           <button
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
@@ -267,6 +262,16 @@ export default function SolErdaPriceChartCard({
 
       {isExpanded && (
         <div id={panelId} className="space-y-3">
+          <div className="flex justify-end">
+            <FilterTabs
+              options={RANGE_OPTIONS}
+              value={range}
+              onChange={setRange}
+              size="sm"
+              aria-label="시세 차트 기간"
+            />
+          </div>
+
           {/* 삭제 확인 줄 */}
           {pendingDeleteIndex !== null && history[pendingDeleteIndex] && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50/80 px-3 py-2 text-xs dark:border-red-900/60 dark:bg-red-950/30">
