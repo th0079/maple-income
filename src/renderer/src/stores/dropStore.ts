@@ -25,6 +25,8 @@ import {
   syncDistributionsWithSplit,
   toggleDistributionSettled
 } from '../utils/partyDrops'
+import { revertDropChange, weeklyDropGroupKey, type DropUndoSnapshot } from '../utils/dropUndo'
+import { isSameValue } from '../utils/undoMerge'
 
 function normalizeOptionalText(value?: string | null): string | undefined {
   const normalized = value?.trim()
@@ -100,6 +102,8 @@ type LegacyWeeklyIncomeRecord = WeeklyIncomeRecord & {
 }
 
 const LEGACY_UNKNOWN_CHARACTER_ID = '__legacy_unknown_character__'
+/** 앱을 켠 뒤 지운 캐릭터 ([되돌리기]가 그 캐릭터의 기록을 되살리지 않게) */
+const removedCharacterIds = new Set<string>()
 
 /** 아이템 아이콘 조회가 동시에 여러 번 돌지 않도록 하는 플래그 */
 let itemIconFetchInFlight = false
@@ -175,9 +179,7 @@ function normalizeWeeklyDropItems(
   for (const dropItem of dropItems) {
     if (!hasDropContent(dropItem)) continue
 
-    const partySuffix = dropItem.partyId ? `__${dropItem.partyId}` : ''
-    const splitSuffix = dropItem.splitExcluded ? '__noSplit' : ''
-    const key = `${dropItem.dropItemId}__${dropItem.characterId}__${Math.max(1, dropItem.partySize ?? 1)}__${dropItem.storage ?? ''}${partySuffix}${splitSuffix}`
+    const key = weeklyDropGroupKey(dropItem)
     const previous = normalizedMap.get(key)
 
     if (!previous) {
@@ -706,7 +708,6 @@ export interface DropUsedRestoreTarget {
   recordedAt?: string
 }
 
-/** 드롭 지우기 되돌리기용 — 지우기 직전·직후의 아이템·기록·결산·보관함 */
 /** 결산 묶음을 찾는 값 (저장된 묶음의 캐릭터·아이템·파티 인원·보관함 구분) */
 export interface SettledDropUnitSource {
   characterId: string
@@ -731,13 +732,6 @@ export interface SettledDropUnitTarget {
   splitExcluded?: boolean
   distributions?: DropPartyDistribution[]
   memo?: string
-}
-
-export interface DropUndoSnapshot {
-  items: DropItem[]
-  records: DropRecord[]
-  history: WeeklyIncomeRecord[]
-  storage: DropStorageItem[]
 }
 
 interface DropState {
@@ -861,7 +855,7 @@ interface DropState {
   removeCharacterEntries: (characterId: string) => Promise<void>
   removeRecord: (id: string) => Promise<void>
   captureUndoSnapshot: () => DropUndoSnapshot
-  /** 지금 상태가 after 그대로일 때만(그 사이 다른 변경이 없을 때) before로 되돌린다 */
+  /** before → after로 바뀐 것만 되돌린다 (그 뒤 다른 변경은 남긴다). 같은 것이 또 바뀌었으면 false */
   restoreUndoSnapshot: (before: DropUndoSnapshot, after: DropUndoSnapshot) => Promise<boolean>
   clearWeekRecords: (weekKey: string) => Promise<void>
   toggleRecordDistribution: (recordId: string, memberName: string) => Promise<void>
@@ -920,6 +914,8 @@ export const useDropStore = create<DropState>((set, get) => ({
 
     const validItemIds = new Set(migratedItems.map((item) => item.id))
     const validCharacterIds = new Set(characters.map((character) => character.id))
+    // 백업 등으로 돌아온 캐릭터는 다시 되돌릴 수 있다
+    validCharacterIds.forEach((id) => removedCharacterIds.delete(id))
     const normalizedCharacterIdByName = new Map(
       characters
         .map((character) => [normalizeOptionalText(character.name), character.id] as const)
@@ -1643,6 +1639,7 @@ export const useDropStore = create<DropState>((set, get) => ({
   },
 
   removeCharacterEntries: async (characterId) => {
+    removedCharacterIds.add(characterId)
     assertLoaded(get().loaded)
     const records = get().records.filter((record) => record.characterId !== characterId)
     const storage = get().storage.filter((entry) => entry.characterId !== characterId)
@@ -1676,32 +1673,16 @@ export const useDropStore = create<DropState>((set, get) => ({
 
   restoreUndoSnapshot: async (before, after) => {
     assertLoaded(get().loaded)
-    const { items, records, history, storage } = get()
-    if (
-      items !== after.items ||
-      records !== after.records ||
-      history !== after.history ||
-      storage !== after.storage
-    ) {
-      return false
-    }
+    const current = get().captureUndoSnapshot()
+    const reverted = revertDropChange(before, after, current, removedCharacterIds)
+    if (!reverted) return false
+    const { items, records, history, storage } = reverted
     await commitDropState(
       set,
       get,
-      {
-        items: before.items,
-        records: before.records,
-        history: before.history,
-        storage: before.storage
-      },
+      { items, records, history, storage },
       // 아이템은 지우기로 바뀐 경우(아이템 삭제)에만 함께 저장한다
-      () =>
-        persistDropState(
-          before.records,
-          before.history,
-          before.items === after.items ? undefined : before.items,
-          before.storage
-        )
+      () => persistDropState(records, history, items === current.items ? undefined : items, storage)
     )
     return true
   },
@@ -2637,3 +2618,22 @@ async function mutateSettledDropDistributions(
 
 // 이 창에서 드롭 기록·결산·보관함을 바꿨는지 (불러오기가 늦게 도착한 옛 목록으로 덮지 않게)
 const dropLoadGuard = createLoadGuard(useDropStore)
+
+/**
+ * 드롭 자료를 한 번 바꾸고 그 변경만 되돌리는 함수를 함께 돌려준다 (바뀐 것이 없으면 undo는 null).
+ * 스토어는 저장을 기다리기 전에 상태부터 바꾸므로 바로 잡는다 — 저장하는 사이 누른 다른 변경이 섞이지 않는다
+ */
+export async function runUndoableDropChange<T>(
+  change: () => Promise<T>
+): Promise<{ result: T; undo: (() => Promise<boolean>) | null }> {
+  const { captureUndoSnapshot, restoreUndoSnapshot } = useDropStore.getState()
+  const before = captureUndoSnapshot()
+  const pending = change()
+  let after = captureUndoSnapshot()
+  const result = await pending
+  if (isSameValue(before, after)) after = captureUndoSnapshot()
+  return {
+    result,
+    undo: isSameValue(before, after) ? null : () => restoreUndoSnapshot(before, after)
+  }
+}

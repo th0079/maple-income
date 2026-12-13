@@ -2,7 +2,7 @@ import { apiCalls, resetFakeWindow, setVirtualNow, stubApi } from '../test/fakeW
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DropRecord, DropStorageItem, WeeklyIncomeRecord } from '@shared/types'
 import { buildWeekDropDetails } from '../utils/dropAnalytics'
-import { useDropStore } from './dropStore'
+import { runUndoableDropChange, useDropStore } from './dropStore'
 
 // 가상 시각 KST 2026-10-18(일) 12:00 → 이번 주차는 2026-10-15
 const NOW = '2026-10-18T03:00:00.000Z'
@@ -875,7 +875,7 @@ describe('드롭 기록 지우기 되돌리기', () => {
     ])
   })
 
-  it('그 사이 다른 기록이 바뀌었으면 덮어쓰지 않는다', async () => {
+  it('그 사이 추가한 다른 기록은 두고 지운 기록만 되돌린다', async () => {
     await loadStore()
     await state().addToStorage('char', 'belt', CURRENT_WEEK, 1)
     const before = state().captureUndoSnapshot()
@@ -883,8 +883,70 @@ describe('드롭 기록 지우기 되돌리기', () => {
     const after = state().captureUndoSnapshot()
     await state().addToStorage('char', 'belt', CURRENT_WEEK, 1)
 
-    expect(await state().restoreUndoSnapshot(before, after)).toBe(false)
-    expect(state().records).toHaveLength(1)
-    expect(state().records[0].id).not.toBe(before.records[0].id)
+    const addedId = state().records[0].id
+    expect(await state().restoreUndoSnapshot(before, after)).toBe(true)
+    expect(
+      state()
+        .records.map((record) => record.id)
+        .sort()
+    ).toEqual([before.records[0].id, addedId].sort())
+    expect(state().storage).toHaveLength(2)
+  })
+
+  it('되돌릴 기록의 아이템이 그 사이 지워졌으면 되돌리지 않는다', async () => {
+    await loadStore()
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 1)
+    const { undo } = await runUndoableDropChange(() => state().removeRecord(state().records[0].id))
+    await state().removeItem('belt')
+    expect(await undo?.()).toBe(false)
+    expect(state().records).toHaveLength(0)
+  })
+
+  it('저장을 기다리는 사이 생긴 다른 변경은 되돌리기에 섞이지 않는다', async () => {
+    await loadStore()
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 1)
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 1)
+    const [first, second] = state().storage.map((entry) => entry.id)
+    const removingFirst = runUndoableDropChange(() => state().removeFromStorage(first))
+    const removingSecond = runUndoableDropChange(() => state().removeFromStorage(second))
+    const { undo } = await removingFirst
+    await removingSecond
+    expect(state().storage).toHaveLength(0)
+    expect(await undo?.()).toBe(true)
+    expect(state().storage.map((entry) => entry.id)).toEqual([first])
+  })
+
+  it('그 사이 캐릭터를 지웠으면 그 캐릭터의 보관함 아이템을 되살리지 않는다', async () => {
+    await loadStore()
+    await state().addToStorage('gone', 'belt', CURRENT_WEEK, 1)
+    const { undo } = await runUndoableDropChange(() =>
+      state().removeFromStorage(state().storage[0].id)
+    )
+    await state().removeCharacterEntries('gone')
+    expect(await undo?.()).toBe(false)
+    expect(state().storage).toHaveLength(0)
+  })
+
+  it('판매를 취소하고 다른 아이템을 보관한 뒤 되돌리면 판매 기록만 돌아온다', async () => {
+    await loadStore()
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 1)
+    await state().sellFromStorage(state().storage[0].id, {
+      salePrice: 1_000,
+      netProceeds: 950,
+      partySize: 1
+    })
+    const soldId = state().records[0].id
+    const { undo } = await runUndoableDropChange(() => state().cancelStorageSale(soldId))
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 1)
+    expect(state().storage).toHaveLength(2)
+    expect(await undo?.()).toBe(true)
+    expect(state().records.find((record) => record.id === soldId)?.storage).toBe('sold')
+    expect(state().storage).toHaveLength(1)
+    expect(state().storage[0].acquisitionRecordId).not.toBe(soldId)
+  })
+
+  it('바뀐 것이 없으면 되돌리기를 주지 않는다', async () => {
+    await loadStore()
+    expect((await runUndoableDropChange(() => state().removeFromStorage('없음'))).undo).toBeNull()
   })
 })

@@ -153,15 +153,18 @@ describe('가계부 지우기 되돌리기', () => {
     expect(saves.at(-1)?.args[0]).toEqual([manualEntry, linkedEntry])
   })
 
-  it('그 사이 다른 항목이 바뀌었으면 덮어쓰지 않는다', async () => {
+  it('그 사이 다른 항목이 바뀌었으면 그 변경은 두고 지운 항목만 되돌린다', async () => {
     const before = useLedgerStore.getState().entries
     await useLedgerStore.getState().removeEntry(manualEntry.id)
     const after = useLedgerStore.getState().entries
     await useLedgerStore.getState().addEntry('income', '기타', 1_000)
 
-    expect(await useLedgerStore.getState().restoreEntries(before, after)).toBe(false)
-    expect(useLedgerStore.getState().entries).toHaveLength(2)
-    expect(useLedgerStore.getState().entries.some((e) => e.id === manualEntry.id)).toBe(false)
+    const added = useLedgerStore.getState().entries.find((e) => e.amount === 1_000)
+    expect(await useLedgerStore.getState().restoreEntries(before, after)).toBe(true)
+    expect(useLedgerStore.getState().entries).toHaveLength(3)
+    expect(useLedgerStore.getState().entries).toEqual(
+      expect.arrayContaining([manualEntry, linkedEntry, added])
+    )
   })
 })
 

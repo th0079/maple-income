@@ -366,8 +366,9 @@ export default function SpecGoalTab(): React.JSX.Element {
     if (editingId === id) resetForm()
     try {
       const before = useNotesStore.getState().data
-      await removeSpecGoal(id)
+      const removing = removeSpecGoal(id)
       const after = useNotesStore.getState().data
+      await removing
       if (target && after !== before) {
         notifyUndoable(`${target.title} 삭제`, () => restoreNotesData(before, after))
       }

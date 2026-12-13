@@ -404,8 +404,9 @@ export default function EquipmentNoteTab(): React.JSX.Element {
     if (renamingId === snap.id) setRenamingId(null)
     try {
       const before = useNotesStore.getState().data
-      await removeEquipmentSnapshot(snap.id)
+      const removing = removeEquipmentSnapshot(snap.id)
       const after = useNotesStore.getState().data
+      await removing
       if (after !== before) {
         notifyUndoable(`${snap.name} 삭제`, () => restoreNotesData(before, after))
       }

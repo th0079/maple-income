@@ -510,8 +510,9 @@ export default function BossClearTimeTab(): React.JSX.Element {
     if (editingId === id) resetForm()
     try {
       const before = useNotesStore.getState().data
-      await removeBossClearTime(id)
+      const removing = removeBossClearTime(id)
       const after = useNotesStore.getState().data
+      await removing
       if (target && after !== before) {
         notifyUndoable(`${target.bossName} ${target.difficulty} 기록 삭제`, () =>
           restoreNotesData(before, after)

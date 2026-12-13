@@ -412,17 +412,18 @@ describe('notesStore', () => {
       bosses: updatedBosses
     })
 
-    // 삭제 후 스냅샷이 그대로면 되돌리기 성공, 중간 변경이 있으면 거부
+    // 다른 항목이 바뀌어도 지운 것만 되돌리고, 되돌린 항목이 이미 있으면 거부
     const before = state().data
     await state().removeBossParty(party.id)
     const after = state().data
     expect(after.bossParties).toHaveLength(0)
 
+    await state().addNote({ title: '중간 변경' })
     const restored = await state().restoreNotesData(before, after)
     expect(restored).toBe(true)
     expect(state().data.bossParties).toHaveLength(1)
+    expect(state().data.notes).toHaveLength(1)
 
-    await state().addNote({ title: '중간 변경' })
     const rejected = await state().restoreNotesData(before, after)
     expect(rejected).toBe(false)
     expect(state().data.notes).toHaveLength(1)

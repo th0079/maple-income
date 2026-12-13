@@ -242,8 +242,9 @@ export default function FreeNotesTab(): React.JSX.Element {
     setConfirmingDeleteId(null)
     try {
       const before = useNotesStore.getState().data
-      await removeNote(id)
+      const removing = removeNote(id)
       const after = useNotesStore.getState().data
+      await removing
       if (target && after !== before) {
         notifyUndoable(`${target.title} 삭제`, () => restoreNotesData(before, after))
       }

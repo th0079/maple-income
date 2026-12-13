@@ -151,8 +151,9 @@ export default function LinksTab(): React.JSX.Element {
     if (editingId === link.id) resetForm()
     try {
       const before = useNotesStore.getState().data
-      await removeLink(link.id)
+      const removing = removeLink(link.id)
       const after = useNotesStore.getState().data
+      await removing
       if (after !== before) {
         notifyUndoable(`${link.title} 삭제`, () => restoreNotesData(before, after))
       }

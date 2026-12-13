@@ -9,6 +9,7 @@ import {
   CUBE_CATALOG,
   CUBE_PRICE_GROUPS,
   areCubePricesEqual,
+  revertCubePrices,
   collectExtraCubeNames,
   normalizeCubePrices,
   resolveCubeCatalogKey,
@@ -140,9 +141,12 @@ export default function CubePriceModal({
           afterCount === 0
             ? '큐브 가격 초기화'
             : `큐브 가격 저장 · ${afterCount.toLocaleString()}종`
+        const saved = useSettingsStore.getState().cubePrices
         notifyUndoable(message, async () => {
-          if (!areCubePricesEqual(useSettingsStore.getState().cubePrices, after)) return false
-          await useSettingsStore.getState().setCubePrices(before)
+          const store = useSettingsStore.getState()
+          const prices = revertCubePrices(before, saved, store.cubePrices)
+          if (!prices) return false
+          await store.setCubePrices(prices)
           return true
         })
       } else {

@@ -7,6 +7,7 @@ import { assertLoaded } from './storeGuards'
 import { createLedgerEntry, useLedgerStore } from './ledgerStore'
 import { reportQuestAction } from './progressStore'
 import { formatDuration } from '../utils/dateInput'
+import { revertListChange } from '../utils/undoMerge'
 
 /** 구버전(비약 종류 기반) 기록 호환: durationMinutes가 없으면 potionType으로부터 유추한다 */
 const LEGACY_POTION_TYPE_MINUTES: Record<string, number> = { '2hour': 120, '30min': 30 }
@@ -57,7 +58,7 @@ interface PotionSessionState {
   removeEntry: (id: string) => Promise<void>
   /** 사냥 기록 지우기 되돌리기 — 지우기 직전·직후의 사냥 기록·가계부 */
   captureUndoSnapshot: () => PotionSessionUndoSnapshot
-  /** 사냥 기록·가계부가 모두 after 그대로일 때만(그 사이 다른 변경이 없을 때) before로 되돌린다 */
+  /** before → after로 바뀐 사냥 기록·가계부만 되돌린다 (그 뒤 다른 변경은 남긴다). 같은 항목이 또 바뀌었으면 false */
   restoreUndoSnapshot: (
     before: PotionSessionUndoSnapshot,
     after: PotionSessionUndoSnapshot
@@ -72,6 +73,20 @@ async function savePotionSessionPatch(patch: PotionSessionStatePatch): Promise<v
   const saved = await storeApi.patchPotionSessionState(patch)
   usePotionSessionStore.setState({ entries: saved.potionSessionEntries.map(normalizeEntry) })
   useLedgerStore.setState({ entries: saved.ledgerEntries })
+}
+
+/** 사냥 기록 하나와 이어진 가계부 항목만 뺀 상태 ([되돌리기]에 저장하는 사이 바뀐 다른 항목이 섞이지 않게) */
+export function withoutPotionSession(
+  snapshot: PotionSessionUndoSnapshot,
+  sessionId: string
+): PotionSessionUndoSnapshot {
+  const ledgerEntryId = snapshot.entries.find((entry) => entry.id === sessionId)?.ledgerEntryId
+  return {
+    entries: snapshot.entries.filter((entry) => entry.id !== sessionId),
+    ledgerEntries: snapshot.ledgerEntries.filter(
+      (entry) => ledgerEntryId === undefined || entry.id !== ledgerEntryId
+    )
+  }
 }
 
 export const usePotionSessionStore = create<PotionSessionState>((set, get) => ({
@@ -182,15 +197,22 @@ export const usePotionSessionStore = create<PotionSessionState>((set, get) => ({
 
   restoreUndoSnapshot: async (before, after) => {
     assertLoaded(get().loaded, useLedgerStore.getState().loaded)
-    if (
-      get().entries !== after.entries ||
-      useLedgerStore.getState().entries !== after.ledgerEntries
-    ) {
-      return false
-    }
-    await storeApi.setPotionSessionState(before.entries, before.ledgerEntries)
-    set({ entries: before.entries })
-    useLedgerStore.setState({ entries: before.ledgerEntries })
+    const entries = revertListChange(
+      before.entries,
+      after.entries,
+      get().entries,
+      (entry) => entry.id
+    )
+    const ledgerEntries = revertListChange(
+      before.ledgerEntries,
+      after.ledgerEntries,
+      useLedgerStore.getState().entries,
+      (entry) => entry.id
+    )
+    if (!entries || !ledgerEntries) return false
+    await storeApi.setPotionSessionState(entries, ledgerEntries)
+    set({ entries })
+    useLedgerStore.setState({ entries: ledgerEntries })
     return true
   }
 }))

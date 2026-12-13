@@ -96,7 +96,7 @@ describe('사냥 기록 지우기 되돌리기', () => {
     expect(last?.args).toEqual([before.entries, before.ledgerEntries])
   })
 
-  it('그 사이 가계부가 바뀌었으면 덮어쓰지 않는다', async () => {
+  it('그 사이 가계부가 바뀌었으면 그 변경은 두고 지운 사냥 기록만 되돌린다', async () => {
     const store = usePotionSessionStore.getState()
     await store.addEntry(60, 5_000_000, 0, 'char', undefined, '2026-10-03T12:00:00.000Z')
     const before = store.captureUndoSnapshot()
@@ -104,7 +104,11 @@ describe('사냥 기록 지우기 되돌리기', () => {
     const after = store.captureUndoSnapshot()
     await useLedgerStore.getState().addEntry('income', '기타', 1_000)
 
-    expect(await store.restoreUndoSnapshot(before, after)).toBe(false)
-    expect(usePotionSessionStore.getState().entries).toEqual([])
+    expect(await store.restoreUndoSnapshot(before, after)).toBe(true)
+    expect(usePotionSessionStore.getState().entries).toEqual(before.entries)
+    const ledger = useLedgerStore.getState().entries
+    expect(ledger).toHaveLength(before.ledgerEntries.length + 1)
+    expect(ledger).toEqual(expect.arrayContaining(before.ledgerEntries))
+    expect(ledger.some((entry) => entry.amount === 1_000)).toBe(true)
   })
 })

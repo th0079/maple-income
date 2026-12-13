@@ -172,7 +172,7 @@ module.exports = async function dropSummary(h) {
   // ── 1-1. 통계 카드: 이번 주 안대(45억, 수수료 5%) + 마도서(3인, 판매 금액 없음) ──────────
   const statsText = await h.evaluate(`(() => {
     const card = (title) => [...document.querySelectorAll('p')].find((el) => el.textContent.trim() === title)?.closest('.rounded-2xl')?.innerText ?? null
-    return { net: card('기간 총 실수령액'), count: card('정산 완료 건수'), top: card('최고 수익 아이템') }
+    return { net: card('기간 총 실수령액'), count: card('수익 등록 건수'), top: card('최고 수익 아이템') }
   })()`)
   h.check(
     'I1b 기간 총 실수령액 46.55억 (판매가·수수료는 카드에 넣지 않는다)',
