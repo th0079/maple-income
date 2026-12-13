@@ -425,6 +425,7 @@ export default function CharacterSpec({
               worldClassRanking={specData.worldClassRanking}
               character={selectedChar}
               union={specData.union}
+              unionArtifact={specData.unionArtifact}
               otherStat={specData.otherStat}
             />
           ) : null}

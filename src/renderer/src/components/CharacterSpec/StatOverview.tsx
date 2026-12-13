@@ -6,11 +6,13 @@ import type {
   CharacterStatResponse,
   OtherStatResponse,
   OverallRankingResponse,
+  UnionArtifactResponse,
   UnionResponse
 } from '@shared/types'
 import { formatCssUrl, getCharacterBackgroundImageUrl } from '../../utils/characterBackground'
 import WorldIcon from '../Common/WorldIcon'
 import { combatPowerTier } from '../../utils/combatPowerTier'
+import { COOLDOWN_SKIP_STAT, restoreCooldownSkipDecimal } from '../../utils/cooldownSkipStat'
 import { toOtherStatGroups } from '../../utils/otherStat'
 
 interface Props {
@@ -23,6 +25,7 @@ interface Props {
   worldClassRanking: OverallRankingResponse | null
   character: Character | null
   union?: UnionResponse | null
+  unionArtifact?: UnionArtifactResponse | null
   otherStat?: OtherStatResponse | null
 }
 
@@ -230,6 +233,7 @@ export default function StatOverview({
   worldClassRanking,
   character,
   union,
+  unionArtifact,
   otherStat
 }: Props): React.JSX.Element {
   if (!data) {
@@ -242,6 +246,10 @@ export default function StatOverview({
 
   const isChallengers = character?.worldName?.includes('챌린저스') ?? false
   const statMap = new Map((data.final_stat ?? []).map((stat) => [stat.stat_name, stat.stat_value]))
+  const cooldownSkip = statMap.get(COOLDOWN_SKIP_STAT)
+  if (cooldownSkip != null) {
+    statMap.set(COOLDOWN_SKIP_STAT, restoreCooldownSkipDecimal(cooldownSkip, unionArtifact))
+  }
   const combatPower = statMap.get('전투력') ?? '0'
   const cpNum = Number(String(combatPower).replace(/,/g, ''))
   const className = basic?.character_class ?? data.character_class ?? character?.className ?? null
