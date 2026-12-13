@@ -248,6 +248,11 @@ export interface DropStorageItem {
   memo?: string
   /** 획득 기록(DropRecord) id. 결산 전 기록을 지우면 보관함에서도 함께 지운다 */
   acquisitionRecordId?: string
+  /** 파티 분배 기준 금액 (수수료 차감 전). 정산 목록이 있을 때만 남기고 수익에는 넣지 않는다 */
+  salePrice?: number
+  feeRate?: number
+  /** 보관 중인 파티 드롭의 파티원별 분배 정산. 획득 기록에는 두지 않고 아이템마다 따로 둔다 */
+  distributions?: DropPartyDistribution[]
 }
 
 export interface WeeklyIncomeDropItem {

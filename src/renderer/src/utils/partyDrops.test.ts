@@ -10,6 +10,7 @@ import {
   applyPartyWeightOverrides,
   buildFallbackDistributions,
   buildInitialDistributions,
+  deriveStoredWeightOverrides,
   deriveWeightOverrides,
   getAdjustablePartyMembers,
   getSellerShareMember,
@@ -26,7 +27,8 @@ import {
   summarizePartyDrops,
   supportsDropDistributions,
   syncDistributionsWithSplit,
-  toggleDistributionSettled
+  toggleDistributionSettled,
+  withoutDistributionAmounts
 } from './partyDrops'
 
 function makeParty(overrides: Partial<BossPartyMemo> = {}): BossPartyMemo {
@@ -48,6 +50,58 @@ function makeParty(overrides: Partial<BossPartyMemo> = {}): BossPartyMemo {
     ...overrides
   }
 }
+
+describe('보관한 파티 드롭의 배율 이어 쓰기', () => {
+  const OWN = [{ id: 'char-me', name: '나메이플' }]
+  const weighted = makeParty({
+    members: [{ name: '나메이플', shareWeight: 2 }, { name: '파티원A' }, { name: '파티원B' }]
+  })
+  const stored = (party: BossPartyMemo, salePrice: number, override = {}): DropStorageItem => {
+    const members = [
+      ...getAdjustablePartyMembers(party, OWN, 3, '나메이플'),
+      getSellerShareMember(party, OWN, 3, '나메이플')!
+    ]
+    return {
+      id: 's',
+      dropItemId: 'belt',
+      characterId: 'char-me',
+      acquiredAt: '2026-11-20T10:00:00.000Z',
+      weekKey: '2026-11-19',
+      partySize: 3,
+      partyId: party.id,
+      ...(salePrice > 0 && { salePrice, feeRate: 0.05 }),
+      distributions: buildInitialDistributions(
+        applyPartyWeightOverrides(party, members, override)!,
+        OWN,
+        '나메이플',
+        { salePrice, feeRate: 0.05, partySize: 3 }
+      )
+    }
+  }
+
+  it('보관할 때 바꾼 배율은 이어 쓰고, 파티 설정 그대로면 덮어쓰지 않는다', () => {
+    expect(deriveStoredWeightOverrides(stored(weighted, 1e9), weighted, OWN)).toEqual({})
+    const changed = stored(weighted, 1e9, { 파티원a: 3 })
+    expect(deriveStoredWeightOverrides(changed, weighted, OWN)).toEqual({ 파티원a: 3 })
+  })
+
+  it('금액 없이 보관했거나 파티원이 바뀌었거나 파티를 지웠으면 지금 파티 설정을 쓴다', () => {
+    expect(deriveStoredWeightOverrides(stored(weighted, 0), weighted, OWN)).toEqual({})
+    const replaced = makeParty({
+      members: [{ name: '나메이플', shareWeight: 2 }, { name: '파티원A' }, { name: '새파티원' }]
+    })
+    expect(deriveStoredWeightOverrides(stored(weighted, 1e9), replaced, OWN)).toEqual({})
+    expect(deriveStoredWeightOverrides(stored(weighted, 1e9), undefined, OWN)).toEqual({})
+  })
+
+  it('지운 파티의 목록은 이름과 정산 체크만 남긴다', () => {
+    const list = markAllDistributionsSettled(stored(weighted, 1e9).distributions!, true, 'T')
+    expect(withoutDistributionAmounts(list)).toEqual([
+      { memberName: '파티원A', settled: true, settledAt: 'T' },
+      { memberName: '파티원B', settled: true, settledAt: 'T' }
+    ])
+  })
+})
 
 describe('partyDrops', () => {
   it('파티 인원수 보정·드롭 폼 정렬·분배 정산 초기 목록과 계산기 라벨을 만든다', () => {
@@ -353,7 +407,7 @@ describe('partyDrops', () => {
     expect(supportsDropDistributions('sold')).toBe(true)
     expect(supportsDropDistributions('pastSale')).toBe(true)
     expect(supportsDropDistributions('used')).toBe(true)
-    expect(supportsDropDistributions('acquired')).toBe(false)
+    expect(supportsDropDistributions('acquired')).toBe(true)
     expect(supportsDropDistributions('soldLater')).toBe(false)
 
     expect(buildFallbackDistributions(1)).toEqual([])

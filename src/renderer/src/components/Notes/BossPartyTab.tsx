@@ -344,6 +344,8 @@ export default function BossPartyTab(): React.JSX.Element {
     items: dropItems,
     toggleRecordDistribution,
     setAllRecordDistributions,
+    toggleStorageDistribution,
+    setAllStorageDistributions,
     toggleSettledDropDistribution,
     setAllSettledDropDistributions
   } = useDropStore(
@@ -354,6 +356,8 @@ export default function BossPartyTab(): React.JSX.Element {
       items: state.items,
       toggleRecordDistribution: state.toggleRecordDistribution,
       setAllRecordDistributions: state.setAllRecordDistributions,
+      toggleStorageDistribution: state.toggleStorageDistribution,
+      setAllStorageDistributions: state.setAllStorageDistributions,
       toggleSettledDropDistribution: state.toggleSettledDropDistribution,
       setAllSettledDropDistributions: state.setAllSettledDropDistributions
     }))
@@ -689,6 +693,10 @@ export default function BossPartyTab(): React.JSX.Element {
   }
 
   const handleToggleDropDistribution = (entry: PartyDropEntry, memberName: string): void => {
+    if (entry.storageId) {
+      void toggleStorageDistribution(entry.storageId, memberName).catch(reportPersistError)
+      return
+    }
     if (entry.source === 'live') {
       void toggleRecordDistribution(entry.id, memberName).catch(reportPersistError)
       return
@@ -703,6 +711,10 @@ export default function BossPartyTab(): React.JSX.Element {
   }
 
   const handleSetAllDropDistributions = (entry: PartyDropEntry, settled: boolean): void => {
+    if (entry.storageId) {
+      void setAllStorageDistributions(entry.storageId, settled).catch(reportPersistError)
+      return
+    }
     if (entry.source === 'live') {
       void setAllRecordDistributions(entry.id, settled).catch(reportPersistError)
       return

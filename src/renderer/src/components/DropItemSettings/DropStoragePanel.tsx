@@ -7,6 +7,7 @@ import { useDropStore } from '../../stores/dropStore'
 import { useNotesStore } from '../../stores/notesStore'
 import { notifySuccess, notifyUndoable } from '../../stores/noticeStore'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
+import { reportPersistError } from '../../utils/errorReporting'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { formatMesoInput, parseMesoInput } from '../../utils/koreanNumber'
 import { feeOf } from '../../utils/partySplit'
@@ -18,20 +19,32 @@ import {
   buildFallbackDistributions,
   buildInitialDistributions,
   computePartyDropShare,
+  computePartyDropTradeSendAmount,
+  deriveStoredWeightOverrides,
   formatSharePercent,
   getAdjustablePartyMembers,
   getPartyMemberCountForDrop,
+  getPendingDistributionCount,
   getSellerShareMember,
   sortPartiesForDropForm,
+  withoutDistributionAmounts,
   type PartyWeightOverrides
 } from '../../utils/partyDrops'
+import PartyDistributionChecklist from './PartyDistributionChecklist'
 import PartyShareWeightEditor from './PartyShareWeightEditor'
 import { getNow } from '../../utils/resetTracker'
 import { useFreshIds } from '../../hooks/useFreshIds'
 import { useWorldScope } from '../../hooks/useWorldScope'
 import CharacterWorldTag from '../Common/CharacterWorldTag'
 import { scopeRecords } from '../../utils/worldScope'
-import { Button, Checkbox, FilterTabs, IconButton, type FilterTabOption } from '../../design-system'
+import {
+  Button,
+  Checkbox,
+  FilterTabs,
+  IconButton,
+  cx,
+  type FilterTabOption
+} from '../../design-system'
 
 type FeeRateString = '0.05' | '0.03'
 type UseFeeRateString = '0' | '0.03' | '0.05'
@@ -182,7 +195,13 @@ function StorageSaleDialog({
   const [partySize, setPartySize] = useState(Math.max(1, view.entry.partySize ?? 1))
   const [splitExcluded, setSplitExcluded] = useState(Boolean(view.entry.splitExcluded))
   /** 이번 분배에서만 바꾼 배율 (파티 설정은 그대로, 0이면 빠진다) */
-  const [weightOverrides, setWeightOverrides] = useState<PartyWeightOverrides>({})
+  const [weightOverrides, setWeightOverrides] = useState<PartyWeightOverrides>(() =>
+    deriveStoredWeightOverrides(
+      view.entry,
+      bossParties.find((party) => party.id === view.entry.partyId),
+      characters
+    )
+  )
   const [memo, setMemo] = useState(view.entry.memo ?? '')
   const [syncItemPrice, setSyncItemPrice] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -210,6 +229,16 @@ function StorageSaleDialog({
     (character) => character.id === view.entry.characterId
   )?.name
   const isSplitExcluded = partySize > 1 && splitExcluded
+  // 지운 파티의 아이템이면 보관할 때의 파티원·정산 체크를 이어 쓴다 (금액은 지금 입력한 값의 균등 분배)
+  const storedMembers =
+    !selectedParty &&
+    selectedPartyId !== '' &&
+    selectedPartyId === view.entry.partyId &&
+    partySize > 1 &&
+    partySize === view.entry.partySize &&
+    view.entry.distributions
+      ? withoutDistributionAmounts(view.entry.distributions)
+      : undefined
   const adjustable = splitExcluded
     ? []
     : getAdjustablePartyMembers(selectedParty, characters, partySize, sellerCharacterName)
@@ -251,7 +280,9 @@ function StorageSaleDialog({
               feeRate: numericFeeRate,
               partySize
             })
-          : undefined
+          : !isSplitExcluded
+            ? storedMembers
+            : undefined
       const resolvedPartyId = selectedParty
         ? selectedParty.id
         : selectedPartyId && selectedPartyId === view.entry.partyId
@@ -466,15 +497,26 @@ function StorageUseDialog({
   const consumeFromStorage = useDropStore((state) => state.consumeFromStorage)
   const characters = useCharacterStore((state) => state.characters)
   const bossParties = useNotesStore((state) => state.data.bossParties)
+  // 보관할 때 정한 기준 금액·수수료가 있으면 이어 쓴다
+  const basePrice = view.entry.salePrice ?? view.currentPrice
   const [priceInput, setPriceInput] = useState(
-    view.currentPrice > 0 ? formatMesoInput(String(view.currentPrice)) : ''
+    basePrice > 0 ? formatMesoInput(String(basePrice)) : ''
   )
-  const [feeRate, setFeeRate] = useState<UseFeeRateString>('0.05')
+  const [feeRate, setFeeRate] = useState<UseFeeRateString>(
+    USE_FEE_RATE_OPTIONS.find((option) => Number(option.value) === view.entry.feeRate)?.value ??
+      '0.05'
+  )
   const [selectedPartyId, setSelectedPartyId] = useState(view.entry.partyId ?? '')
   const [partySize, setPartySize] = useState(Math.max(1, view.entry.partySize ?? 1))
   const [splitExcluded, setSplitExcluded] = useState(Boolean(view.entry.splitExcluded))
   /** 이번 분배에서만 바꾼 배율 (파티 설정은 그대로, 0이면 빠진다) */
-  const [weightOverrides, setWeightOverrides] = useState<PartyWeightOverrides>({})
+  const [weightOverrides, setWeightOverrides] = useState<PartyWeightOverrides>(() =>
+    deriveStoredWeightOverrides(
+      view.entry,
+      bossParties.find((party) => party.id === view.entry.partyId),
+      characters
+    )
+  )
   const [usedMemo, setUsedMemo] = useState('')
   const [saving, setSaving] = useState(false)
   useEscapeToClose(onClose)
@@ -501,6 +543,16 @@ function StorageUseDialog({
     (character) => character.id === view.entry.characterId
   )?.name
   const isSplitExcluded = partySize > 1 && splitExcluded
+  // 지운 파티의 아이템이면 보관할 때의 파티원·정산 체크를 이어 쓴다 (금액은 지금 입력한 값의 균등 분배)
+  const storedMembers =
+    !selectedParty &&
+    selectedPartyId !== '' &&
+    selectedPartyId === view.entry.partyId &&
+    partySize > 1 &&
+    partySize === view.entry.partySize &&
+    view.entry.distributions
+      ? withoutDistributionAmounts(view.entry.distributions)
+      : undefined
   const adjustable = splitExcluded
     ? []
     : getAdjustablePartyMembers(selectedParty, characters, partySize, sellerCharacterName)
@@ -542,9 +594,7 @@ function StorageUseDialog({
               feeRate: numericFeeRate,
               partySize
             })
-          : salePrice > 0
-            ? buildFallbackDistributions(partySize)
-            : undefined
+          : (storedMembers ?? (salePrice > 0 ? buildFallbackDistributions(partySize) : undefined))
         : undefined
       const resolvedPartyId = selectedParty
         ? selectedParty.id
@@ -768,13 +818,17 @@ export default function DropStoragePanel({
     storage: allStorage,
     items,
     removeFromStorage,
-    updateStorageMemo
+    updateStorageMemo,
+    toggleStorageDistribution,
+    setAllStorageDistributions
   } = useDropStore(
     useShallow((state) => ({
       storage: state.storage,
       items: state.items,
       removeFromStorage: state.removeFromStorage,
-      updateStorageMemo: state.updateStorageMemo
+      updateStorageMemo: state.updateStorageMemo,
+      toggleStorageDistribution: state.toggleStorageDistribution,
+      setAllStorageDistributions: state.setAllStorageDistributions
     }))
   )
   // 월드 보기: 고른 월드에서 얻은 아이템만 보인다 (아이템은 월드를 옮길 수 없다)
@@ -873,13 +927,14 @@ export default function DropStoragePanel({
               <p className="text-xs">드롭 기록에서 [보관함 등록]으로 아이템을 넣을 수 있습니다.</p>
             </div>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+            <ul className="grid grid-flow-row-dense grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
               {views.map((view) => {
                 const selected = selectedId === view.entry.id
                 const action = pending?.id === view.entry.id ? pending.kind : null
-                return (
+                const distList = view.entry.distributions
+                const pendingDistCount = getPendingDistributionCount(distList)
+                const card = (
                   <li
-                    key={view.entry.id}
                     className={freshEntryIds.has(view.entry.id) ? 'animate-row-enter' : undefined}
                   >
                     <div
@@ -914,7 +969,7 @@ export default function DropStoragePanel({
                           </span>
                           {view.entry.partyTitle && (
                             <span
-                              className="mt-0.5 inline-block max-w-full truncate rounded-md bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300"
+                              className="mt-0.5 inline-block max-w-full truncate rounded-md bg-violet-500/15 align-middle px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300"
                               title={view.entry.partyTitle}
                             >
                               {view.entry.partyTitle}
@@ -923,6 +978,20 @@ export default function DropStoragePanel({
                           {view.entry.splitExcluded && (
                             <span className="mt-0.5 inline-block rounded-md bg-slate-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
                               분배 제외
+                            </span>
+                          )}
+                          {distList && (
+                            <span
+                              className={cx(
+                                'mt-0.5 ml-1 inline-block rounded-full align-middle px-2 py-0.5 text-[10px] font-semibold tabular-nums',
+                                pendingDistCount > 0
+                                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                                  : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                              )}
+                            >
+                              {pendingDistCount > 0
+                                ? `미정산 ${pendingDistCount}/${distList.length}`
+                                : '정산 완료'}
                             </span>
                           )}
                           {view.entry.memo && (
@@ -1043,6 +1112,38 @@ export default function DropStoragePanel({
                       )}
                     </div>
                   </li>
+                )
+                const { salePrice, feeRate } = view.entry
+                // 고른 카드의 정산 목록은 카드 줄 바로 아래에 한 줄로 펼친다 (뒤 카드가 빈자리를 채운다)
+                return (
+                  <React.Fragment key={view.entry.id}>
+                    {card}
+                    {selected && distList && (
+                      <li className="col-span-full overflow-hidden rounded-2xl border border-blue-400 dark:border-blue-500/70">
+                        <PartyDistributionChecklist
+                          distributions={distList}
+                          tradeSendAmount={computePartyDropTradeSendAmount(
+                            salePrice,
+                            feeRate,
+                            view.entry.partySize ?? 1
+                          )}
+                          partySize={view.entry.partySize}
+                          salePrice={salePrice}
+                          feeRate={feeRate}
+                          onToggleMember={(memberName) =>
+                            void toggleStorageDistribution(view.entry.id, memberName).catch(
+                              reportPersistError
+                            )
+                          }
+                          onToggleAll={(settled) =>
+                            void setAllStorageDistributions(view.entry.id, settled).catch(
+                              reportPersistError
+                            )
+                          }
+                        />
+                      </li>
+                    )}
+                  </React.Fragment>
                 )
               })}
             </ul>

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DropRecord, DropStorageItem, WeeklyIncomeRecord } from '@shared/types'
 import { resetFakeWindow, setVirtualNow, stubApi } from '../test/fakeWindow'
+import { buildWeeklySnapshot } from '../../../main/lib/weeklyReset'
+import { summarizePartyDrops } from '../utils/partyDrops'
 import { useDropStore } from './dropStore'
 
 const NOW = '2026-10-18T03:00:00.000Z'
@@ -166,7 +168,7 @@ describe('dropStore 파티 연동 및 분배 정산', () => {
     expect(state().history[0].dropItems?.[0].distributions?.[0].settled).toBe(false)
   })
 
-  it('결산 전·후 보관함 사용 시 정산 정보를 저장하고 보관함으로 복원 시 정산 필드를 정리한다', async () => {
+  it('결산 전·후 보관함 사용 시 정산 정보를 저장하고 보관함으로 복원하면 정산이 보관함 아이템으로 옮겨 간다', async () => {
     await loadStore({
       history: [
         {
@@ -247,6 +249,11 @@ describe('dropStore 파티 연동 및 분배 정산', () => {
     expect(restoredLive.feeRate).toBeUndefined()
     expect(restoredLive.distributions).toBeUndefined()
     expect(restoredLive.partyId).toBe('party-1')
+    expect(state().storage.find((item) => item.weekKey === CURRENT_WEEK)).toMatchObject({
+      salePrice: 15_0000_0000,
+      feeRate: 0,
+      distributions: [{ memberName: '파티원A', settled: true, sendAmount: 7_7000_0000 }]
+    })
 
     // 2. 결산된 주차 보관함 획득 → 파티 내 구매 사용 + 정산 체크 + 복원
     await state().consumeFromStorage('settled-s1', {
@@ -296,7 +303,292 @@ describe('dropStore 파티 연동 및 분배 정산', () => {
     expect(restoredSettled.feeRate).toBeUndefined()
     expect(restoredSettled.distributions).toBeUndefined()
     expect(restoredSettled.usedMemo).toBeUndefined()
-    expect(state().storage.some((item) => item.weekKey === PAST_WEEK)).toBe(true)
+    expect(state().storage.find((item) => item.weekKey === PAST_WEEK)).toMatchObject({
+      salePrice: 20_0000_0000,
+      feeRate: 0.05,
+      distributions: [{ memberName: '파티원A', settled: true }]
+    })
+  })
+
+  const PARTY = { partyId: 'party-1', partyTitle: '세렌 고정팟' }
+  const members = (
+    settledNames: string[] = []
+  ): { memberName: string; settled: boolean; sendAmount: number }[] =>
+    ['파티원A', '파티원B'].map((memberName) => ({
+      memberName,
+      settled: settledNames.includes(memberName),
+      sendAmount: 5_0000_0000
+    }))
+  const storeWithParty = (weekKey = CURRENT_WEEK, recordedAt = NOW): Promise<void> =>
+    state().addToStorage('char', 'belt', weekKey, 3, undefined, recordedAt, {
+      ...PARTY,
+      salePrice: 15_0000_0000,
+      feeRate: 0.05,
+      distributions: members()
+    })
+  const settledOf = (
+    source: Pick<DropStorageItem, 'distributions'> | undefined
+  ): boolean[] | undefined => source?.distributions?.map((item) => item.settled)
+  const sale = {
+    ...PARTY,
+    salePrice: 20_0000_0000,
+    feeRate: 0.05,
+    netProceeds: 18_0000_0000,
+    partySize: 3
+  }
+  const pastWeek = (): WeeklyIncomeRecord => ({
+    id: PAST_WEEK,
+    weekKey: PAST_WEEK,
+    weekEnd: '2026-10-14T15:00:00.000Z',
+    crystalIncome: 0,
+    dropIncome: 0,
+    characterIncomes: [],
+    dropItems: []
+  })
+
+  it('보관 중에도 정산을 체크하고, 같은 주에 팔거나 취소해도 체크가 이어진다 (수익은 0)', async () => {
+    await loadStore()
+    await storeWithParty()
+    const recordId = state().records[0].id
+    // 획득 기록에는 금액·정산을 남기지 않는다
+    expect(state().records[0]).toMatchObject({ storage: 'acquired', snapshotPrice: 0 })
+    expect(state().records[0].salePrice).toBeUndefined()
+    expect(state().records[0].distributions).toBeUndefined()
+    expect(state().storage[0]).toMatchObject({ salePrice: 15_0000_0000, feeRate: 0.05 })
+    const summary = summarizePartyDrops('party-1', state().records, [], state().storage, ITEMS)
+    expect(summary).toMatchObject({
+      pendingDistributionCount: 2,
+      acquisitionCount: 1,
+      soldCount: 0,
+      totalSaleAmount: 0,
+      totalMyShare: 0
+    })
+    expect(summary.entries).toHaveLength(1)
+    expect(summary.entries[0].storageId).toBe(state().storage[0].id)
+
+    await state().toggleStorageDistribution(state().storage[0].id, '파티원A')
+    await state().sellFromStorage(state().storage[0].id, { ...sale, distributions: members() })
+    expect(settledOf(state().records[0])).toEqual([true, false])
+
+    await state().toggleRecordDistribution(recordId, '파티원B')
+    await state().cancelStorageSale(recordId)
+    expect(state().records[0].distributions).toBeUndefined()
+    expect(state().storage[0].salePrice).toBe(15_0000_0000)
+    expect(settledOf(state().storage[0])).toEqual([true, true])
+
+    // 분배 제외로 팔았다가 취소해도 보관할 때의 정산이 돌아온다
+    await state().sellFromStorage(state().storage[0].id, { ...sale, splitExcluded: true })
+    expect(state().records[0].distributions).toBeUndefined()
+    await state().cancelStorageSale(recordId)
+    expect(settledOf(state().storage[0])).toEqual([true, true])
+    // 획득 기록에도 판매할 때의 분배 제외가 남지 않는다
+    expect(state().records[0].splitExcluded).toBeUndefined()
+  })
+
+  it('주간 초기화를 거쳐도 같은 아이템의 정산이 섞이지 않고, 팔고 취소해도 다른 아이템은 그대로다', async () => {
+    await loadStore({ history: [pastWeek()] })
+    await storeWithParty()
+    await storeWithParty()
+    const [first, second] = state().storage
+    await state().setAllStorageDistributions(second.id, true)
+
+    // 실제 주간 결산으로 두 획득 기록을 한 묶음으로 합친다
+    const settledWeek = buildWeeklySnapshot({
+      weekKey: CURRENT_WEEK,
+      nowIso: '2026-10-21T15:00:00.000Z',
+      characters: [],
+      dropItems: ITEMS,
+      dropRecords: state().records,
+      ledgerEntries: [],
+      timestamps: { lastDailyReset: NOW, lastWeeklyReset: NOW, lastMonthlyReset: NOW },
+      bossMap: new Map()
+    }).record
+    expect(settledWeek.dropIncome).toBe(0)
+    expect(settledWeek.dropItems).toHaveLength(1)
+    useDropStore.setState({ records: [], history: [settledWeek] })
+    setVirtualNow('2026-10-24T03:00:00.000Z')
+
+    expect(settledOf(state().storage[0])).toEqual([false, false])
+    expect(settledOf(state().storage[1])).toEqual([true, true])
+    const summary = summarizePartyDrops('party-1', [], state().history, state().storage, ITEMS)
+    expect(summary).toMatchObject({ pendingDistributionCount: 2, acquisitionCount: 2 })
+    expect(summary.entries.map((entry) => entry.storageId).sort()).toEqual(
+      [first.id, second.id].sort()
+    )
+
+    await state().sellFromStorage(first.id, { ...sale, distributions: members() })
+    const sold = state().records[0]
+    expect(sold.storage).toBe('pastSale')
+    expect(settledOf(sold)).toEqual([false, false])
+    await state().toggleStorageDistribution(second.id, '파티원A')
+    await state().cancelStorageSale(sold.id)
+    expect(settledOf(state().storage.find((item) => item.id === second.id))).toEqual([false, true])
+    expect(settledOf(state().storage.find((item) => item.id === first.id))).toEqual([false, false])
+  })
+
+  it('보관 중에 정산한 파티원은 사용 기록에서도 정산된 것으로 남고, 파티를 바꾸면 이어 가지 않는다', async () => {
+    await loadStore()
+    await storeWithParty()
+    await storeWithParty()
+    const [first, second] = state().storage
+    await state().setAllStorageDistributions(first.id, true)
+    await state().setAllStorageDistributions(second.id, true)
+    const use = { partySize: 3, salePrice: 15_0000_0000, distributions: members() }
+    await state().consumeFromStorage(first.id, { ...PARTY, ...use })
+    await state().consumeFromStorage(second.id, {
+      partyId: 'party-2',
+      partyTitle: '다른 파티',
+      ...use
+    })
+    expect(state().records.map(settledOf)).toEqual([
+      [true, true],
+      [false, false]
+    ])
+  })
+
+  it('결산 묶음이 합쳐질 때 한 건이라도 미정산이면 정산 완료로 보이지 않는다', async () => {
+    await loadStore({ history: [pastWeek()] })
+    await storeWithParty(PAST_WEEK, '2026-10-10T10:00:00.000Z')
+    await storeWithParty(PAST_WEEK, '2026-10-10T11:00:00.000Z')
+    const [first, second] = state().storage
+    await state().setAllStorageDistributions(second.id, true)
+    const use = { ...PARTY, partySize: 3, salePrice: 15_0000_0000, distributions: members() }
+    await state().consumeFromStorage(first.id, use)
+    await state().consumeFromStorage(second.id, use)
+    const used = state().history[0].dropItems?.find((item) => item.storage === 'used')
+    expect(used?.quantity).toBe(2)
+    expect(settledOf(used)).toEqual([false, false])
+  })
+
+  it('판매 기록의 분배 제외·파티를 바꾼 뒤 취소해도 보관함 정산이 인원과 맞게 남는다', async () => {
+    await loadStore()
+    await storeWithParty()
+    const recordId = state().records[0].id
+    await state().setAllStorageDistributions(state().storage[0].id, true)
+    const edit = { ...sale, characterId: 'char' }
+
+    await state().sellFromStorage(state().storage[0].id, {
+      ...sale,
+      distributions: members(['파티원A', '파티원B'])
+    })
+    await state().updateStorageSale(recordId, {
+      ...edit,
+      splitExcluded: true,
+      distributions: undefined
+    })
+    await state().updateStorageSale(recordId, {
+      ...edit,
+      splitExcluded: undefined,
+      distributions: members()
+    })
+    // 화면은 분배 제외를 풀 때 미정산 목록을 새로 만들어 넘긴다 — 정산한 체크는 이어진다
+    expect(settledOf(state().records[0])).toEqual([true, true])
+    await state().toggleRecordDistribution(recordId, '파티원B')
+    await state().cancelStorageSale(recordId)
+    expect(settledOf(state().storage[0])).toEqual([true, false])
+
+    // 4인 파티로 바꾼 뒤 취소하면 인원도 정산 목록과 같다
+    await state().sellFromStorage(state().storage[0].id, { ...sale, distributions: members() })
+    await state().updateStorageSale(recordId, {
+      ...edit,
+      partyId: 'party-2',
+      partyTitle: '4인팟',
+      partySize: 4,
+      distributions: [...members(), { memberName: '파티원C', settled: true }]
+    })
+    await state().cancelStorageSale(recordId)
+    expect(state().storage[0]).toMatchObject({ partyId: 'party-2', partySize: 4 })
+    expect(state().records[0]).toMatchObject({ partyId: 'party-2', partySize: 4 })
+    expect(settledOf(state().storage[0])).toEqual([false, false, true])
+  })
+
+  it('파티를 바꾸며 켠 분배 제외를 다시 꺼도 취소하면 바꾼 파티의 정산이 남는다', async () => {
+    await loadStore()
+    await storeWithParty()
+    const recordId = state().records[0].id
+    await state().sellFromStorage(state().storage[0].id, { ...sale, distributions: members() })
+    const edit = {
+      ...sale,
+      characterId: 'char',
+      partyId: 'party-2',
+      partyTitle: '4인팟',
+      partySize: 4
+    }
+    await state().updateStorageSale(recordId, {
+      ...edit,
+      splitExcluded: true,
+      distributions: undefined
+    })
+    await state().updateStorageSale(recordId, {
+      ...edit,
+      splitExcluded: undefined,
+      distributions: [...members(), { memberName: '파티원C', settled: false }]
+    })
+    expect(state().records[0].splitExcluded).toBeUndefined()
+    await state().cancelStorageSale(recordId)
+    expect(state().storage[0]).toMatchObject({ partyId: 'party-2', partySize: 4 })
+    expect(state().storage[0].splitExcluded).toBeUndefined()
+    expect(settledOf(state().storage[0])).toEqual([false, false, false])
+  })
+
+  it('결산한 주 획득의 판매에서 파티를 바꾼 뒤 취소하면 `판매됨` 묶음도 바꾼 파티의 보관으로 돌아온다', async () => {
+    await loadStore({ history: [pastWeek()] })
+    await storeWithParty(PAST_WEEK, '2026-10-10T10:00:00.000Z')
+    await state().sellFromStorage(state().storage[0].id, { ...sale, distributions: members() })
+    const soldId = state().records[0].id
+    await state().updateStorageSale(soldId, {
+      ...sale,
+      characterId: 'char',
+      partyId: 'party-2',
+      partyTitle: '다른 파티',
+      splitExcluded: undefined,
+      distributions: members()
+    })
+    await state().cancelStorageSale(soldId)
+    expect(state().history[0].dropItems).toHaveLength(1)
+    expect(state().history[0].dropItems?.[0]).toMatchObject({
+      storage: 'acquired',
+      quantity: 1,
+      totalPrice: 0,
+      partyId: 'party-2'
+    })
+    expect(
+      summarizePartyDrops('party-2', [], state().history, state().storage, ITEMS)
+    ).toMatchObject({ acquisitionCount: 1, storageCount: 1, pendingDistributionCount: 2 })
+  })
+
+  it('혼자 얻었거나 분배 제외·파티 미선택이면 보관함에 정산을 남기지 않는다', async () => {
+    await loadStore()
+    const settlement = { salePrice: 15_0000_0000, feeRate: 0.05, distributions: members() }
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 1, undefined, NOW, {
+      ...PARTY,
+      ...settlement
+    })
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 3, undefined, NOW, {
+      ...PARTY,
+      ...settlement,
+      splitExcluded: true
+    })
+    // 파티 없이 사용할 때 만든 임시 목록은 되돌려도 보관함에 남지 않는다
+    await state().addToStorage('char', 'belt', CURRENT_WEEK, 3, undefined, NOW)
+    await state().consumeFromStorage(state().storage[2].id, {
+      partySize: 3,
+      salePrice: 15_0000_0000,
+      distributions: [{ memberName: '파티원 2', settled: false }]
+    })
+    const used = state().records.find((record) => record.storage === 'used')!
+    await state().restoreFromUsed({
+      id: used.id,
+      weekKey: CURRENT_WEEK,
+      itemId: 'belt',
+      characterId: 'char',
+      partySize: 3
+    })
+    expect(state().storage).toHaveLength(3)
+    for (const entry of state().storage) {
+      expect(entry.distributions).toBeUndefined()
+      expect(entry.salePrice).toBeUndefined()
+    }
   })
 
   it('분배 제외 기록의 수익 등록·보관함 판매·보관함 사용 및 복원을 처리한다', async () => {
