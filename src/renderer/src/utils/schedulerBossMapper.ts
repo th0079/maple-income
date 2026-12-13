@@ -311,7 +311,8 @@ export function mapSchedulerBossesToEntries(
       clearedAt = existing!.clearedAt
     } else if (apiCleared) {
       clearState = 'cleared'
-      clearedAt = existing?.clearedAt ?? nowTimestamp
+      // 미처치인데 남아 있는 처치 시각은 지난 주기의 것이라 이어 쓰지 않는다
+      clearedAt = nowTimestamp
     }
     const isCleared = clearState !== 'pending'
 

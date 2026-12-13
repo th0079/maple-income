@@ -1,3 +1,4 @@
+import { powerMonitor } from 'electron'
 import {
   parseDesktopPreferencesPatch,
   parseReminderMessage,
@@ -22,6 +23,9 @@ export function registerDesktopHandlers(): void {
   applyTray(getDesktopPreferences().closeToTray)
 
   handleTrusted('desktop:get-preferences', (): DesktopPreferences => getDesktopPreferences())
+
+  // 마지막 키보드·마우스 입력 뒤 지난 시간(초) — 입력이 없었으면 자동 갱신의 남은 보스 확인을 건너뛴다
+  handleTrusted('desktop:get-idle-seconds', (): number => powerMonitor.getSystemIdleTime())
 
   // 노트 > 링크 모음의 사이트 아이콘 (https만, 사이트마다 파일 저장본 우선)
   handleTrusted('desktop:get-link-favicon', (_event, url: unknown) => getLinkFavicon(url))

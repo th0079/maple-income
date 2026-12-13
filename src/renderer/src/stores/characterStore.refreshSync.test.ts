@@ -1,6 +1,11 @@
 import { resetFakeWindow, setVirtualNow, stubApi } from '../test/fakeWindow'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Character, ResetTimestamps, SchedulerCharacterStateResponse } from '@shared/types'
+import type {
+  Character,
+  ResetTimestamps,
+  SchedulerBossContent,
+  SchedulerCharacterStateResponse
+} from '@shared/types'
 import { useCharacterStore } from './characterStore'
 
 const NOW = '2026-09-29T03:00:00.000Z'
@@ -205,5 +210,99 @@ describe('캐릭터 새로고침 및 스케줄러 동기화 상태 관리', () =
     useCharacterStore.setState({ isRefreshingCharacters: false, isSyncingSchedulers: true })
     const syncRes = await useCharacterStore.getState().syncAllAutoSchedulers()
     expect(syncRes).toEqual({ syncedCount: 0, failedCount: 0, totalCount: 0 })
+  })
+
+  it('syncPendingSchedulers는 보스가 남은 자동 캐릭터만 부르고, 보스가 바뀌었을 때만 저장한다', async () => {
+    const content = (name: string, complete: boolean): SchedulerBossContent => ({
+      content_name: name,
+      difficulty: 'hard',
+      cycle: 'bossWeekly',
+      list_order_no: 1,
+      registration_flag: 'true',
+      complete_flag: complete ? 'true' : 'false'
+    })
+    await loadWith([
+      testCharacter(),
+      testCharacter({ id: 'char-2', name: '팔라딘', ocid: 'ocid-2' }),
+      testCharacter({ id: 'char-3', name: '다크나이트', ocid: 'ocid-3', bossMode: 'manual' })
+    ])
+    const cleared = new Set(['ocid-2'])
+    const requested: string[] = []
+    stubApi('getSchedulerCharacterState', async (ocid) => {
+      requested.push(String(ocid))
+      return {
+        ...mockSchedulerResponse,
+        boss_contents: [content('스우', cleared.has(String(ocid)))]
+      }
+    })
+    await useCharacterStore.getState().syncAllAutoSchedulers()
+    expect(requested.sort()).toEqual(['ocid-1', 'ocid-2'])
+
+    let saveCount = 0
+    stubApi('setCharacters', () => {
+      saveCount += 1
+      return { applied: true }
+    })
+    requested.length = 0
+    setVirtualNow('2026-09-29T03:05:00.000Z')
+    const unchanged = await useCharacterStore.getState().syncPendingSchedulers()
+    expect(unchanged).toEqual({ syncedCount: 1, failedCount: 0, totalCount: 1 })
+    expect(requested).toEqual(['ocid-1'])
+    expect(saveCount).toBe(0)
+    expect(useCharacterStore.getState().characters[0].lastSchedulerSyncedAt).toBe(
+      '2026-09-29T03:05:00.000Z'
+    )
+
+    cleared.add('ocid-1')
+    setVirtualNow('2026-09-29T03:10:00.000Z')
+    await useCharacterStore.getState().syncPendingSchedulers()
+    expect(saveCount).toBe(1)
+    expect(useCharacterStore.getState().characters[0].bosses[0]).toMatchObject({
+      isCleared: true,
+      clearedAt: '2026-09-29T03:10:00.000Z'
+    })
+
+    // 남은 보스가 없으면 부르지 않는다
+    requested.length = 0
+    await useCharacterStore.getState().syncPendingSchedulers()
+    expect(requested).toEqual([])
+  })
+
+  it('응답이 자정을 넘겨 오면 보낸 날의 처치로 남긴다', async () => {
+    setVirtualNow('2026-09-29T14:59:50.000Z') // 화요일 23:59:50 KST
+    await loadWith([testCharacter()])
+    stubApi('getSchedulerCharacterState', async () => {
+      setVirtualNow('2026-09-29T15:00:05.000Z')
+      return {
+        ...mockSchedulerResponse,
+        boss_contents: [
+          {
+            content_name: '스우',
+            difficulty: 'hard',
+            cycle: 'bossWeekly',
+            list_order_no: 1,
+            registration_flag: 'true',
+            complete_flag: 'true'
+          }
+        ]
+      }
+    })
+    await useCharacterStore.getState().syncAllAutoSchedulers()
+    expect(useCharacterStore.getState().characters[0].bosses[0]).toMatchObject({
+      isCleared: true,
+      clearedAt: '2026-09-29T14:59:50.000Z'
+    })
+  })
+
+  it('응답이 주간 초기화를 넘겨 오면 새 주 처치로 남기지 않고 버린다', async () => {
+    setVirtualNow('2026-09-30T14:59:50.000Z') // 수요일 23:59:50 KST
+    await loadWith([testCharacter()])
+    stubApi('getSchedulerCharacterState', async () => {
+      setVirtualNow('2026-09-30T15:00:05.000Z')
+      return mockSchedulerResponse
+    })
+    const result = await useCharacterStore.getState().syncAllAutoSchedulers()
+    expect(result).toEqual({ syncedCount: 0, failedCount: 1, totalCount: 1 })
+    expect(useCharacterStore.getState().characters[0].bosses).toEqual([])
   })
 })
