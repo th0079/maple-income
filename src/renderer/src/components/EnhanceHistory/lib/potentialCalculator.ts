@@ -289,10 +289,31 @@ export function matchEquipmentOptionToTable(
   return matched?.name ?? null
 }
 
+/** 목표로 고르는 옵션 — 자주 쓰는 옵션 또는 그 밖에 확률표에 나오는 옵션(`num|이름|부호|단위` 수치, `exact|이름` 수치 없음) */
+export type PotentialTargetKey = PotentialStatKey | `num|${string}` | `exact|${string}`
+
+export interface PotentialTargetOption {
+  key: PotentialTargetKey
+  label: string
+  unit: string
+  /** 최소값을 정할 수 있는지 (쓸만한 스킬 등은 나왔는지만 본다) */
+  hasValue: boolean
+}
+
 export interface PotentialOptionCondition {
-  key: PotentialStatKey
-  /** 세 줄 합계가 이 값 이상 */
+  key: PotentialTargetKey
+  /** 이 값 이상 */
   min: number
+}
+
+/** 최소값을 정하지 않은 조건 — 값과 상관없이 그 옵션이 나오면 된다 */
+export const ANY_VALUE_MIN = 1e-6
+
+/** 메이플 옥션의 잠재능력 검색처럼 거는 조건 묶음. 안의 조건은 모두 채워야 한다 */
+export interface PotentialTargetGroup {
+  /** 합산 — true면 조건마다 세 줄 합계, false면 조건마다 서로 다른 한 줄이 최소값 이상 */
+  sum: boolean
+  conditions: readonly PotentialOptionCondition[]
 }
 
 export interface PotentialOptionProbabilityOptions {
@@ -304,17 +325,11 @@ export interface PotentialOptionProbabilityOptions {
 
 const SUM_EPSILON = 1e-9
 const MAIN_STATS = new Set(['STR', 'DEX', 'INT', 'LUK'])
-const PER_LEVEL_OPTION_PATTERN = /^캐릭터 기준 (\d+)레벨 당 (.+?)\s+\+(\d+(?:\.\d+)?)$/
 const NUMERIC_OPTION_PATTERN = /^(.+?)\s+([+-])(\d+(?:\.\d+)?)(%|초)?$/
 
 interface CompiledTarget {
   min: number
   getContribution: (name: string) => number
-}
-
-interface ParsedLineOption {
-  featureKey: string
-  getContribution: (candidateName: string) => number
 }
 
 function parseNumericOption(
@@ -332,111 +347,158 @@ function parseNumericOption(
   }
 }
 
-function parsePerLevelOption(name: string): { stat: string; perLevelValue: number } | null {
-  const match = PER_LEVEL_OPTION_PATTERN.exec(name)
-  if (!match) return null
-  const step = Number(match[1])
-  const value = Number(match[3])
-  if (!Number.isFinite(step) || step <= 0 || !Number.isFinite(value) || value <= 0) return null
-  return { stat: match[2], perLevelValue: value / step }
+/** 옵션 한 줄이 목표 옵션에 더하는 값 (해당 없으면 0, 수치 없는 옵션은 1) */
+export function getTargetContribution(name: string, key: PotentialTargetKey): number {
+  if (key.startsWith('exact|')) return name.trim() === key.slice('exact|'.length) ? 1 : 0
+  if (!key.startsWith('num|')) return getOptionContribution(name, key as PotentialStatKey)
+  const [, label, sign, unit] = key.split('|')
+  const parsed = parseNumericOption(name.trim())
+  if (!parsed || parsed.sign !== sign || parsed.unit !== unit) return 0
+  // 주스탯 고정 수치에는 올스탯 고정 수치도 더한다
+  const matched = parsed.label === label || (MAIN_STATS.has(label) && parsed.label === '올스탯')
+  return matched ? parsed.value : 0
 }
 
-/** 공식 확률표 옵션 문자열을 "이상" 비교용 종류·기여도 계산 함수로 바꾼다 */
-function parseLineOptionFeature(rawName: string): ParsedLineOption {
-  const name = rawName.trim()
-  const perLevel = parsePerLevelOption(name)
-  if (perLevel) {
-    return {
-      featureKey: `perLevel:${perLevel.stat}`,
-      getContribution: (candidateName) => {
-        const parsed = parsePerLevelOption(candidateName.trim())
-        return parsed && parsed.stat === perLevel.stat ? parsed.perLevelValue : 0
-      }
-    }
+/** 고른 옵션의 화면 표시 */
+export function describeTargetKey(key: PotentialTargetKey): PotentialTargetOption {
+  if (key.startsWith('exact|')) {
+    return { key, label: key.slice('exact|'.length), unit: '', hasValue: false }
   }
-
-  const numeric = parseNumericOption(name)
-  if (numeric) {
-    // 주스탯(STR/DEX/INT/LUK) % 및 고정 수치에는 같은 단위의 올스탯도 포함한다
-    if (
-      numeric.sign === '+' &&
-      MAIN_STATS.has(numeric.label) &&
-      (numeric.unit === '%' || numeric.unit === '')
-    ) {
-      return {
-        featureKey: `stat:${numeric.label}:${numeric.unit}`,
-        getContribution: (candidateName) => {
-          const parsed = parseNumericOption(candidateName.trim())
-          if (!parsed || parsed.sign !== '+' || parsed.unit !== numeric.unit) return 0
-          return parsed.label === numeric.label || parsed.label === '올스탯' ? parsed.value : 0
-        }
-      }
-    }
-    return {
-      featureKey: `num:${numeric.label}:${numeric.sign}:${numeric.unit}`,
-      getContribution: (candidateName) => {
-        const parsed = parseNumericOption(candidateName.trim())
-        if (
-          !parsed ||
-          parsed.label !== numeric.label ||
-          parsed.sign !== numeric.sign ||
-          parsed.unit !== numeric.unit
-        ) {
-          return 0
-        }
-        return parsed.value
-      }
-    }
+  if (key.startsWith('num|')) {
+    const [, label, , unit] = key.split('|')
+    return { key, label, unit, hasValue: true }
   }
-
-  return {
-    featureKey: `exact:${name}`,
-    getContribution: (candidateName) => (candidateName.trim() === name ? 1 : 0)
-  }
+  const option = POTENTIAL_TARGET_OPTIONS.find((candidate) => candidate.key === key)
+  return { key, label: option?.label ?? key, unit: option?.unit ?? '', hasValue: true }
 }
 
-function compileLineTargets(targetLines: readonly (string | null | undefined)[]): CompiledTarget[] {
-  const chosen = targetLines.map((line) => line?.trim() ?? '').filter((line) => line.length > 0)
-  if (chosen.length === 0) return []
-
-  // 선택한 줄들에서 고유한 옵션 종류를 모은 뒤, 각 종류의 목표 합계는 선택한 모든 줄의 기여도를 더해 계산한다
-  // (예: STR +12% · STR +9% · 올스탯 +9% → STR 30% 이상 & 올스탯 9% 이상으로 이중 계산을 막는다)
-  const features = new Map<string, ParsedLineOption>()
-  for (const name of chosen) {
-    const parsed = parseLineOptionFeature(name)
-    if (!features.has(parsed.featureKey)) {
-      features.set(parsed.featureKey, parsed)
-    }
-  }
-
-  return Array.from(features.values()).map((feature) => ({
-    min: chosen.reduce((sum, name) => sum + feature.getContribution(name), 0),
-    getContribution: feature.getContribution
-  }))
-}
-
-function evaluateTargetProbability(
-  table: PotentialOptionTable,
-  targets: readonly CompiledTarget[],
-  options?: PotentialOptionProbabilityOptions & {
-    /** 고정된 첫 번째 줄의 기여도를 목표 합계에 포함할지 (합계 목표: true, 줄별 목표: false) */
-    includeFixedFirstInSums?: boolean
-  }
-): number {
-  const active = targets.filter((target) => target.min > 0)
-  if (active.length === 0) return 1
-  const lines = table.lines.map((line) =>
-    line.map((option) => ({
-      rate: option.rate / 100,
-      limit: getLimitGroup(option.name),
-      contributions: active.map((target) => target.getContribution(option.name))
-    }))
+/** 확률표에 나오는 옵션만 고를 수 있게 모은다 — 자주 쓰는 옵션 먼저, 그다음 나머지 수치 옵션·수치 없는 옵션 */
+export function getAvailableTargetOptions(
+  lines: ReadonlyArray<readonly Pick<PotentialOptionCandidate, 'name'>[]>
+): PotentialTargetOption[] {
+  const names = [...new Set(lines.flatMap((line) => line.map((option) => option.name.trim())))]
+  const contributes = (name: string, key: PotentialStatKey): boolean =>
+    getOptionContribution(name, key) > 0
+  const common = POTENTIAL_TARGET_OPTIONS.filter((option) =>
+    names.some((name) => contributes(name, option.key))
   )
+  const others = new Set<PotentialTargetKey>()
+  for (const name of names) {
+    if (POTENTIAL_TARGET_OPTIONS.some((option) => contributes(name, option.key))) continue
+    const numeric = parseNumericOption(name)
+    others.add(numeric ? `num|${numeric.label}|${numeric.sign}|${numeric.unit}` : `exact|${name}`)
+  }
+  return [
+    ...common.map((option) => describeTargetKey(option.key)),
+    ...[...others]
+      .map(describeTargetKey)
+      .sort(
+        (a, b) =>
+          Number(b.hasValue) - Number(a.hasValue) ||
+          `${a.label} ${a.unit}`.localeCompare(`${b.label} ${b.unit}`, 'ko')
+      )
+  ]
+}
+
+interface CompiledGroup {
+  sum: boolean
+  /** 묶음의 조건이 기여값 배열(LineCandidate.contributions)에서 차지하는 자리 */
+  targets: ReadonlyArray<CompiledTarget & { index: number }>
+}
+
+interface LineCandidate {
+  rate: number
+  limit: ReturnType<typeof getLimitGroup>
+  contributions: number[]
+}
+
+/** 묶음의 조건에 자리를 매긴다. 합산을 끈 조건은 그 줄이 최소값 이상인지(1/0)만 본다 */
+function compileGroups(groups: readonly PotentialTargetGroup[]): CompiledGroup[] {
+  let nextIndex = 0
+  return groups
+    .map(({ sum, conditions }) => ({
+      sum,
+      conditions: conditions.filter((condition) => condition.min > 0)
+    }))
+    .filter(({ conditions }) => conditions.length > 0)
+    .map(({ sum, conditions }) => ({
+      sum,
+      targets: conditions.map(({ key, min }) => {
+        const index = nextIndex++
+        if (sum) return { index, min, getContribution: (name) => getTargetContribution(name, key) }
+        return {
+          index,
+          min: 1,
+          getContribution: (name) => (getTargetContribution(name, key) + SUM_EPSILON >= min ? 1 : 0)
+        }
+      })
+    }))
+}
+
+/** 조건마다 서로 다른 줄을 하나씩 맞출 수 있는지 */
+function matchDistinctLines(
+  picked: readonly LineCandidate[],
+  targets: CompiledGroup['targets'],
+  targetIndex = 0,
+  usedLines = 0
+): boolean {
+  if (targetIndex === targets.length) return true
+  return picked.some(
+    (line, lineIndex) =>
+      (usedLines & (1 << lineIndex)) === 0 &&
+      line.contributions[targets[targetIndex].index] > 0 &&
+      matchDistinctLines(picked, targets, targetIndex + 1, usedLines | (1 << lineIndex))
+  )
+}
+
+function isGroupSatisfied(group: CompiledGroup, picked: readonly LineCandidate[]): boolean {
+  if (!group.sum) return matchDistinctLines(picked, group.targets)
+  return group.targets.every(
+    ({ index, min }) =>
+      picked.reduce((sum, line) => sum + line.contributions[index], 0) + SUM_EPSILON >= min
+  )
+}
+
+/** 목표에 더하는 값과 줄 수 제한 묶음이 같은 후보는 결과가 같으므로 확률을 더해 하나로 본다 (세 줄 조합 수를 줄인다) */
+function mergeLineCandidates(
+  line: PotentialOptionTable['lines'][number],
+  targets: readonly CompiledTarget[]
+): LineCandidate[] {
+  const merged = new Map<string, LineCandidate>()
+  for (const option of line) {
+    const limit = getLimitGroup(option.name)
+    const contributions = targets.map((target) => target.getContribution(option.name))
+    const key = `${limit?.group ?? ''}|${contributions.join(',')}`
+    const same = merged.get(key)
+    if (same) same.rate += option.rate / 100
+    else merged.set(key, { rate: option.rate / 100, limit, contributions })
+  }
+  return [...merged.values()]
+}
+
+/**
+ * 한 번 재설정했을 때 세 줄이 조건 묶음을 하나라도 채울 확률 (0~1).
+ * 묶음 안의 조건은 모두(그리고), 묶음끼리는 하나만(또는) 채우면 되고, 여러 묶음을 함께 채우는 조합도 한 번만 센다.
+ * 조건이 없는 묶음은 빼고, 남는 묶음이 없으면 1
+ */
+export function getOptionTargetProbability(
+  table: PotentialOptionTable,
+  targetGroups: readonly PotentialTargetGroup[],
+  options?: PotentialOptionProbabilityOptions
+): number {
+  const groups = compileGroups(targetGroups)
+  if (groups.length === 0) return 1
+  const targets = groups.flatMap((group) => group.targets)
+  const lines = table.lines.map((line) => mergeLineCandidates(line, targets))
   if (lines.length === 0) return 0
 
-  const walk = (lineIndex: number, sums: number[], groupCounts: Record<string, number>): number => {
+  const walk = (
+    lineIndex: number,
+    picked: readonly LineCandidate[],
+    groupCounts: Record<string, number>
+  ): number => {
     if (lineIndex === lines.length) {
-      return active.every((target, index) => sums[index] + SUM_EPSILON >= target.min) ? 1 : 0
+      return groups.some((group) => isGroupSatisfied(group, picked)) ? 1 : 0
     }
     // 한도를 다 채운 묶음은 이 줄 후보에서 빼고, 남은 후보의 확률을 다시 나눈다
     const candidates = lines[lineIndex].filter(
@@ -449,89 +511,18 @@ function evaluateTargetProbability(
       const nextCounts = option.limit
         ? { ...groupCounts, [option.limit.group]: (groupCounts[option.limit.group] ?? 0) + 1 }
         : groupCounts
-      const nextSums = sums.map((sum, index) => sum + option.contributions[index])
-      probability += (option.rate / total) * walk(lineIndex + 1, nextSums, nextCounts)
+      probability += (option.rate / total) * walk(lineIndex + 1, [...picked, option], nextCounts)
     }
     return probability
   }
 
-  if (options?.fixedFirstLine) {
-    if (lines.length < 2) return 0
-    const fixedName = options.fixedFirstOption?.trim() ?? ''
-    const initialSums =
-      options.includeFixedFirstInSums && fixedName
-        ? active.map((target) => target.getContribution(fixedName))
-        : active.map(() => 0)
-    const fixedLimit = fixedName ? getLimitGroup(fixedName) : null
-    const initialGroupCounts: Record<string, number> = fixedLimit ? { [fixedLimit.group]: 1 } : {}
-    // 첫 번째 줄은 고정하고 2·3번째 줄만 굴린다
-    return walk(1, initialSums, initialGroupCounts)
-  }
-
-  return walk(
-    0,
-    active.map(() => 0),
-    {}
-  )
-}
-
-/** 한 번 재설정했을 때 세 줄이 모든 조건을 채울 확률 (0~1). 조건이 없으면 1 */
-export function getOptionTargetProbability(
-  table: PotentialOptionTable,
-  conditions: readonly PotentialOptionCondition[],
-  options?: PotentialOptionProbabilityOptions
-): number {
-  const targets = conditions
-    .filter((condition) => condition.min > 0)
-    .map((condition) => ({
-      min: condition.min,
-      getContribution: (name: string) => getOptionContribution(name, condition.key)
-    }))
-  return evaluateTargetProbability(table, targets, {
-    ...options,
-    includeFixedFirstInSums: true
-  })
-}
-
-export type PotentialLineTargets = [string, string, string]
-
-export const EMPTY_LINE_TARGETS: readonly [string, string, string] = ['', '', '']
-
-/**
- * 새로 받은 공식 확률표에 없는 줄별 목표를 비운다.
- * 빈 확률표(`lines.length === 0`, 옵션 확률이 없는 분류·레벨)에서는 기존 선택을 유지해
- * 화면에서 `-`로 해제하거나 장비 레벨을 되돌릴 수 있게 둔다.
- */
-export function pruneLineTargetsForTable(
-  lineTargets: readonly [string, string, string],
-  table: PotentialOptionTable | null,
-  fixedFirstLine = false
-): PotentialLineTargets {
-  if (!table || table.lines.length === 0) return [lineTargets[0], lineTargets[1], lineTargets[2]]
-  return [0, 1, 2].map((index) => {
-    if (fixedFirstLine && index === 0) return ''
-    const selected = lineTargets[index]
-    if (!selected) return ''
-    return table.lines[index]?.some((option) => option.name === selected) ? selected : ''
-  }) as PotentialLineTargets
-}
-
-/**
- * 선택한 줄별 옵션 이상의 옵션이 한 번 재설정으로 뜰 확률 (0~1). 선택한 옵션이 없으면 1.
- * - 줄 순서와 상관없이 선택한 옵션의 종류별 합계 이상이면 성공으로 본다 (주스탯에는 올스탯도 포함).
- * - `fixedFirstLine`이면 첫 번째 줄은 고정(`fixedFirstOption`의 한도 묶음만 반영)하고 2·3번째 줄만 굴려
- *   `targetLines`에 넣은 2·3번째 줄 목표를 채울 확률을 구한다.
- */
-export function getLineTargetProbability(
-  table: PotentialOptionTable,
-  targetLines: readonly (string | null | undefined)[],
-  options?: PotentialOptionProbabilityOptions
-): number {
-  const targets = compileLineTargets(targetLines)
-  return evaluateTargetProbability(table, targets, {
-    ...options,
-    includeFixedFirstInSums: false
-  })
+  if (!options?.fixedFirstLine) return walk(0, [], {})
+  // 첫 번째 줄은 고정하고 2·3번째 줄만 굴린다
+  if (lines.length < 2) return 0
+  const fixedName = options.fixedFirstOption?.trim() ?? ''
+  if (!fixedName) return walk(1, [], {})
+  const [fixedLine] = mergeLineCandidates([{ name: fixedName, rate: 100 }], targets)
+  return walk(1, [fixedLine], fixedLine.limit ? { [fixedLine.limit.group]: 1 } : {})
 }
 
 /** 성공 확률 p(0~1), 보장 횟수 N이면 기대 시도 횟수 = (1 - (1-p)^N) / p (N번째에는 반드시 오른다) */

@@ -34,6 +34,40 @@ export function Chip({
   )
 }
 
+export function LabeledSwitch({
+  label,
+  checked,
+  onToggle
+}: {
+  label: string
+  checked: boolean
+  onToggle: () => void
+}): React.JSX.Element {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-200">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={onToggle}
+        className={cx(
+          'relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors',
+          checked ? 'bg-amber-500' : 'bg-gray-200 dark:bg-gray-600'
+        )}
+      >
+        <span
+          className={cx(
+            'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
+            checked ? 'translate-x-4' : 'translate-x-0'
+          )}
+        />
+      </button>
+      {label}
+    </label>
+  )
+}
+
 export function Field({
   label,
   children

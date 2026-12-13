@@ -15,7 +15,15 @@ import {
   type StarforceStageResult
 } from '../lib/starforceCalculator'
 import StarforceEquipmentPicker, { type PickedEquipment } from './StarforceEquipmentPicker'
-import { INPUT_CLASS, Chip, Field, Section, CostPart, Operator } from './calculatorCommon'
+import {
+  INPUT_CLASS,
+  Chip,
+  Field,
+  LabeledSwitch,
+  Section,
+  CostPart,
+  Operator
+} from './calculatorCommon'
 import {
   digitsOnly,
   formatCount,
@@ -115,27 +123,7 @@ function ResultPanel({
     <section className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-gray-900 dark:text-white">결과</h3>
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-200">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={optimize}
-            aria-label="최적화"
-            onClick={onToggleOptimize}
-            className={cx(
-              'relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors',
-              optimize ? 'bg-amber-500' : 'bg-gray-200 dark:bg-gray-600'
-            )}
-          >
-            <span
-              className={cx(
-                'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                optimize ? 'translate-x-4' : 'translate-x-0'
-              )}
-            />
-          </button>
-          최적화
-        </label>
+        <LabeledSwitch label="최적화" checked={optimize} onToggle={onToggleOptimize} />
       </div>
 
       <dl className="mb-3 space-y-1 text-xs">
