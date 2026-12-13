@@ -13,10 +13,10 @@ const stat = {
   remain_ap: 0
 } as unknown as CharacterStatResponse
 
-function render(otherStat: OtherStatResponse | null): string {
+function render(otherStat: OtherStatResponse | null, data = stat): string {
   return renderToStaticMarkup(
     createElement(StatOverview, {
-      data: stat,
+      data,
       basic: null,
       popularity: null,
       overallRanking: null,
@@ -28,6 +28,28 @@ function render(otherStat: OtherStatResponse | null): string {
     })
   )
 }
+
+describe('스탯 개요 소수점 표시', () => {
+  it('소수점이 붙어 온 값은 둘째 자리까지, 정수로 온 값은 정수로 보여 준다', () => {
+    const html = render(null, {
+      ...stat,
+      final_stat: [
+        { stat_name: '보스 몬스터 데미지', stat_value: '485.00' },
+        { stat_name: '최종 데미지', stat_value: '148.5' },
+        { stat_name: '방어율 무시', stat_value: '97.42' },
+        { stat_name: '데미지', stat_value: '1132.00' },
+        { stat_name: '크리티컬 확률', stat_value: '100' },
+        { stat_name: 'STR', stat_value: '92450' },
+        { stat_name: '상태이상 추가 데미지', stat_value: '0.00' }
+      ]
+    })
+    for (const text of ['485.00%', '148.50%', '97.42%', '1,132.00%', '100%', '92,450']) {
+      expect(html).toContain(`>${text}<`)
+    }
+    // 0은 소수점이 붙어 와도 목록에서 뺀다
+    expect(html).not.toContain('상태이상 추가 데미지')
+  })
+})
 
 describe('스탯 개요 기타 능력치', () => {
   it('마스터라벨 플러스 효과를 묶음 제목과 +값으로 보여 준다', () => {
