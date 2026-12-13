@@ -4,20 +4,31 @@ import {
   POTENTIAL_CALC_METHODS,
   calculatePotentialExpectation,
   getExpectedGradeUpAttempts,
-  getLineTargetProbability,
   getOptionContribution,
+  ANY_VALUE_MIN,
+  getAvailableTargetOptions,
   getOptionTargetProbability,
+  getTargetContribution,
   getPotentialAttemptMeso,
   getPotentialPartId,
   isFixedFirstLineMethod,
   isSoulPotentialMethod,
   matchEquipmentOptionToTable,
-  pruneLineTargetsForTable
+  type PotentialOptionCondition
 } from './potentialCalculator'
 import { getPotentialAppraisalCost, getPotentialResetCost } from './potential'
 
 const method = (id: string): (typeof POTENTIAL_CALC_METHODS)[number] =>
   POTENTIAL_CALC_METHODS.find((candidate) => candidate.id === id)!
+
+/** 합산을 켠 묶음 하나의 확률 */
+function allOf(
+  table: PotentialOptionTable,
+  conditions: PotentialOptionCondition[],
+  options?: Parameters<typeof getOptionTargetProbability>[2]
+): number {
+  return getOptionTargetProbability(table, [{ sum: true, conditions }], options)
+}
 
 describe('POTENTIAL_CALC_METHODS', () => {
   it('소울 잠재능력도 넣고, 방식마다 오를 수 있는 최고 등급을 안다', () => {
@@ -91,18 +102,15 @@ describe('getOptionTargetProbability', () => {
 
   it('세 줄 조합을 모두 따진다', () => {
     // STR 30 이상: 12+9+9 = 30 → 1/8
-    expect(getOptionTargetProbability(simple, [{ key: 'STR', min: 30 }])).toBeCloseTo(1 / 8, 12)
+    expect(allOf(simple, [{ key: 'STR', min: 30 }])).toBeCloseTo(1 / 8, 12)
     // STR 21 이상: 12+9 두 가지 + 9+9 없이 12+9 ... = (첫 줄 STR) × (둘 중 하나 이상 STR) + (첫 줄 DEX) × 0
-    expect(getOptionTargetProbability(simple, [{ key: 'STR', min: 21 }])).toBeCloseTo(
-      0.5 * 0.75,
-      12
-    )
-    expect(getOptionTargetProbability(simple, [])).toBe(1)
+    expect(allOf(simple, [{ key: 'STR', min: 21 }])).toBeCloseTo(0.5 * 0.75, 12)
+    expect(allOf(simple, [])).toBe(1)
   })
 
   it('여러 조건은 모두 채워야 한다', () => {
     expect(
-      getOptionTargetProbability(simple, [
+      allOf(simple, [
         { key: 'STR', min: 12 },
         { key: 'DEX', min: 18 }
       ])
@@ -125,11 +133,8 @@ describe('getOptionTargetProbability', () => {
     }
     // 첫 줄 무적(0.5) → 둘째 줄은 STR +9%만 남아 100% → 합 18
     // 첫 줄 STR 12(0.5) → 둘째 줄 STR 9(0.5) → 30
-    expect(getOptionTargetProbability(limited, [{ key: 'STR', min: 18 }])).toBeCloseTo(
-      0.5 * 1 + 0.5 * 1,
-      12
-    )
-    expect(getOptionTargetProbability(limited, [{ key: 'STR', min: 30 }])).toBeCloseTo(0.25, 12)
+    expect(allOf(limited, [{ key: 'STR', min: 18 }])).toBeCloseTo(0.5 * 1 + 0.5 * 1, 12)
+    expect(allOf(limited, [{ key: 'STR', min: 30 }])).toBeCloseTo(0.25, 12)
   })
 
   it('프라임 큐브는 첫 번째 줄을 고정하고 2·3번째 줄만 굴린다 (한도 옵션 포함)', () => {
@@ -149,27 +154,27 @@ describe('getOptionTargetProbability', () => {
     }
     // 첫 줄 STR +12% 고정 → STR 30 이상은 2·3번째 줄 모두 STR +9% (0.5 × 0.5 = 0.25)
     expect(
-      getOptionTargetProbability(primeTable, [{ key: 'STR', min: 30 }], {
+      allOf(primeTable, [{ key: 'STR', min: 30 }], {
         fixedFirstLine: true,
         fixedFirstOption: 'STR +12%'
       })
     ).toBeCloseTo(0.25, 12)
     // 첫 줄 STR +12% 고정 → STR 21 이상은 2·3번째 줄 중 하나 이상 STR +9% (1 - 0.5 × 0.5 = 0.75)
     expect(
-      getOptionTargetProbability(primeTable, [{ key: 'STR', min: 21 }], {
+      allOf(primeTable, [{ key: 'STR', min: 21 }], {
         fixedFirstLine: true,
         fixedFirstOption: 'STR +12%'
       })
     ).toBeCloseTo(0.75, 12)
     // 첫 줄 미선택(기여 0) → 2·3번째 줄만으로 STR 18 이상 (0.25), STR 21 이상은 불가 (0)
     expect(
-      getOptionTargetProbability(primeTable, [{ key: 'STR', min: 18 }], {
+      allOf(primeTable, [{ key: 'STR', min: 18 }], {
         fixedFirstLine: true,
         fixedFirstOption: null
       })
     ).toBeCloseTo(0.25, 12)
     expect(
-      getOptionTargetProbability(primeTable, [{ key: 'STR', min: 21 }], {
+      allOf(primeTable, [{ key: 'STR', min: 21 }], {
         fixedFirstLine: true,
         fixedFirstOption: null
       })
@@ -190,11 +195,232 @@ describe('getOptionTargetProbability', () => {
       ]
     }
     expect(
-      getOptionTargetProbability(limitTable, [{ key: 'STR', min: 18 }], {
+      allOf(limitTable, [{ key: 'STR', min: 18 }], {
         fixedFirstLine: true,
         fixedFirstOption: '<쓸만한 샤프 아이즈> 스킬 사용 가능'
       })
     ).toBeCloseTo(1, 12)
+  })
+})
+
+describe('또는으로 이은 조건 묶음', () => {
+  const line = [
+    { name: 'STR +9%', rate: 20 },
+    { name: '올스탯 +6%', rate: 10 },
+    { name: '공격력 +9%', rate: 15 },
+    { name: '보스 몬스터 데미지 +30%', rate: 5 },
+    { name: '<쓸만한 샤프 아이즈> 스킬 사용 가능', rate: 10 },
+    { name: '<쓸만한 하이퍼 바디> 스킬 사용 가능', rate: 10 },
+    { name: 'DEX +9%', rate: 30 }
+  ]
+  const table: PotentialOptionTable = { lines: [line, line, line] }
+  const str: PotentialOptionCondition[] = [{ key: 'STR', min: 18 }]
+  const attack: PotentialOptionCondition[] = [{ key: 'attack', min: 9 }]
+  const anyOf = (
+    target: PotentialOptionTable,
+    groups: PotentialOptionCondition[][],
+    options?: Parameters<typeof getOptionTargetProbability>[2]
+  ): number =>
+    getOptionTargetProbability(
+      target,
+      groups.map((conditions) => ({ sum: true, conditions })),
+      options
+    )
+
+  it('한 묶음이라도 채우면 되고, 함께 채우는 조합은 한 번만 센다', () => {
+    const both = allOf(table, [...str, ...attack])
+    expect(both).toBeGreaterThan(0)
+    expect(anyOf(table, [str, attack])).toBeCloseTo(
+      allOf(table, str) + allOf(table, attack) - both,
+      12
+    )
+    // 한 줄에는 두 옵션이 함께 붙지 않으므로 확률의 합
+    expect(anyOf({ lines: [line] }, [[{ key: 'STR', min: 9 }], attack])).toBeCloseTo(0.2 + 0.15, 12)
+  })
+
+  it('묶음 안의 조건은 모두 채워야 한다', () => {
+    const bossAndAttack: PotentialOptionCondition[] = [{ key: 'boss', min: 30 }, ...attack]
+    expect(anyOf(table, [bossAndAttack, str])).toBeCloseTo(
+      allOf(table, bossAndAttack) + allOf(table, str) - allOf(table, [...bossAndAttack, ...str]),
+      12
+    )
+  })
+
+  it('더 어려운 묶음·같은 묶음·나올 수 없는 묶음·빈 묶음은 확률을 바꾸지 않는다', () => {
+    const p = allOf(table, str)
+    expect(anyOf(table, [str, [{ key: 'STR', min: 27 }]])).toBeCloseTo(p, 12)
+    expect(anyOf(table, [str, str])).toBeCloseTo(p, 12)
+    expect(anyOf(table, [str, [{ key: 'LUK', min: 99 }]])).toBeCloseTo(p, 12)
+    expect(anyOf(table, [str, []])).toBeCloseTo(p, 12)
+    expect(anyOf(table, [[], []])).toBe(1)
+    expect(anyOf({ lines: [] }, [str])).toBe(0)
+  })
+
+  it('프라임 큐브는 묶음마다 고정한 첫 번째 줄을 넣는다', () => {
+    const prime = { fixedFirstLine: true, fixedFirstOption: 'STR +9%' }
+    expect(anyOf(table, [str, attack], prime)).toBeCloseTo(
+      allOf(table, str, prime) +
+        allOf(table, attack, prime) -
+        allOf(table, [...str, ...attack], prime),
+      12
+    )
+  })
+
+  it('목표에 더하는 값이 같아도 한 줄만 붙는 옵션은 다른 옵션과 합치지 않는다', () => {
+    const limited = [
+      { name: '<쓸만한 샤프 아이즈> 스킬 사용 가능', rate: 20 },
+      { name: '<쓸만한 하이퍼 바디> 스킬 사용 가능', rate: 20 },
+      { name: 'DEX +9%', rate: 20 },
+      { name: 'STR +9%', rate: 40 }
+    ]
+    // STR이 한 줄도 없을 확률: 쓸만한 스킬(0.4) → 남은 DEX 1/3, DEX(0.2) → 0.6
+    expect(
+      anyOf({ lines: [limited, limited] }, [[{ key: 'STR', min: 9 }], [{ key: 'STR', min: 18 }]])
+    ).toBeCloseTo(1 - (0.4 / 3 + 0.2 * 0.6), 12)
+  })
+})
+
+describe('합산을 끈 조건 묶음', () => {
+  const line = [
+    { name: 'LUK +12%', rate: 10 },
+    { name: 'LUK +9%', rate: 30 },
+    { name: '공격력 +9%', rate: 60 }
+  ]
+  const two: PotentialOptionTable = { lines: [line, line] }
+  const perLine = (
+    table: PotentialOptionTable,
+    conditions: PotentialOptionCondition[],
+    options?: Parameters<typeof getOptionTargetProbability>[2]
+  ): number => getOptionTargetProbability(table, [{ sum: false, conditions }], options)
+
+  it('합계가 아니라 한 줄이 최소값 이상이어야 한다', () => {
+    // LUK 12% 한 줄: 1 - 0.9²  /  합계 12 이상이면 9+9도 된다
+    expect(perLine(two, [{ key: 'LUK', min: 12 }])).toBeCloseTo(0.19, 12)
+    expect(allOf(two, [{ key: 'LUK', min: 12 }])).toBeCloseTo(0.19 + 0.09, 12)
+    expect(perLine(two, [{ key: 'LUK', min: 18 }])).toBe(0)
+  })
+
+  it('같은 옵션을 여러 번 고르면 그만큼의 줄이 필요하고, 순서는 상관없다', () => {
+    // LUK 9% 이상 두 줄: 0.4²
+    const twice: PotentialOptionCondition[] = [
+      { key: 'LUK', min: 9 },
+      { key: 'LUK', min: 9 }
+    ]
+    expect(perLine(two, twice)).toBeCloseTo(0.16, 12)
+    // 12% 한 줄 + 9% 이상 한 줄: 12·12, 12·9, 9·12 → 0.01 + 0.03 × 2
+    const mixed: PotentialOptionCondition[] = [
+      { key: 'LUK', min: 9 },
+      { key: 'LUK', min: 12 }
+    ]
+    expect(perLine(two, mixed)).toBeCloseTo(0.07, 12)
+    expect(perLine(two, [...mixed].reverse())).toBeCloseTo(0.07, 12)
+    // 두 줄에 조건 셋은 채울 수 없다
+    expect(perLine(two, [...twice, { key: 'LUK', min: 9 }])).toBe(0)
+  })
+
+  it('한 줄이 두 조건을 함께 채우지 못한다 (올스탯은 주스탯으로도 본다)', () => {
+    const stats: PotentialOptionTable = {
+      lines: [[{ name: '올스탯 +9%', rate: 100 }], [{ name: 'DEX +9%', rate: 100 }]]
+    }
+    const both: PotentialOptionCondition[] = [
+      { key: 'STR', min: 9 },
+      { key: 'DEX', min: 9 }
+    ]
+    expect(perLine(stats, both)).toBe(1)
+    expect(perLine({ lines: [stats.lines[0]] }, both)).toBe(0)
+    expect(allOf({ lines: [stats.lines[0]] }, both)).toBe(1)
+  })
+
+  it('합산을 켠 묶음과 또는으로 이을 수 있고, 프라임 큐브는 고정한 줄도 한 줄로 센다', () => {
+    // 12% 한 줄(0.19) 또는 공격력 합계 18(0.36) — 두 줄에서는 겹치지 않는다
+    expect(
+      getOptionTargetProbability(two, [
+        { sum: false, conditions: [{ key: 'LUK', min: 12 }] },
+        { sum: true, conditions: [{ key: 'attack', min: 18 }] }
+      ])
+    ).toBeCloseTo(0.55, 12)
+    // 첫 줄 LUK 12% 고정 → 2번째 줄이 LUK 9% 이상
+    expect(
+      perLine(
+        two,
+        [
+          { key: 'LUK', min: 12 },
+          { key: 'LUK', min: 9 }
+        ],
+        { fixedFirstLine: true, fixedFirstOption: 'LUK +12%' }
+      )
+    ).toBeCloseTo(0.4, 12)
+  })
+})
+
+describe('자주 쓰는 옵션 밖의 목표', () => {
+  const names = [
+    'STR +32',
+    '올스탯 +5',
+    'LUK +12%',
+    '피격 후 무적시간 +2초',
+    '모든 스킬의 MP 소모 -15%',
+    '<쓸만한 샤프 아이즈> 스킬 사용 가능',
+    '피격 시 5% 확률로 데미지의 20% 무시'
+  ]
+
+  it('확률표에 나오는 옵션만, 자주 쓰는 옵션 · 수치 · 수치 없는 옵션 순으로 모은다', () => {
+    const options = getAvailableTargetOptions([
+      names.map((name) => ({ name })),
+      [{ name: '피격 후 무적시간 +3초' }]
+    ])
+    expect(options.map(({ label, unit, hasValue }) => [label, unit, hasValue])).toEqual([
+      ['LUK', '%', true],
+      ['모든 스킬의 MP 소모', '%', true],
+      ['올스탯', '', true],
+      ['피격 후 무적시간', '초', true],
+      ['STR', '', true],
+      ['<쓸만한 샤프 아이즈> 스킬 사용 가능', '', false],
+      ['피격 시 5% 확률로 데미지의 20% 무시', '', false]
+    ])
+    // 모은 옵션은 모두 확률표의 옵션 하나 이상과 맞는다
+    for (const { key } of options) {
+      expect(names.some((name) => getTargetContribution(name, key) > 0)).toBe(true)
+    }
+  })
+
+  it('수치 옵션은 종류·단위가 같은 것만, 주스탯 고정 수치는 올스탯 고정 수치도 더한다', () => {
+    expect(getTargetContribution('STR +32', 'num|STR|+|')).toBe(32)
+    expect(getTargetContribution('올스탯 +5', 'num|STR|+|')).toBe(5)
+    expect(getTargetContribution('STR +12%', 'num|STR|+|')).toBe(0)
+    expect(getTargetContribution('STR +32', 'num|올스탯|+|')).toBe(0)
+    expect(getTargetContribution('모든 스킬의 MP 소모 -30%', 'num|모든 스킬의 MP 소모|-|%')).toBe(
+      30
+    )
+  })
+
+  it('수치 없는 옵션은 이름이 같을 때만 치고, 한 줄 제한을 지킨다', () => {
+    const skill = 'exact|<쓸만한 샤프 아이즈> 스킬 사용 가능' as const
+    const table: PotentialOptionTable = {
+      lines: [
+        [
+          { name: '<쓸만한 샤프 아이즈> 스킬 사용 가능', rate: 50 },
+          { name: '<쓸만한 하이퍼 바디> 스킬 사용 가능', rate: 50 }
+        ],
+        [
+          { name: '<쓸만한 샤프 아이즈> 스킬 사용 가능', rate: 50 },
+          { name: 'STR +9%', rate: 50 }
+        ]
+      ]
+    }
+    // 첫 줄이 다른 쓸만한 스킬이면 둘째 줄에는 쓸만한 스킬이 나오지 않는다
+    expect(allOf(table, [{ key: skill, min: ANY_VALUE_MIN }])).toBeCloseTo(0.5, 12)
+    expect(
+      getOptionTargetProbability(table, [
+        {
+          sum: false,
+          conditions: [
+            { key: skill, min: ANY_VALUE_MIN },
+            { key: skill, min: ANY_VALUE_MIN }
+          ]
+        }
+      ])
+    ).toBe(0)
   })
 })
 
@@ -445,7 +671,7 @@ describe('소울 잠재능력 재설정', () => {
       ]
     }
     // 8가지 조합(각 1/8) 중 STR 합 3 이상: S·S·S 4.5, S·S·L 3, S·올·S 4, D·S·S 3 → 4가지 (올스탯 1%도 STR에 더한다)
-    const probability = getOptionTargetProbability(table, [{ key: 'STR', min: 3 }])
+    const probability = allOf(table, [{ key: 'STR', min: 3 }])
     expect(probability).toBeCloseTo(0.5, 6)
   })
 
@@ -467,421 +693,6 @@ describe('소울 잠재능력 재설정', () => {
       ]
     }
     // 1.2+0.6+0.6=2.4, 1.2+0.6+0=1.8, 1.2+0+0.6=1.8, 0.6+0.6+0.6=1.8 → 8개 중 4개 (0.5)
-    expect(getOptionTargetProbability(decimalTable, [{ key: 'STR', min: 1.8 }])).toBeCloseTo(
-      0.5,
-      12
-    )
-    expect(
-      getLineTargetProbability(decimalTable, ['STR +0.6%', 'STR +0.6%', 'STR +0.6%'])
-    ).toBeCloseTo(0.5, 12)
-  })
-})
-
-describe('getLineTargetProbability', () => {
-  it('1·2·3줄 선택 시 줄 순서와 무관하게 선택한 옵션 합계 이상이면 성공으로 계산한다', () => {
-    const weaponTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '보스 몬스터 데미지 +40%', rate: 25 },
-          { name: '보스 몬스터 데미지 +35%', rate: 25 },
-          { name: '공격력 +12%', rate: 25 },
-          { name: 'DEX +12%', rate: 25 }
-        ],
-        [
-          { name: '보스 몬스터 데미지 +35%', rate: 25 },
-          { name: '보스 몬스터 데미지 +30%', rate: 25 },
-          { name: '공격력 +9%', rate: 25 },
-          { name: 'DEX +9%', rate: 25 }
-        ],
-        [
-          { name: '보스 몬스터 데미지 +30%', rate: 25 },
-          { name: '공격력 +12%', rate: 25 },
-          { name: '공격력 +9%', rate: 25 },
-          { name: 'DEX +9%', rate: 25 }
-        ]
-      ]
-    }
-    // 보공 40% + 보공 30% + 공 9% → 합계 보공 70% 이상 & 공 9% 이상
-    // (보공 35% + 보공 35% + 공 12%, 공 12% + 보공 40% + 보공 30% 등 순서 무관·상위 수치 포함)
-    const byLines = getLineTargetProbability(weaponTable, [
-      '보스 몬스터 데미지 +40%',
-      '보스 몬스터 데미지 +30%',
-      '공격력 +9%'
-    ])
-    const bySum = getOptionTargetProbability(weaponTable, [
-      { key: 'boss', min: 70 },
-      { key: 'attack', min: 9 }
-    ])
-    expect(byLines).toBeCloseTo(bySum, 12)
-    expect(byLines).toBeGreaterThan(0)
-  })
-
-  it('일부 줄만 고르거나 비어 있으면 나머지는 무관으로 보고, 빈 확률표에서는 0을 돌려준다', () => {
-    const table: PotentialOptionTable = {
-      lines: [
-        [
-          { name: 'STR +12%', rate: 50 },
-          { name: 'DEX +12%', rate: 50 }
-        ],
-        [
-          { name: 'STR +9%', rate: 50 },
-          { name: 'DEX +9%', rate: 50 }
-        ],
-        [
-          { name: 'STR +9%', rate: 50 },
-          { name: 'DEX +9%', rate: 50 }
-        ]
-      ]
-    }
-    expect(getLineTargetProbability(table, ['', null, undefined, '   '])).toBe(1)
-    // 2번째 줄만 STR +9% 선택 → 세 줄 합 STR 9% 이상 (DEX·DEX·DEX 1가지만 탈락 → 7/8)
-    expect(getLineTargetProbability(table, ['', 'STR +9%', ''])).toBeCloseTo(7 / 8, 12)
-    // 1·2번째 줄 선택(STR 21% 이상) → 합계 목표와 일치
-    expect(getLineTargetProbability(table, ['STR +12%', 'STR +9%', ''])).toBeCloseTo(
-      getOptionTargetProbability(table, [{ key: 'STR', min: 21 }]),
-      12
-    )
-    expect(getLineTargetProbability({ lines: [] }, ['STR +12%'])).toBe(0)
-  })
-
-  it('주스탯 %·고정 수치에는 올스탯을 포함하고, 주스탯과 올스탯을 함께 골라도 이중 계산하지 않는다', () => {
-    const statTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: 'STR +12%', rate: 50 },
-          { name: '올스탯 +9%', rate: 50 }
-        ],
-        [
-          { name: 'STR +9%', rate: 50 },
-          { name: '올스탯 +9%', rate: 50 }
-        ],
-        [
-          { name: 'STR +9%', rate: 50 },
-          { name: 'DEX +9%', rate: 50 }
-        ]
-      ]
-    }
-    // STR 12% + STR 9% + STR 9% (= STR 30% 이상, 올스탯 포함):
-    // 1줄 STR12(0.5): 2줄 무엇이든(9), 3줄 STR9(0.5) → 30 (0.25)
-    // 1줄 올9(0.5): 최대 9+9+9=27 < 30 → 0
-    expect(getLineTargetProbability(statTable, ['STR +12%', 'STR +9%', 'STR +9%'])).toBeCloseTo(
-      0.25,
-      12
-    )
-
-    // 올스탯 +9%, 올스탯 +9% 선택 (= 올스탯 18% 이상): STR %는 올스탯에 더하지 않음
-    // 1줄 올9(0.5) × 2줄 올9(0.5) = 0.25
-    expect(getLineTargetProbability(statTable, ['올스탯 +9%', '올스탯 +9%', ''])).toBeCloseTo(
-      0.25,
-      12
-    )
-
-    // STR +12%, STR +9%, 올스탯 +9% 동시 선택 → STR >= 30% AND 올스탯 >= 9%
-    // STR 12% + 올스탯 9% + DEX 9%(합 21%)는 이중 계산으로 통과하면 안 되고,
-    // STR 12% + 올스탯 9% + STR 9%(0.5 × 0.5 × 0.5 = 0.125)만 통과해야 한다
-    expect(getLineTargetProbability(statTable, ['STR +12%', 'STR +9%', '올스탯 +9%'])).toBeCloseTo(
-      0.125,
-      12
-    )
-
-    // 고정 수치 STR +14에는 고정 올스탯 +6은 포함하지만 % 옵션은 포함하지 않는다
-    const flatTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: 'STR +14', rate: 50 },
-          { name: 'STR +12%', rate: 50 }
-        ],
-        [
-          { name: '올스탯 +6', rate: 50 },
-          { name: 'DEX +6', rate: 50 }
-        ],
-        [{ name: 'DEX +6', rate: 100 }]
-      ]
-    }
-    // STR +14 + STR +6 = 고정 STR 20 이상 → 1줄 STR +14(0.5) × 2줄 올스탯 +6(0.5) = 0.25
-    expect(getLineTargetProbability(flatTable, ['STR +14', 'STR +6', ''])).toBeCloseTo(0.25, 12)
-
-    // 주스탯 2종(STR +12%, DEX +12%) 동시 선택 시 올스탯 %가 양쪽에 동시에 기여한다
-    const dualStatTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '올스탯 +9%', rate: 50 },
-          { name: 'STR +12%', rate: 50 }
-        ],
-        [
-          { name: '올스탯 +6%', rate: 50 },
-          { name: 'DEX +9%', rate: 50 }
-        ],
-        [{ name: 'INT +9%', rate: 100 }]
-      ]
-    }
-    // 올9+올6(STR15·DEX15 통과, 0.25), 올9+DEX9(STR9 미달), STR12+올6(DEX6 미달), STR12+DEX9(DEX9 미달) → 0.25
-    expect(getLineTargetProbability(dualStatTable, ['STR +12%', 'DEX +12%', ''])).toBeCloseTo(
-      0.25,
-      12
-    )
-  })
-
-  it('쿨감·레벨당 스탯·무적시간·쓸만한 스킬·복합 옵션을 정확히 비교하고 한도 규칙을 지킨다', () => {
-    // 스킬 재사용 대기시간 -2초 × 2 (-4초 이상)
-    const cooldownTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '스킬 재사용 대기시간 -2초', rate: 50 },
-          { name: 'STR +12%', rate: 50 }
-        ],
-        [
-          { name: '스킬 재사용 대기시간 -2초', rate: 50 },
-          { name: '스킬 재사용 대기시간 -1초', rate: 50 }
-        ],
-        [
-          { name: '스킬 재사용 대기시간 -1초', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ]
-      ]
-    }
-    // -2초(0.5) → 2줄 -2초(0.5, 3줄 무관) + 2줄 -1초(0.5) × 3줄 -1초(0.5) = 0.5 × (0.5 + 0.25) = 0.375
-    expect(
-      getLineTargetProbability(cooldownTable, [
-        '스킬 재사용 대기시간 -2초',
-        '스킬 재사용 대기시간 -2초',
-        ''
-      ])
-    ).toBeCloseTo(0.375, 12)
-
-    // 캐릭터 기준 N레벨 당 STR (9레벨 당 +1 > 10레벨 당 +1)
-    const perLevelTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '캐릭터 기준 9레벨 당 STR +2', rate: 50 },
-          { name: '캐릭터 기준 10레벨 당 STR +1', rate: 50 }
-        ],
-        [
-          { name: '캐릭터 기준 9레벨 당 STR +1', rate: 50 },
-          { name: 'DEX +9%', rate: 50 }
-        ],
-        [{ name: 'DEX +9%', rate: 100 }]
-      ]
-    }
-    // 9레벨 당 +1 목표: 1줄 9레벨당+2(0.5)는 모두 통과, 1줄 10레벨당+1(0.5)은 2줄 9레벨당+1(0.5)일 때만 통과 → 0.75
-    expect(
-      getLineTargetProbability(perLevelTable, ['캐릭터 기준 9레벨 당 STR +1', '', ''])
-    ).toBeCloseTo(0.75, 12)
-
-    // 피격 후 무적시간 +2초 (+3초도 이상으로 인정, 한 줄 제한 재정규화 포함)
-    const invincibleTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '피격 후 무적시간 +3초', rate: 50 },
-          { name: 'STR +12%', rate: 50 }
-        ],
-        [
-          { name: '피격 후 무적시간 +1초', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ],
-        [{ name: 'STR +9%', rate: 100 }]
-      ]
-    }
-    expect(
-      getLineTargetProbability(invincibleTable, ['피격 후 무적시간 +2초', 'STR +18%', ''])
-    ).toBeCloseTo(0.5, 12)
-
-    // 비수치 스킬 옵션: 정확히 같은 스킬만 인정, 1줄 제한으로 2줄 선택은 불가능(0)
-    const skillTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '<쓸만한 샤프 아이즈> 스킬 사용 가능', rate: 50 },
-          { name: '<쓸만한 하이퍼 바디> 스킬 사용 가능', rate: 50 }
-        ],
-        [
-          { name: '<쓸만한 샤프 아이즈> 스킬 사용 가능', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ],
-        [{ name: 'STR +9%', rate: 100 }]
-      ]
-    }
-    // 1줄 쓸샾(0.5) → 2줄은 쓸만한 스킬 빠져 STR +9% 100%, 3줄 STR +9% 100% → 성공 (0.5)
-    // 1줄 쓸바(0.5) → 2줄 쓸만한 스킬 빠져 쓸샾 불가 → 0
-    expect(
-      getLineTargetProbability(skillTable, ['<쓸만한 샤프 아이즈> 스킬 사용 가능', 'STR +9%', ''])
-    ).toBeCloseTo(0.5, 12)
-    expect(
-      getLineTargetProbability(skillTable, [
-        '<쓸만한 샤프 아이즈> 스킬 사용 가능',
-        '<쓸만한 샤프 아이즈> 스킬 사용 가능',
-        ''
-      ])
-    ).toBe(0)
-
-    // 복합 수치 옵션(피격 시 확률 데미지 무시): 정확 일치로 비교
-    const compoundTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '피격 시 5% 확률로 데미지의 20% 무시', rate: 50 },
-          { name: '피격 시 10% 확률로 데미지의 40% 무시', rate: 50 }
-        ],
-        [{ name: 'STR +9%', rate: 100 }],
-        [{ name: 'STR +9%', rate: 100 }]
-      ]
-    }
-    expect(
-      getLineTargetProbability(compoundTable, ['피격 시 5% 확률로 데미지의 20% 무시'])
-    ).toBeCloseTo(0.5, 12)
-
-    // 음수 % 감소 옵션(모든 스킬의 MP 소모 -15% / -30%)
-    const mpCostTable: PotentialOptionTable = {
-      lines: [
-        [
-          { name: '모든 스킬의 MP 소모 -30%', rate: 50 },
-          { name: '모든 스킬의 MP 소모 -15%', rate: 50 }
-        ],
-        [
-          { name: '모든 스킬의 MP 소모 -15%', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ],
-        [{ name: 'STR +9%', rate: 100 }]
-      ]
-    }
-    // -30% 이상: 1줄 -30%(0.5) 모두 통과 + 1줄 -15%(0.5) × 2줄 -15%(0.5) = 0.75
-    expect(getLineTargetProbability(mpCostTable, ['모든 스킬의 MP 소모 -30%', '', ''])).toBeCloseTo(
-      0.75,
-      12
-    )
-  })
-
-  it('프라임 큐브는 고정된 첫 번째 줄의 한도 묶음만 반영하고 2·3번째 줄 목표로 계산한다', () => {
-    const primeTable: PotentialOptionTable = {
-      lines: [
-        [{ name: 'DEX +12%', rate: 100 }],
-        [
-          { name: 'STR +9%', rate: 50 },
-          { name: '올스탯 +9%', rate: 50 }
-        ],
-        [
-          { name: 'STR +9%', rate: 50 },
-          { name: 'DEX +9%', rate: 50 }
-        ]
-      ]
-    }
-    // 첫 번째 줄이 올스탯 +9%로 고정돼 있어도, 2·3번째 줄 목표 ['STR +9%', 'STR +9%']는 2·3번째 줄 합 STR 18% 이상으로 계산한다
-    // 2줄은 STR 9% 또는 올스탯 9%(100%), 3줄은 STR 9%(50%) → 0.5
-    expect(
-      getLineTargetProbability(primeTable, ['STR +9%', 'STR +9%'], {
-        fixedFirstLine: true,
-        fixedFirstOption: '올스탯 +9%'
-      })
-    ).toBeCloseTo(0.5, 12)
-
-    // 첫 번째 줄이 한 줄 제한 옵션(쓸만한 스킬)이면 2·3번째 줄에서 쓸만한 스킬이 빠지고 재정규화된다
-    const limitTable: PotentialOptionTable = {
-      lines: [
-        [{ name: '<쓸만한 샤프 아이즈> 스킬 사용 가능', rate: 100 }],
-        [
-          { name: '<쓸만한 하이퍼 바디> 스킬 사용 가능', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ],
-        [
-          { name: '<쓸만한 윈드 부스터> 스킬 사용 가능', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ]
-      ]
-    }
-    expect(
-      getLineTargetProbability(limitTable, ['STR +9%', 'STR +9%'], {
-        fixedFirstLine: true,
-        fixedFirstOption: '<쓸만한 샤프 아이즈> 스킬 사용 가능'
-      })
-    ).toBeCloseTo(1, 12)
-    expect(
-      getLineTargetProbability(limitTable, ['<쓸만한 하이퍼 바디> 스킬 사용 가능'], {
-        fixedFirstLine: true,
-        fixedFirstOption: '<쓸만한 샤프 아이즈> 스킬 사용 가능'
-      })
-    ).toBe(0)
-    expect(
-      getLineTargetProbability({ lines: [[{ name: 'STR +12%', rate: 100 }]] }, ['STR +9%'], {
-        fixedFirstLine: true,
-        fixedFirstOption: 'STR +12%'
-      })
-    ).toBe(0)
-
-    // 2줄 제한 한도 묶음(피격 시 데미지 무시 max 2): 첫 줄이 이미 1줄을 차지하면 2·3줄에서 최대 1줄만 더 나올 수 있다
-    const maxTwoTable: PotentialOptionTable = {
-      lines: [
-        [{ name: '피격 시 5% 확률로 데미지의 20% 무시', rate: 100 }],
-        [
-          { name: '피격 시 5% 확률로 데미지의 20% 무시', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ],
-        [
-          { name: '피격 시 5% 확률로 데미지의 20% 무시', rate: 50 },
-          { name: 'STR +9%', rate: 50 }
-        ]
-      ]
-    }
-    // 첫 줄 1회 + 2줄 데미지 무시(0.5) → 3줄은 한도 2를 채워 STR +9%만 남아 100%
-    // 첫 줄 1회 + 2줄 STR +9%(0.5) → 3줄 데미지 무시(0.5)
-    // 합계: 2·3줄에 데미지 무시 1줄 + STR +9% 1줄이 뜰 확률 = 0.5 × 1 + 0.5 × 0.5 = 0.75
-    expect(
-      getLineTargetProbability(maxTwoTable, ['피격 시 5% 확률로 데미지의 20% 무시', 'STR +9%'], {
-        fixedFirstLine: true,
-        fixedFirstOption: '피격 시 5% 확률로 데미지의 20% 무시'
-      })
-    ).toBeCloseTo(0.75, 12)
-    // 2·3줄 모두 데미지 무시는 총 3줄(한도 2 초과)이므로 불가능 → 0
-    expect(
-      getLineTargetProbability(
-        maxTwoTable,
-        ['피격 시 5% 확률로 데미지의 20% 무시', '피격 시 5% 확률로 데미지의 20% 무시'],
-        {
-          fixedFirstLine: true,
-          fixedFirstOption: '피격 시 5% 확률로 데미지의 20% 무시'
-        }
-      )
-    ).toBe(0)
-  })
-})
-
-describe('pruneLineTargetsForTable', () => {
-  const lv200Table: PotentialOptionTable = {
-    lines: [
-      [{ name: 'STR +12%', rate: 100 }],
-      [{ name: 'STR +9%', rate: 100 }],
-      [{ name: 'STR +9%', rate: 100 }]
-    ]
-  }
-  const lv250Table: PotentialOptionTable = {
-    lines: [
-      [{ name: 'STR +13%', rate: 100 }],
-      [{ name: 'STR +10%', rate: 100 }],
-      [{ name: 'STR +9%', rate: 100 }]
-    ]
-  }
-
-  it('새 확률표의 해당 줄에 없는 목표만 비우고, 프라임 큐브는 1줄을 비우며, 빈 표·null에서는 기존 선택을 유지한다', () => {
-    expect(pruneLineTargetsForTable(['STR +12%', 'STR +9%', 'STR +9%'], lv200Table)).toEqual([
-      'STR +12%',
-      'STR +9%',
-      'STR +9%'
-    ])
-    // Lv.200 → Lv.250: 1·2줄은 없는 옵션이라 비우고, 3줄 STR +9%만 유지
-    expect(pruneLineTargetsForTable(['STR +12%', 'STR +9%', 'STR +9%'], lv250Table)).toEqual([
-      '',
-      '',
-      'STR +9%'
-    ])
-    // 프라임 큐브(fixedFirstLine): 1번째 줄은 비우고 2·3번째 줄만 유지
-    expect(pruneLineTargetsForTable(['STR +12%', 'STR +9%', 'STR +9%'], lv200Table, true)).toEqual([
-      '',
-      'STR +9%',
-      'STR +9%'
-    ])
-    // 빈 표(noOptionData)나 null(로딩/오류)에서는 기존 선택을 유지해 화면에서 직접 해제·복구 가능
-    expect(pruneLineTargetsForTable(['STR +12%', '', ''], { lines: [] })).toEqual([
-      'STR +12%',
-      '',
-      ''
-    ])
-    expect(pruneLineTargetsForTable(['STR +12%', '', ''], null)).toEqual(['STR +12%', '', ''])
+    expect(allOf(decimalTable, [{ key: 'STR', min: 1.8 }])).toBeCloseTo(0.5, 12)
   })
 })
