@@ -376,8 +376,12 @@ export default function BossConfigModal({
     await switchMode('auto')
   }
 
-  function setSeasonPrice(bossName: string, difficulty: 'normal' | 'hard', num: number): void {
-    const currentBoss = seasonPrices.byBoss[bossName] ?? { normal: 0, hard: 0 }
+  function setSeasonPrice(
+    bossName: string,
+    difficulty: 'normal' | 'hard' | 'extreme',
+    num: number
+  ): void {
+    const currentBoss = seasonPrices.byBoss[bossName] ?? { normal: 0, hard: 0, extreme: 0 }
     const next: NormalizedSeasonBossPrices = {
       byBoss: {
         ...seasonPrices.byBoss,
@@ -541,7 +545,9 @@ export default function BossConfigModal({
       const resetType = boss.resetType ?? BOSS_MAP.get(key)?.resetType
       if (resetType === 'seasonal') {
         const bossPrices = seasonPrices.byBoss[boss.name]
-        return boss.difficulty === '노멀' ? (bossPrices?.normal ?? 0) : (bossPrices?.hard ?? 0)
+        if (boss.difficulty === '노멀') return bossPrices?.normal ?? 0
+        if (boss.difficulty === '익스트림') return bossPrices?.extreme ?? 0
+        return bossPrices?.hard ?? 0
       }
       return pricedBossMap.get(key)?.price ?? boss.price
     },
@@ -1019,7 +1025,11 @@ export default function BossConfigModal({
                                   onCommit={(next) =>
                                     setSeasonPrice(
                                       boss.name,
-                                      boss.difficulty === '노멀' ? 'normal' : 'hard',
+                                      boss.difficulty === '노멀'
+                                        ? 'normal'
+                                        : boss.difficulty === '익스트림'
+                                          ? 'extreme'
+                                          : 'hard',
                                       next ?? 0
                                     )
                                   }

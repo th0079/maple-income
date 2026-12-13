@@ -33,6 +33,10 @@ describe('보스 입장 레벨 및 시즌 보스 정보', () => {
     expect(getBossEntryLevel('메이린', '하드')).toBe(280)
     expect(getBossEntryLevel('카이', '노멀')).toBe(270)
     expect(getBossEntryLevel('카이', '하드')).toBe(280)
+    expect(getBossEntryLevel('힐데', '노멀')).toBe(270)
+    expect(getBossEntryLevel('힐데', '하드')).toBe(280)
+    expect(getBossEntryLevel('힐데', '익스트림')).toBe(285)
+    expect(getMaxPartySize('힐데', '익스트림')).toBe(1)
   })
 
   it('등록된 보스·난이도 모두 입장 레벨이 있다 (새 보스를 넣으면 레벨도 넣는다)', () => {

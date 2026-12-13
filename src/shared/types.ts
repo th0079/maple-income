@@ -90,11 +90,12 @@ export interface PriceHistoryPoint {
 export interface SeasonBossDifficultyPrices {
   normal?: number
   hard?: number
+  extreme?: number
 }
 
 /**
  * 시즌 보스 결정 가격 설정.
- * - `byBoss`: 보스 이름별 가격 (`{ 메이린: { normal, hard }, 카이: { normal, hard } }`)
+ * - `byBoss`: 보스 이름별 가격 (`{ 메이린: { normal, hard }, 힐데: { normal, hard, extreme } }`)
  * - `normal` / `hard`: 예전 단일 '시즌 보스' 형식 호환용 (`byBoss['메이린']`이 없을 때 메이린 가격으로 읽음)
  */
 export interface SeasonBossPrices {
