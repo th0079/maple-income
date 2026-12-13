@@ -89,7 +89,12 @@ export function createAutoRefresher(): (reason: AutoRefreshReason) => Promise<vo
     recordBossSync(result.scheduler)
   }
 
-  const syncRemainingBosses = async (minutes: number): Promise<void> => {
+  const syncRemainingBosses = async (
+    refreshMinutes: number,
+    bossCheckMinutes: number
+  ): Promise<void> => {
+    // 전체 갱신이 스케줄러도 확인하므로, 간격이 그 주기 이상이면 사이 확인은 겹치기만 한다
+    if (bossCheckMinutes <= 0 || bossCheckMinutes >= refreshMinutes) return
     const { characters, lastSchedulersSyncedAt } = useCharacterStore.getState()
     const pendingCount = characters.filter((character) => needsBossSync(character)).length
     if (pendingCount === 0) return
@@ -99,7 +104,7 @@ export function createAutoRefresher(): (reason: AutoRefreshReason) => Promise<vo
       now,
       lastSyncedAt: lastSchedulersSyncedAt,
       idleMs,
-      minutes,
+      minutes: bossCheckMinutes,
       pendingCount,
       consecutiveFailures: bossSyncFailures
     })
@@ -107,7 +112,7 @@ export function createAutoRefresher(): (reason: AutoRefreshReason) => Promise<vo
     const hasBudget = hasBossSyncBudget({
       now,
       usedToday: readCallsToday(),
-      minutes,
+      minutes: refreshMinutes,
       characterCount: characters.length,
       autoCount: characters.filter((c) => c.bossMode === 'auto' && c.ocid).length,
       pendingCount
@@ -129,7 +134,7 @@ export function createAutoRefresher(): (reason: AutoRefreshReason) => Promise<vo
     if (!useSettingsStore.getState().hasApiKey) return
     running = true
     try {
-      const { autoRefreshMinutes: minutes } = await appApi.getDesktopPreferences()
+      const { autoRefreshMinutes: minutes, bossCheckMinutes } = await appApi.getDesktopPreferences()
       if (minutes <= 0) return
       if (reason === 'beforeReset') {
         await syncBeforeReset(resetAt)
@@ -144,7 +149,9 @@ export function createAutoRefresher(): (reason: AutoRefreshReason) => Promise<vo
       })
       if (due) await refreshAll()
       // 전체 갱신이 실패하는 동안(점검·호출량 초과 등)에는 사이 확인을 하지 않는다
-      else if (reason === 'tick' && refreshFailures === 0) await syncRemainingBosses(minutes)
+      else if (reason === 'tick' && refreshFailures === 0) {
+        await syncRemainingBosses(minutes, bossCheckMinutes)
+      }
     } catch (error) {
       console.warn('[autoRefresh] 자동 갱신하지 못했습니다:', error)
     } finally {

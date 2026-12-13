@@ -24,6 +24,10 @@ export interface ReminderSchedule {
 export const AUTO_REFRESH_MINUTES = [0, 15, 30, 60] as const
 export const DEFAULT_AUTO_REFRESH_MINUTES = 30
 
+/** 보스 처치 확인 간격(분) — 0은 끔. 자동 갱신 사이에 보스가 남은 자동 모드 캐릭터의 스케줄러만 확인한다 */
+export const BOSS_CHECK_MINUTES = [0, 5, 10, 15, 30] as const
+export const DEFAULT_BOSS_CHECK_MINUTES = 5
+
 /** 보스 파티 시작 몇 분 전에 알릴지 */
 export const BOSS_PARTY_REMINDER_LEAD_MINUTES = [5, 10, 30] as const
 
@@ -76,6 +80,7 @@ export interface DesktopPreferencesFile {
   /** 창을 닫으면 종료하지 않고 트레이로 숨긴다 */
   closeToTray: boolean
   autoRefreshMinutes: number
+  bossCheckMinutes: number
   reminders: ReminderSchedule[]
   bossPartyReminder: BossPartyReminderPreference
   sundayMapleNotice: SundayMapleNoticePreference
@@ -91,6 +96,7 @@ export interface DesktopPreferences {
   /** 설치한 앱에서만 시작 프로그램에 등록할 수 있다 (개발 모드는 불가) */
   canLaunchAtLogin: boolean
   autoRefreshMinutes: number
+  bossCheckMinutes: number
   reminders: ReminderSchedule[]
   bossPartyReminder: BossPartyReminderPreference
   sundayMapleNotice: SundayMapleNoticePreference
@@ -104,6 +110,7 @@ export type DesktopPreferencesPatch = Partial<
     | 'closeToTray'
     | 'launchAtLogin'
     | 'autoRefreshMinutes'
+    | 'bossCheckMinutes'
     | 'reminders'
     | 'bossPartyReminder'
     | 'sundayMapleNotice'
@@ -133,6 +140,10 @@ export interface ReminderMessage {
 
 function isAutoRefreshMinutes(value: unknown): value is number {
   return (AUTO_REFRESH_MINUTES as readonly unknown[]).includes(value)
+}
+
+function isBossCheckMinutes(value: unknown): value is number {
+  return (BOSS_CHECK_MINUTES as readonly unknown[]).includes(value)
 }
 
 /** 보스 파티 알림 설정 — 모르는 값은 기본값으로 */
@@ -232,6 +243,9 @@ export function parseDesktopPreferencesFile(value: unknown): DesktopPreferencesF
     autoRefreshMinutes: isAutoRefreshMinutes(record.autoRefreshMinutes)
       ? record.autoRefreshMinutes
       : DEFAULT_AUTO_REFRESH_MINUTES,
+    bossCheckMinutes: isBossCheckMinutes(record.bossCheckMinutes)
+      ? record.bossCheckMinutes
+      : DEFAULT_BOSS_CHECK_MINUTES,
     reminders: Array.isArray(record.reminders)
       ? parseReminders(record.reminders)
       : DEFAULT_REMINDERS,
@@ -249,6 +263,9 @@ export function parseDesktopPreferencesPatch(value: unknown): DesktopPreferences
   if (typeof record.launchAtLogin === 'boolean') patch.launchAtLogin = record.launchAtLogin
   if (isAutoRefreshMinutes(record.autoRefreshMinutes)) {
     patch.autoRefreshMinutes = record.autoRefreshMinutes
+  }
+  if (isBossCheckMinutes(record.bossCheckMinutes)) {
+    patch.bossCheckMinutes = record.bossCheckMinutes
   }
   if (Array.isArray(record.reminders)) patch.reminders = parseReminders(record.reminders)
   if (record.bossPartyReminder && typeof record.bossPartyReminder === 'object') {

@@ -7,8 +7,6 @@ import { getEntryClearState, getNow } from './resetTracker'
 const MINUTE_MS = 60 * 1000
 /** 앱 창으로 돌아왔을 때는 마지막 갱신에서 이만큼 지났을 때만 바로 갱신한다 */
 export const FOCUS_REFRESH_MIN_GAP_MS = 5 * MINUTE_MS
-/** 전체 갱신 사이에 남은 보스만 확인하는 가장 짧은 간격(분) */
-const BOSS_SYNC_MIN_MINUTES = 5
 /** 자동 갱신이 하루(KST)에 쓰는 호출 한도 — 개발 단계 키 1,000건에서 직접 여는 화면 몫을 남긴다 */
 const DAILY_CALL_BUDGET = 900
 /** 연달아 실패하면 간격을 두 배씩 늘리되 이보다 길게는 두지 않는다 */
@@ -57,7 +55,8 @@ export function needsBossSync(
 }
 
 /**
- * 전체 갱신 사이에 남은 보스를 확인할지 (pendingCount: 확인할 캐릭터 수 = 호출 수). 5분마다 하되 캐릭터가 많으면
+ * 전체 갱신 사이에 남은 보스를 확인할지 (minutes: 보스 처치 확인 간격, 0은 끔 · pendingCount: 확인할 캐릭터 수 = 호출 수).
+ * 정한 간격마다 하되 캐릭터가 많으면
  * 한 시간에 60건을 넘지 않게 늘린다. 마지막 동기화 뒤 PC 입력이 없었으면 새로 잡은 보스도 없으므로 하지 않는다
  * (마지막 동기화가 실패했으면 확인하지 못한 것이므로 입력이 없어도 한다)
  */
@@ -79,12 +78,12 @@ export function shouldSyncBosses({
   if (minutes <= 0 || pendingCount === 0 || lastSyncedAt === null) return false
   const elapsed = now - lastSyncedAt
   if (consecutiveFailures === 0 && idleMs >= elapsed) return false
-  const interval = Math.max(BOSS_SYNC_MIN_MINUTES, pendingCount)
+  const interval = Math.max(minutes, pendingCount)
   return elapsed >= getAutoRefreshIntervalMs(interval, consecutiveFailures)
 }
 
 /**
- * 남은 보스 확인에 호출을 더 써도 되는지. 오늘 남은 전체 갱신과 초기화 직전 동기화 몫을 먼저 빼 둔다
+ * 남은 보스 확인에 호출을 더 써도 되는지 (minutes: 전체 갱신 주기). 오늘 남은 전체 갱신과 초기화 직전 동기화 몫을 먼저 빼 둔다
  */
 export function hasBossSyncBudget({
   now,

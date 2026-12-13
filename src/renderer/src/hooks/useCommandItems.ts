@@ -32,7 +32,8 @@ const SETTINGS_KEYWORDS: Partial<Record<SettingsTabId, readonly string[]>> = {
     '백그라운드 실행',
     '트레이',
     '시작 프로그램',
-    '자동 갱신'
+    '자동 갱신',
+    '보스 처치 확인'
   ],
   manual: ['도움말'],
   info: ['버전', '업데이트']

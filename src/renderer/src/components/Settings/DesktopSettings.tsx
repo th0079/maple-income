@@ -3,8 +3,10 @@ import { Bell, MonitorDown, Plus, Sun, Users } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 import {
   AUTO_REFRESH_MINUTES,
+  BOSS_CHECK_MINUTES,
   BOSS_PARTY_REMINDER_LEAD_MINUTES,
   DEFAULT_AUTO_REFRESH_MINUTES,
+  DEFAULT_BOSS_CHECK_MINUTES,
   DEFAULT_BOSS_PARTY_REMINDER,
   DEFAULT_SUNDAY_MAPLE_NOTICE,
   type BossPartyReminderPreference,
@@ -81,7 +83,7 @@ const CARD_CLASS =
 const TITLE_CLASS =
   'mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100'
 const FIELD_CLASS =
-  'rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100'
+  'rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100'
 
 const KIND_LABEL: Record<ReminderKind, string> = {
   bosses: '남은 보스',
@@ -417,6 +419,21 @@ export default function DesktopSettings(): React.JSX.Element {
             className={FIELD_CLASS}
           >
             {AUTO_REFRESH_MINUTES.map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {minutes === 0 ? '끔' : `${minutes}분마다`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-3 py-2 text-sm text-gray-700 dark:text-gray-200">
+          보스 처치 확인
+          <select
+            value={preferences?.bossCheckMinutes ?? DEFAULT_BOSS_CHECK_MINUTES}
+            disabled={!preferences?.autoRefreshMinutes}
+            onChange={(e) => update({ bossCheckMinutes: Number(e.target.value) })}
+            className={FIELD_CLASS}
+          >
+            {BOSS_CHECK_MINUTES.map((minutes) => (
               <option key={minutes} value={minutes}>
                 {minutes === 0 ? '끔' : `${minutes}분마다`}
               </option>

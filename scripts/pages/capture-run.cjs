@@ -632,6 +632,7 @@ function seedAppData() {
   const desktopPrefs = {
     closeToTray: true,
     autoRefreshMinutes: 30,
+    bossCheckMinutes: 5,
     bossPartyReminder: { banner: true, windows: true, leadMinutes: 10 },
     sundayMapleNotice: { enabled: true, dismissedNoticeId: null },
     reminders: [
