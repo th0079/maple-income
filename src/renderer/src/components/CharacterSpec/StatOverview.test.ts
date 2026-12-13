@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { CharacterStatResponse, OtherStatResponse } from '@shared/types'
+import type { CharacterStatResponse, OtherStatResponse, UnionArtifactResponse } from '@shared/types'
 import StatOverview from './StatOverview'
 
 /* 스탯 개요의 기타 능력치 카드 (테스트 환경이 node라 정적 렌더링 문자열을 본다) */
@@ -13,7 +13,11 @@ const stat = {
   remain_ap: 0
 } as unknown as CharacterStatResponse
 
-function render(otherStat: OtherStatResponse | null, data = stat): string {
+function render(
+  otherStat: OtherStatResponse | null,
+  data = stat,
+  unionArtifact: UnionArtifactResponse | null = null
+): string {
   return renderToStaticMarkup(
     createElement(StatOverview, {
       data,
@@ -24,6 +28,7 @@ function render(otherStat: OtherStatResponse | null, data = stat): string {
       classRanking: null,
       worldClassRanking: null,
       character: null,
+      unionArtifact,
       otherStat
     })
   )
@@ -48,6 +53,21 @@ describe('스탯 개요 소수점 표시', () => {
     }
     // 0은 소수점이 붙어 와도 목록에서 뺀다
     expect(html).not.toContain('상태이상 추가 데미지')
+  })
+})
+
+describe('스탯 개요 재사용 대기시간 미적용', () => {
+  const data = {
+    ...stat,
+    final_stat: [{ stat_name: '재사용 대기시간 미적용', stat_value: '7' }]
+  }
+
+  it('정수로 잘려 온 값에 아티팩트의 소수점을 되살린다', () => {
+    const artifact = {
+      union_artifact_effect: [{ name: '재사용 대기시간 미적용 확률 7.50% 증가', level: 10 }]
+    } as UnionArtifactResponse
+    expect(render(null, data, artifact)).toContain('>7.50%<')
+    expect(render(null, data)).toContain('>7%<')
   })
 })
 
