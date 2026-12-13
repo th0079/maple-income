@@ -73,6 +73,7 @@ export function getDesktopPreferences(): DesktopPreferences {
     launchAtLogin: app.isPackaged && app.getLoginItemSettings(loginItemOptions()).openAtLogin,
     canLaunchAtLogin: app.isPackaged,
     autoRefreshMinutes: file.autoRefreshMinutes,
+    bossCheckMinutes: file.bossCheckMinutes,
     reminders: file.reminders,
     bossPartyReminder: file.bossPartyReminder,
     sundayMapleNotice: file.sundayMapleNotice,
@@ -110,6 +111,7 @@ export function updateDesktopPreferences(
     ...(patch.autoRefreshMinutes !== undefined && {
       autoRefreshMinutes: patch.autoRefreshMinutes
     }),
+    ...(patch.bossCheckMinutes !== undefined && { bossCheckMinutes: patch.bossCheckMinutes }),
     ...(patch.bossPartyReminder !== undefined && {
       bossPartyReminder: patch.bossPartyReminder
     }),

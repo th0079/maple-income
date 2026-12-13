@@ -32,9 +32,9 @@ const syncAll = vi.fn<() => Promise<SchedulerSyncResult>>()
 const syncPending = vi.fn<() => Promise<SchedulerSyncResult>>()
 const refresh = vi.fn()
 
-function setup(now: string, minutes = 30): void {
+function setup(now: string, minutes = 30, bossCheckMinutes = 5): void {
   vi.setSystemTime(at(now))
-  stubApi('getDesktopPreferences', () => ({ autoRefreshMinutes: minutes }))
+  stubApi('getDesktopPreferences', () => ({ autoRefreshMinutes: minutes, bossCheckMinutes }))
   stubApi('getSystemIdleSeconds', () => 0)
   useCharacterStore.setState({
     characters: [character],
@@ -74,6 +74,53 @@ describe('자동 갱신 확인', () => {
     await check('tick')
     expect(syncPending).toHaveBeenCalledTimes(1)
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('보스 처치 확인 간격을 바꾸면 그 간격으로 확인한다', async () => {
+    setup('2026-12-13T20:00:00+09:00', 30, 15)
+    const check = createAutoRefresher()
+    vi.setSystemTime(Date.now() + 14 * MIN)
+    await check('tick')
+    expect(syncPending).not.toHaveBeenCalled()
+    vi.setSystemTime(Date.now() + MIN)
+    await check('tick')
+    expect(syncPending).toHaveBeenCalledTimes(1)
+  })
+
+  it('보스 처치 확인 간격이 전체 갱신 주기 이상이면 전체 갱신에 맡긴다', async () => {
+    setup('2026-12-13T20:00:00+09:00', 15, 15)
+    const check = createAutoRefresher()
+    vi.setSystemTime(Date.now() + 15 * MIN)
+    useCharacterStore.setState({ lastRefreshedAt: Date.now() - 14 * MIN })
+    await check('tick')
+    expect(syncPending).not.toHaveBeenCalled()
+    vi.setSystemTime(Date.now() + MIN)
+    await check('tick')
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('하루 한도에서 남겨 둘 몫은 보스 처치 확인 간격이 아니라 전체 갱신 주기로 잰다', async () => {
+    setup('2026-12-13T20:00:00+09:00')
+    // 남은 전체 갱신 8번 × 2건이면 여유가 있고, 5분 간격(47번)으로 재면 한도를 넘는다
+    localStorage.setItem('msi.autoRefreshCalls', JSON.stringify({ date: '2026-12-13', count: 850 }))
+    const check = createAutoRefresher()
+    vi.setSystemTime(Date.now() + 5 * MIN)
+    await check('tick')
+    expect(syncPending).toHaveBeenCalledTimes(1)
+  })
+
+  it('보스 처치 확인이 꺼져 있어도 전체 갱신과 초기화 직전 동기화는 한다', async () => {
+    setup('2026-12-13T23:20:00+09:00', 30, 0)
+    const check = createAutoRefresher()
+    vi.setSystemTime(Date.now() + 29 * MIN)
+    await check('tick')
+    expect(syncPending).not.toHaveBeenCalled()
+    vi.setSystemTime(Date.now() + MIN)
+    await check('tick')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(at('2026-12-13T23:59:40+09:00'))
+    await check('beforeReset')
+    expect(syncAll).toHaveBeenCalledTimes(1)
   })
 
   it('마지막 동기화 뒤 PC 입력이 없었으면 확인하지 않는다', async () => {

@@ -69,14 +69,16 @@ describe('전체 갱신 사이의 남은 보스 확인', () => {
     now: 100 * MIN,
     lastSyncedAt: 95 * MIN,
     idleMs: 0,
-    minutes: 30,
+    minutes: 5,
     pendingCount: 2,
     consecutiveFailures: 0
   }
 
-  it('마지막 동기화에서 5분이 지나면 확인하고, 꺼져 있거나 남은 보스가 없으면 하지 않는다', () => {
+  it('마지막 동기화에서 정한 간격이 지나면 확인하고, 꺼져 있거나 남은 보스가 없으면 하지 않는다', () => {
     expect(shouldSyncBosses(sync)).toBe(true)
     expect(shouldSyncBosses({ ...sync, lastSyncedAt: 96 * MIN })).toBe(false)
+    expect(shouldSyncBosses({ ...sync, minutes: 10 })).toBe(false)
+    expect(shouldSyncBosses({ ...sync, minutes: 10, lastSyncedAt: 90 * MIN })).toBe(true)
     expect(shouldSyncBosses({ ...sync, minutes: 0 })).toBe(false)
     expect(shouldSyncBosses({ ...sync, pendingCount: 0 })).toBe(false)
     expect(shouldSyncBosses({ ...sync, lastSyncedAt: null })).toBe(false)

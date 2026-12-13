@@ -27,6 +27,7 @@ describe('desktopPreferences', () => {
     expect(parseDesktopPreferencesFile(null)).toEqual({
       closeToTray: false,
       autoRefreshMinutes: 30,
+      bossCheckMinutes: 5,
       reminders: DEFAULT_REMINDERS,
       bossPartyReminder: DEFAULT_BOSS_PARTY_REMINDER,
       sundayMapleNotice: DEFAULT_SUNDAY_MAPLE_NOTICE,
@@ -75,6 +76,14 @@ describe('desktopPreferences', () => {
       autoRefreshMinutes: 60
     })
     expect(parseDesktopPreferencesPatch({ autoRefreshMinutes: 5 })).toEqual({})
+  })
+
+  it('보스 처치 확인 간격은 5분 이상 고를 수 있는 값과 끔만 (아니면 5분)', () => {
+    expect(parseDesktopPreferencesFile({ bossCheckMinutes: 0 }).bossCheckMinutes).toBe(0)
+    expect(parseDesktopPreferencesFile({ bossCheckMinutes: 15 }).bossCheckMinutes).toBe(15)
+    expect(parseDesktopPreferencesFile({ bossCheckMinutes: 1 }).bossCheckMinutes).toBe(5)
+    expect(parseDesktopPreferencesPatch({ bossCheckMinutes: 10 })).toEqual({ bossCheckMinutes: 10 })
+    expect(parseDesktopPreferencesPatch({ bossCheckMinutes: 4 })).toEqual({})
   })
 
   it('변경 요청은 알맞은 값만 남긴다', () => {

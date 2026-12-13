@@ -10,7 +10,7 @@ const CHECK_INTERVAL_MS = 60_000
  * 주기는 앱 시작 갱신(App)·새로고침 버튼이 남긴 마지막 갱신 시각(lastRefreshedAt)부터 잰다. enabled는 스토어를 다 불러온 뒤 true
  *
  * 앱을 보지 않아도 잡은 보스가 그날 처치로 남게, 그 사이에는 보스가 남은 자동 모드 캐릭터의 스케줄러만
- * 약 5분마다 확인하고, 일간 초기화 직전에는 자동 모드 캐릭터를 모두 한 번 동기화한다 (services/autoRefresher)
+ * 정한 간격(설정 > 알림 > 보스 처치 확인, 기본 5분)마다 확인하고, 일간 초기화 직전에는 자동 모드 캐릭터를 모두 한 번 동기화한다 (services/autoRefresher)
  */
 export function useAutoRefresh(enabled: boolean): void {
   useEffect(() => {
