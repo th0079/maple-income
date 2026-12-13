@@ -910,6 +910,8 @@ export interface HexaStatResponse extends CharacterClassScopedResponse {
   character_hexa_stat_core: HexaStatCore[]
   character_hexa_stat_core_2: HexaStatCore[]
   character_hexa_stat_core_3: HexaStatCore[]
+  // 스탯 코어 Ⅳ는 활성화한 캐릭터에게만 내려온다
+  character_hexa_stat_core_4?: HexaStatCore[]
   // 저장된 프리셋 (스탯 코어 1~3)
   preset_hexa_stat_core: HexaStatCore[]
   preset_hexa_stat_core_2: HexaStatCore[]
