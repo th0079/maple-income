@@ -110,10 +110,16 @@ function formatStatValue(name: string, value: string): string {
   const strVal = String(value ?? '')
   const n = Number(strVal.replace(/,/g, ''))
   if (Number.isNaN(n)) return strVal
-  if (PERCENT_KEYS.has(name) || name.includes('%')) return `${n.toLocaleString()}%`
-  if (name === '재사용 대기시간 감소 (초)') return `${n.toLocaleString()}초`
-  if (name === '공격 속도') return `${n.toLocaleString()}단계`
-  return n.toLocaleString()
+  // 소수점이 붙어 온 값(132.00)은 둘째 자리까지, 정수로 온 값은 정수 그대로
+  const digits = strVal.includes('.') ? 2 : 0
+  const text = n.toLocaleString(undefined, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  })
+  if (PERCENT_KEYS.has(name) || name.includes('%')) return `${text}%`
+  if (name === '재사용 대기시간 감소 (초)') return `${text}초`
+  if (name === '공격 속도') return `${text}단계`
+  return text
 }
 
 /** 0이거나 없는 값은 목록에서 뺀다 */
