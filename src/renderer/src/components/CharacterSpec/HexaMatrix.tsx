@@ -829,7 +829,8 @@ function HexaStatSection({
   const cores = [
     data.character_hexa_stat_core?.[0] ?? null,
     data.character_hexa_stat_core_2?.[0] ?? null,
-    data.character_hexa_stat_core_3?.[0] ?? null
+    data.character_hexa_stat_core_3?.[0] ?? null,
+    data.character_hexa_stat_core_4?.[0] ?? null
   ].filter(Boolean) as HexaStatCore[]
   if (cores.length === 0)
     return (
@@ -843,12 +844,14 @@ function HexaStatSection({
       <div className="border-b border-gray-100 px-5 py-3 dark:border-gray-700">
         <h2 className="text-base font-bold text-slate-900 dark:text-white">헥사 스탯 코어</h2>
       </div>
-      <div className="grid gap-2 p-5 md:grid-cols-3">
+      <div
+        className={`grid gap-2 p-5 ${cores.length >= 4 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'}`}
+      >
         {cores.map((core, index) => (
           <StatCoreCard
             key={`${core.slot_id}-${index}`}
             core={core}
-            label={index === 0 ? '스탯 코어 I' : index === 1 ? '스탯 코어 II' : '스탯 코어 III'}
+            label={['스탯 코어 I', '스탯 코어 II', '스탯 코어 III', '스탯 코어 IV'][index]}
             characterClass={resolvedClass}
           />
         ))}

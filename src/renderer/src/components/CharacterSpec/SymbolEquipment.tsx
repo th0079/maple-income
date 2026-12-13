@@ -8,6 +8,7 @@ import {
   isArcaneSymbolName,
   isAuthenticSymbolName,
   isGrandAuthenticSymbolName,
+  isPrimeAuthenticSymbolName,
   symbolRegionName
 } from '../../utils/symbolUpgradeCost'
 
@@ -69,6 +70,7 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
   const growth = symbol.symbol_growth_count
   const isMax = level >= maxLevel
   const isGrand = isGrandAuthentic(symbol)
+  const isPrime = isPrimeAuthenticSymbolName(symbol.symbol_name)
 
   const required =
     symbol.symbol_require_growth_count > 0
@@ -97,7 +99,7 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
     Number(symbol.symbol_int) ? `INT +${Number(symbol.symbol_int).toLocaleString()}` : null,
     Number(symbol.symbol_luk) ? `LUK +${Number(symbol.symbol_luk).toLocaleString()}` : null,
     Number(symbol.symbol_hp) ? `HP +${Number(symbol.symbol_hp).toLocaleString()}` : null,
-    level >= 11 && isAuthentic ? '경험치 +10%' : null,
+    level >= 11 && isAuthentic && !isPrime ? '경험치 +10%' : null,
     isGrand && expRate !== '' && expRate !== '0' ? `경험치 +${expRate}%` : null,
     isGrand && dropRate !== '' && dropRate !== '0' ? `드롭률 +${dropRate}%` : null,
     isGrand && mesoRate !== '' && mesoRate !== '0' ? `메소 획득량 +${mesoRate}%` : null
@@ -147,7 +149,7 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
       {effects.length > 0 ? (
         <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">{effects.join(' · ')}</p>
       ) : null}
-      {level >= 11 && isAuthentic && bossNames.length > 0 ? (
+      {level >= 11 && isAuthentic && !isPrime && bossNames.length > 0 ? (
         <p className="mt-0.5 truncate text-[11px] text-amber-600 dark:text-amber-400">
           {bossNames.join(', ')} 데미지 +20%
         </p>
@@ -221,13 +223,17 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
   }
 
   const arcane = data.symbol.filter((s) => isArcaneSymbolName(s.symbol_name))
-  const authentic = data.symbol.filter((s) => isAuthenticSymbolName(s.symbol_name))
+  const prime = data.symbol.filter((s) => isPrimeAuthenticSymbolName(s.symbol_name))
+  const authentic = data.symbol.filter(
+    (s) => isAuthenticSymbolName(s.symbol_name) && !isPrimeAuthenticSymbolName(s.symbol_name)
+  )
   const others = data.symbol.filter(
     (s) => !isArcaneSymbolName(s.symbol_name) && !isAuthenticSymbolName(s.symbol_name)
   )
 
   const arcaneForce = arcane.reduce((sum, s) => sum + (Number(s.symbol_force) || 0), 0)
   const authenticForce = authentic.reduce((sum, s) => sum + (Number(s.symbol_force) || 0), 0)
+  const primeForce = prime.reduce((sum, s) => sum + (Number(s.symbol_force) || 0), 0)
 
   const totalStr = data.symbol.reduce((sum, s) => sum + (Number(s.symbol_str) || 0), 0)
   const totalDex = data.symbol.reduce((sum, s) => sum + (Number(s.symbol_dex) || 0), 0)
@@ -283,7 +289,16 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
               label: '어센틱포스',
               value: authenticForce,
               color: 'text-amber-600 dark:text-amber-400'
-            }
+            },
+            ...(prime.length > 0
+              ? [
+                  {
+                    label: '프라임 어센틱포스',
+                    value: primeForce,
+                    color: 'text-rose-600 dark:text-rose-400'
+                  }
+                ]
+              : [])
           ].map((force) => (
             <div key={force.label}>
               <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
@@ -347,6 +362,7 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
       <div className={`${CARD_CLASS} space-y-4 p-5`}>
         <SymbolGroup title="아케인심볼" dot="bg-violet-500" symbols={arcane} />
         <SymbolGroup title="어센틱심볼" dot="bg-amber-500" symbols={authentic} />
+        <SymbolGroup title="프라임 어센틱심볼" dot="bg-rose-500" symbols={prime} />
         <SymbolGroup title="기타" dot="bg-slate-400" symbols={others} />
       </div>
     </div>
