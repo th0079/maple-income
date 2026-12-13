@@ -10,6 +10,7 @@ import type {
   WeeklyIncomeRecord
 } from '@shared/types'
 import { getCurrentWeekKey, getNow } from '../utils/resetTracker'
+import { mergeDistributions } from '@shared/dropDistributions'
 import { isStorageIncomeExcluded, isStorageSale } from '@shared/dropStorage'
 import { nexonApi, storeApi } from '../services/bridge'
 import { getCharacterWorldName, worldField } from './characterWorlds'
@@ -18,7 +19,12 @@ import { createLoadGuard, readWithoutLocalChanges } from './loadGuard'
 import { reportPersistError } from '../utils/errorReporting'
 import { reportQuestAction } from './progressStore'
 import { getDropImage } from '../utils/dropItemImage'
-import { markAllDistributionsSettled, toggleDistributionSettled } from '../utils/partyDrops'
+import {
+  applySettledState,
+  markAllDistributionsSettled,
+  syncDistributionsWithSplit,
+  toggleDistributionSettled
+} from '../utils/partyDrops'
 
 function normalizeOptionalText(value?: string | null): string | undefined {
   const normalized = value?.trim()
@@ -301,9 +307,7 @@ function mergeWeeklyDropItem(
       partyId: nextItem.partyId ?? previous.partyId,
       partyTitle: nextItem.partyTitle ?? previous.partyTitle,
       splitExcluded: nextItem.splitExcluded || previous.splitExcluded,
-      distributions: nextItem.distributions?.length
-        ? nextItem.distributions
-        : previous.distributions
+      distributions: mergeDistributions(previous.distributions, nextItem.distributions)
     }),
     memo: nextItem.memo ?? previous.memo,
     ...((nextItem.usedMemo ?? previous.usedMemo) && {
@@ -366,6 +370,39 @@ function syncStorageWithRemovedRecords(
   return next.length === storage.length ? storage : next
 }
 
+/** 보관함 아이템의 분배 정산 (기준 금액·수수료율·파티원 목록) */
+type StorageSettlementFields = Pick<DropStorageItem, 'salePrice' | 'feeRate' | 'distributions'>
+
+/** 정산 목록이 있을 때만 기준 금액·수수료율과 함께 남긴다 (금액은 수익에 넣지 않는다) */
+function storageSettlementFields(source?: StorageSettlementFields): StorageSettlementFields {
+  if (!source?.distributions?.length) return {}
+  return {
+    ...(source.salePrice !== undefined &&
+      source.salePrice > 0 && {
+        salePrice: Math.floor(source.salePrice),
+        feeRate: source.feeRate ?? 0.05
+      }),
+    distributions: source.distributions
+  }
+}
+
+function withoutSettlement(entry: DropStorageItem): DropStorageItem {
+  const next = { ...entry }
+  delete next.salePrice
+  delete next.feeRate
+  delete next.distributions
+  return next
+}
+
+/** 판매를 취소해 되돌릴 보관함 아이템: 정산은 보관할 때 목록에 판매 뒤 바꾼 체크를 반영한다 */
+function restoreStorageItem(entry: DropStorageItem, sale: DropRecord): DropStorageItem {
+  if (!entry.distributions) return entry
+  if (entry.splitExcluded || (entry.partySize ?? 1) <= 1) return withoutSettlement(entry)
+  return entry.partyId === sale.partyId
+    ? { ...entry, distributions: applySettledState(entry.distributions, sale.distributions) }
+    : entry
+}
+
 interface SettledStorageMoveOverride {
   partySize?: number
   partyId?: string
@@ -390,7 +427,9 @@ function moveSettledStorageGroup(
   from: DropStorageKind,
   to: DropStorageKind | null,
   linkedAt?: string,
-  override?: SettledStorageMoveOverride
+  override?: SettledStorageMoveOverride,
+  /** 판매 취소: 판매 기록의 판매 시각 (`판매됨` 묶음의 storageLinkedAt) */
+  soldAt?: string
 ): WeeklyIncomeRecord[] {
   const historyIndex = history.findIndex((weeklyRecord) => weeklyRecord.weekKey === entry.weekKey)
   if (historyIndex === -1) return history
@@ -405,7 +444,18 @@ function moveSettledStorageGroup(
     Math.max(1, dropItem.partySize ?? 1) === partySize &&
     (dropItem.partyId ?? undefined) === (entry.partyId ?? undefined) &&
     Boolean(dropItem.splitExcluded) === Boolean(entry.splitExcluded)
-  const source = dropItems.find((dropItem) => isGroup(dropItem, from))
+  const source =
+    dropItems.find((dropItem) => isGroup(dropItem, from)) ??
+    // 판매 기록에서 파티·분배 제외를 바꿨으면 묶음은 보관할 때 값으로 남아 있다 (판매한 시각으로 찾는다)
+    (soldAt
+      ? dropItems.find(
+          (dropItem) =>
+            dropItem.storage === from &&
+            dropItem.dropItemId === entry.dropItemId &&
+            dropItem.characterId === entry.characterId &&
+            dropItem.storageLinkedAt === soldAt
+        )
+      : undefined)
   if (!source) return history
 
   const decremented = dropItems.map((dropItem) =>
@@ -491,9 +541,9 @@ function moveSettledStorageGroup(
 function revertToAcquisition(record: DropRecord, entry: DropStorageItem): DropRecord {
   const revertedPartySize = Math.max(1, entry.partySize ?? 1)
   const party = partyLinkFields({
-    partyId: entry.partyId ?? record.partyId,
-    partyTitle: entry.partyTitle ?? record.partyTitle,
-    splitExcluded: revertedPartySize > 1 ? (entry.splitExcluded ?? record.splitExcluded) : undefined
+    partyId: entry.partyId,
+    partyTitle: entry.partyTitle,
+    splitExcluded: revertedPartySize > 1 ? entry.splitExcluded : undefined
   })
   const reverted: DropRecord = {
     ...record,
@@ -503,6 +553,8 @@ function revertToAcquisition(record: DropRecord, entry: DropStorageItem): DropRe
     storage: 'acquired',
     ...party
   }
+  if (!party.partyId) delete reverted.partyId
+  if (!party.partyTitle) delete reverted.partyTitle
   if (!party.splitExcluded) delete reverted.splitExcluded
   delete reverted.salePrice
   delete reverted.feeRate
@@ -749,7 +801,8 @@ interface DropState {
     memo?: string,
     /** 드롭한 시각 (ISO). 없으면 지금 시각 */
     recordedAt?: string,
-    party?: Pick<DropPartyLinkInput, 'partyId' | 'partyTitle' | 'splitExcluded'>
+    /** 파티·분배 정산 (salePrice·feeRate는 분배 기준 금액 — 수익에는 넣지 않는다) */
+    party?: DropPartyLinkInput & StorageSettlementFields
   ) => Promise<void>
   /**
    * 보관함 아이템을 판매한다: 보관함 등록 기록이 판매 기록이 되어 판매한 주(이번 주)의 드롭 수익에 들어가고
@@ -812,6 +865,9 @@ interface DropState {
   restoreUndoSnapshot: (before: DropUndoSnapshot, after: DropUndoSnapshot) => Promise<boolean>
   clearWeekRecords: (weekKey: string) => Promise<void>
   toggleRecordDistribution: (recordId: string, memberName: string) => Promise<void>
+  /** 보관 중인 아이템의 분배 정산 체크 */
+  toggleStorageDistribution: (storageId: string, memberName: string) => Promise<void>
+  setAllStorageDistributions: (storageId: string, settled: boolean) => Promise<void>
   setAllRecordDistributions: (recordId: string, settled: boolean) => Promise<void>
   toggleSettledDropDistribution: (
     weekKey: string,
@@ -1746,6 +1802,9 @@ export const useDropStore = create<DropState>((set, get) => ({
         weekKey: targetWeekKey,
         partySize: normalizedPartySize,
         ...partyFields,
+        ...(normalizedPartySize > 1 &&
+          !partyFields.splitExcluded &&
+          storageSettlementFields(party)),
         memo: normalizedMemo,
         ...(acquisitionRecordId && { acquisitionRecordId })
       }
@@ -1764,13 +1823,18 @@ export const useDropStore = create<DropState>((set, get) => ({
     const currentWeekKey = getCurrentWeekKey()
     const soldAt = getNow().toISOString()
     const normalizedPartySize = Math.max(1, sale.partySize)
+    const salePartyId = 'partyId' in sale ? normalizeOptionalText(sale.partyId) : target.partyId
     const resolvedParty = partyLinkFields({
-      partyId: 'partyId' in sale ? sale.partyId : target.partyId,
+      partyId: salePartyId,
       partyTitle: 'partyId' in sale ? sale.partyTitle : target.partyTitle,
       splitExcluded:
         normalizedPartySize > 1 &&
         Boolean('splitExcluded' in sale ? sale.splitExcluded : target.splitExcluded),
-      distributions: sale.distributions
+      // 보관 중에 정산한 파티원은 판매 기록에서도 정산된 것으로 이어 간다
+      distributions:
+        sale.distributions && salePartyId === target.partyId
+          ? syncDistributionsWithSplit(target.distributions, sale.distributions)
+          : sale.distributions
     })
     const saleFields = {
       snapshotPrice: Math.max(0, Math.floor(sale.netProceeds)),
@@ -1886,6 +1950,15 @@ export const useDropStore = create<DropState>((set, get) => ({
           delete next.partyTitle
         }
         if (next.storageItem) {
+          if (next.storageItem.partyId !== nextPartyId) {
+            // 파티를 바꾸면 보관할 때의 정산 목록이 맞지 않으므로 바꾼 파티의 인원·정산으로 둔다
+            const settlement = storageSettlementFields(sale)
+            next.storageItem = {
+              ...withoutSettlement(next.storageItem),
+              ...settlement,
+              ...(nextPartyId && { partySize: normalizedPartySize })
+            }
+          }
           if (nextPartyId) {
             next.storageItem.partyId = nextPartyId
             if (nextPartyTitle) next.storageItem.partyTitle = nextPartyTitle
@@ -1902,15 +1975,30 @@ export const useDropStore = create<DropState>((set, get) => ({
         else delete next.splitExcluded
         if (next.storageItem) {
           if (nextSplitExcluded) next.storageItem.splitExcluded = true
-          else delete next.storageItem.splitExcluded
+          else {
+            // 분배 제외를 풀면 보관함 정산도 있어야 한다 (없으면 판매 기록의 정산을 쓴다)
+            if (
+              record.splitExcluded &&
+              !next.storageItem.distributions &&
+              next.storageItem.partySize === normalizedPartySize
+            ) {
+              next.storageItem = { ...next.storageItem, ...storageSettlementFields(sale) }
+            }
+            delete next.storageItem.splitExcluded
+          }
         }
       } else if (normalizedPartySize <= 1) {
         delete next.splitExcluded
         if (next.storageItem) delete next.storageItem.splitExcluded
       }
       if ('distributions' in sale) {
-        if (sale.distributions?.length) next.distributions = sale.distributions
-        else delete next.distributions
+        if (sale.distributions?.length) {
+          // 분배 제외를 풀면 판매 기록에서 지워졌던 정산 체크를 보관할 때 목록에서 되살린다
+          next.distributions =
+            record.splitExcluded && next.storageItem?.partyId === next.partyId
+              ? syncDistributionsWithSplit(next.storageItem?.distributions, sale.distributions)
+              : sale.distributions
+        } else delete next.distributions
       }
       return next
     })
@@ -1923,7 +2011,8 @@ export const useDropStore = create<DropState>((set, get) => ({
       (record) => record.id === recordId && isStorageSale(record.storage)
     )
     if (!target) return
-    const entry: DropStorageItem = target.storageItem ?? {
+    const entry: DropStorageItem = (target.storageItem &&
+      restoreStorageItem(target.storageItem, target)) ?? {
       id: uuidv4(),
       dropItemId: target.dropItemId,
       dropItemName: target.dropItemName,
@@ -1960,7 +2049,21 @@ export const useDropStore = create<DropState>((set, get) => ({
       } else {
         restored = { ...entry }
         delete restored.acquisitionRecordId
-        history = moveSettledStorageGroup(history, entry, get().items, 'soldLater', 'acquired')
+        history = moveSettledStorageGroup(
+          history,
+          entry,
+          get().items,
+          'soldLater',
+          'acquired',
+          undefined,
+          {
+            partySize: entry.partySize,
+            partyId: entry.partyId,
+            partyTitle: entry.partyTitle,
+            splitExcluded: entry.splitExcluded
+          },
+          target.recordedAt
+        )
       }
     }
     const storage = [...get().storage.filter((item) => item.id !== restored.id), restored]
@@ -2207,7 +2310,10 @@ export const useDropStore = create<DropState>((set, get) => ({
     const validFeeRate = validSalePrice !== undefined ? (input?.feeRate ?? 0.05) : undefined
     const distributions =
       !resolvedSplitExcluded && resolvedPartySize > 1 && input?.distributions?.length
-        ? input.distributions
+        ? // 보관 중에 정산한 파티원은 사용 기록에서도 정산된 것으로 이어 간다
+          resolvedPartyId === target.partyId
+          ? syncDistributionsWithSplit(target.distributions, input.distributions)
+          : input.distributions
         : undefined
 
     // 이어진 획득 기록(결산 전)은 그 기록을, 결산한 주면 결산 묶음에서 하나를 `사용`으로 바꾼다 (수익은 그대로 0)
@@ -2289,6 +2395,12 @@ export const useDropStore = create<DropState>((set, get) => ({
       splitExcluded:
         restoredPartySize > 1 ? (liveRecord?.splitExcluded ?? target.splitExcluded) : undefined
     })
+    // 사용 기록의 정산을 보관함 아이템으로 되돌린다 (파티를 고르지 않은 기록의 임시 목록은 제외)
+    const usedSource = liveRecord ?? findUsedGroup(get().history, get().items, target)
+    const restoredSettlement =
+      restoredParty.partyId && !restoredParty.splitExcluded && restoredPartySize > 1
+        ? storageSettlementFields(usedSource)
+        : {}
     let records = get().records
     let history = get().history
     let acquisitionRecordId: string | undefined
@@ -2339,6 +2451,7 @@ export const useDropStore = create<DropState>((set, get) => ({
       weekKey: target.weekKey,
       partySize: Math.max(1, target.partySize ?? 1),
       ...restoredParty,
+      ...restoredSettlement,
       ...(target.memo && { memo: target.memo }),
       ...(acquisitionRecordId && { acquisitionRecordId })
     }
@@ -2405,6 +2518,20 @@ export const useDropStore = create<DropState>((set, get) => ({
     )
   },
 
+  toggleStorageDistribution: async (storageId, memberName) => {
+    const nowIso = new Date().toISOString()
+    await mutateStorageDistributions(set, get, storageId, (current) =>
+      toggleDistributionSettled(current, memberName, nowIso)
+    )
+  },
+
+  setAllStorageDistributions: async (storageId, settled) => {
+    const nowIso = new Date().toISOString()
+    await mutateStorageDistributions(set, get, storageId, (current) =>
+      markAllDistributionsSettled(current, settled, nowIso)
+    )
+  },
+
   setAllRecordDistributions: async (recordId, settled) => {
     const nowIso = new Date().toISOString()
     await mutateLiveRecordDistributions(set, get, recordId, (current) =>
@@ -2426,6 +2553,45 @@ export const useDropStore = create<DropState>((set, get) => ({
     )
   }
 }))
+
+/** 결산한 주의 사용 묶음 (보관함으로 되돌릴 정산을 찾는다) */
+function findUsedGroup(
+  history: WeeklyIncomeRecord[],
+  items: DropItem[],
+  target: DropUsedRestoreTarget
+): WeeklyIncomeDropItem | undefined {
+  const weeklyRecord = history.find((record) => record.weekKey === target.weekKey)
+  if (!weeklyRecord) return undefined
+  return findSettledDropGroup(
+    getWeeklyDropItems(weeklyRecord, new Map(items.map((item) => [item.id, item]))),
+    {
+      characterId: target.characterId,
+      dropItemId: target.itemId,
+      partySize: target.partySize,
+      storage: 'used',
+      partyId: target.partyId,
+      splitExcluded: Boolean(target.splitExcluded)
+    }
+  )
+}
+
+async function mutateStorageDistributions(
+  set: DropStoreSet,
+  get: DropStoreGet,
+  storageId: string,
+  transform: (current: DropPartyDistribution[]) => DropPartyDistribution[]
+): Promise<void> {
+  assertLoaded(get().loaded)
+  const target = get().storage.find((entry) => entry.id === storageId)
+  if (!target?.distributions?.length) return
+  const distributions = transform(target.distributions)
+  const storage = get().storage.map((entry) =>
+    entry.id === storageId ? { ...entry, distributions } : entry
+  )
+  await commitDropState(set, get, { storage }, () =>
+    persistDropState(get().records, get().history, undefined, storage)
+  )
+}
 
 async function mutateLiveRecordDistributions(
   set: DropStoreSet,

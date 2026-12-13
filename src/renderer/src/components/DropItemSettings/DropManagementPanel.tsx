@@ -978,7 +978,7 @@ export default function DropManagementPanel({
         partyId: undefined,
         partyTitle: undefined,
         distributions: undefined,
-        ...(isSplitExcluded && { splitExcluded: true })
+        splitExcluded: isSplitExcluded || undefined
       }
     }
     const partyTitle =
@@ -1001,7 +1001,8 @@ export default function DropManagementPanel({
       partyId: nextPartyId,
       partyTitle,
       distributions,
-      ...(isSplitExcluded && { splitExcluded: true })
+      // 끈 것도 저장되게 항상 넘긴다
+      splitExcluded: isSplitExcluded || undefined
     }
   }
 
@@ -1065,6 +1066,14 @@ export default function DropManagementPanel({
       // 스샷으로 채운 수량이 있으면 수익 등록처럼 1개씩 그만큼 넣는다
       const count = Math.max(1, saleQuantity)
       let finalItemId = resolvedItemId
+      const distributions =
+        !isSplitExcluded && selectedParty && partySize > 1
+          ? buildInitialDistributions(addSplitParty!, allCharacters, resolvedCharName, {
+              salePrice: rawSalePrice,
+              feeRate: numericFeeRate,
+              partySize
+            })
+          : []
       const undo = await runDropBatch(async () => {
         // 아직 팔지 않았으므로 입력한 판매 금액을 시세로 바꾸지 않는다 (새 아이템의 시세로만 쓴다)
         finalItemId = await resolveRecordItemId(false)
@@ -1082,13 +1091,20 @@ export default function DropManagementPanel({
                     partyId: selectedParty.id,
                     partyTitle: selectedParty.title
                   }),
-                  ...(isSplitExcluded && { splitExcluded: true })
+                  ...(isSplitExcluded && { splitExcluded: true }),
+                  ...(distributions.length > 0 && {
+                    distributions,
+                    salePrice: rawSalePrice,
+                    feeRate: numericFeeRate
+                  })
                 }
               : undefined
           )
         }
       })
-      const message = `${recordItemName(finalItemId)}${count > 1 ? ` ${count}개` : ''} 보관함 등록`
+      const message = `${recordItemName(finalItemId)}${count > 1 ? ` ${count}개` : ''} 보관함 등록${
+        distributions.length > 0 ? ` · 정산 ${distributions.length}명` : ''
+      }`
       // 여러 개를 넣었으면 한 번에 지울 수 있게 [되돌리기]를 준다
       if (count > 1) notifyUndoable(message, undo)
       else notifySuccess(message)

@@ -16,6 +16,7 @@ import {
   type BossIncomeSummary
 } from '@shared/crystalIncome'
 import { WEEK_MS, getKstWeeklyStart, toWeekKey } from '@shared/kstTime'
+import { mergeDistributions } from '@shared/dropDistributions'
 import { isStorageIncomeExcluded } from '@shared/dropStorage'
 
 type BossTemplateMap = Map<string, BossTemplate>
@@ -142,9 +143,7 @@ function calculateDropIncome(
     const partyId = previous.partyId ?? record.partyId
     const partyTitle = previous.partyTitle ?? record.partyTitle
     const splitExcluded = previous.splitExcluded || record.splitExcluded
-    const distributions = record.distributions?.length
-      ? record.distributions
-      : previous.distributions
+    const distributions = mergeDistributions(previous.distributions, record.distributions)
     dropItemMap.set(dropKey, {
       dropItemId: record.dropItemId,
       dropItemName: previous.dropItemName || dropItemName,

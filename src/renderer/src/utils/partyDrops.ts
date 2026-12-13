@@ -43,6 +43,8 @@ export interface PartyDropEntry {
   memo?: string
   splitExcluded?: boolean
   distributions?: DropPartyDistribution[]
+  /** 보관 중인 아이템이면 정산을 담은 보관함 아이템 id */
+  storageId?: string
   settledSource?: {
     characterId: string
     dropItemId: string
@@ -478,9 +480,61 @@ export function deriveWeightOverrides(
   return overrides
 }
 
-/** 정산 체크리스트를 지원하는 드롭 구분인지 (일반·보관함 판매·보관함 사용). */
+/**
+ * 보관할 때 이번 드롭에서만 바꾼 배율을 판매·사용 창에 이어 간다.
+ * 금액 없이 보관했거나(배율이 저장되지 않음) 그 뒤 파티원이 바뀌었으면 지금 파티 설정을 쓴다
+ */
+export function deriveStoredWeightOverrides(
+  entry: DropStorageItem,
+  party: BossPartyMemo | undefined,
+  ownCharacters: readonly Pick<Character, 'id' | 'name'>[]
+): PartyWeightOverrides {
+  if (!party || !entry.salePrice || !entry.distributions?.length) return {}
+  const partySize = Math.max(1, entry.partySize ?? 1)
+  const sellerName = ownCharacters.find((character) => character.id === entry.characterId)?.name
+  const current = new Set(
+    getAdjustablePartyMembers(party, ownCharacters, partySize, sellerName).map((member) =>
+      partyWeightKey(member.name)
+    )
+  )
+  if (!entry.distributions.every((item) => current.has(partyWeightKey(item.memberName)))) return {}
+  return deriveWeightOverrides(party, ownCharacters, partySize, sellerName, entry.distributions)
+}
+
+/** 정산 체크리스트를 지원하는 드롭 구분인지 (일반·보관 중·보관함 판매·보관함 사용). `판매됨`은 판매 기록이 정산을 갖는다. */
 export function supportsDropDistributions(storage?: DropStorageKind): boolean {
-  return !isStorageIncomeExcluded(storage) || storage === 'used'
+  return storage !== 'soldLater'
+}
+
+/** 목록(금액·배율)은 base 그대로 두고, latest에 있는 파티원은 그 정산 체크 상태로 바꾼다 */
+export function applySettledState(
+  base: readonly DropPartyDistribution[],
+  latest: readonly DropPartyDistribution[] | undefined
+): DropPartyDistribution[] {
+  const latestByName = new Map(
+    (latest ?? []).map((item) => [partyWeightKey(item.memberName), item] as const)
+  )
+  return base.map((item) => {
+    const state = latestByName.get(partyWeightKey(item.memberName))
+    if (!state) return item
+    return {
+      memberName: item.memberName,
+      settled: state.settled,
+      ...(state.settled && state.settledAt && { settledAt: state.settledAt }),
+      ...distributionExtraFields(item)
+    }
+  })
+}
+
+/** 파티원 이름과 정산 체크만 남긴다 (금액이 바뀌어 저장된 송금액·배율을 쓸 수 없을 때 — 균등 분배로 계산한다) */
+export function withoutDistributionAmounts(
+  distributions: readonly DropPartyDistribution[]
+): DropPartyDistribution[] {
+  return distributions.map(({ memberName, settled, settledAt }) => ({
+    memberName,
+    settled,
+    ...(settledAt && { settledAt })
+  }))
 }
 
 /** 보스 파티 미연결 다인 드롭 사용 시 기본 파티원 정산 체크리스트를 만든다. */
@@ -589,6 +643,19 @@ export function summarizePartyDrops(
   const itemById = new Map(items.map((item) => [item.id, item]))
   const liveWeekKeys = new Set(records.map((record) => record.weekKey))
   const entries: PartyDropEntry[] = []
+  // 보관 중인 아이템의 정산은 보관함 아이템에 있다
+  const storedSettlements = storage.filter(
+    (item) => item.partyId === partyId && (item.distributions?.length ?? 0) > 0
+  )
+  const settlementFields = (
+    item: DropStorageItem
+  ): Pick<PartyDropEntry, 'storageId' | 'distributions' | 'salePrice' | 'feeRate'> => ({
+    storageId: item.id,
+    distributions: item.distributions,
+    ...(item.salePrice !== undefined && { salePrice: item.salePrice }),
+    ...(item.feeRate !== undefined && { feeRate: item.feeRate })
+  })
+  const liveRecordIds = new Set(records.map((record) => record.id))
 
   let acquisitionCount = 0
   let soldCount = 0
@@ -618,6 +685,11 @@ export function summarizePartyDrops(
       ...(record.splitExcluded && { splitExcluded: true }),
       ...(record.distributions?.length && { distributions: record.distributions })
     }
+    const stored =
+      record.storage === 'acquired'
+        ? storedSettlements.find((item) => item.acquisitionRecordId === record.id)
+        : undefined
+    if (stored) Object.assign(entry, settlementFields(stored))
     entries.push(entry)
     if (countsAsAcquisition(record.storage)) acquisitionCount += record.quantity
     if (!isStorageIncomeExcluded(record.storage)) {
@@ -631,7 +703,7 @@ export function summarizePartyDrops(
             : myShare * partySize
     }
     if (supportsDropDistributions(record.storage)) {
-      pendingDistributionCount += getPendingDistributionCount(record.distributions)
+      pendingDistributionCount += getPendingDistributionCount(entry.distributions)
     }
   }
 
@@ -644,6 +716,40 @@ export function summarizePartyDrops(
       const myShare = isStorageIncomeExcluded(dropItem.storage) ? 0 : dropItem.totalPrice
       const qty = Math.max(1, dropItem.quantity)
       const splitSuffix = dropItem.splitExcluded ? '__noSplit' : ''
+      // 결산 묶음은 여러 개가 합쳐져 있어, 정산이 있는 보관 아이템은 한 개씩 따로 보여 준다
+      const storedUnits =
+        dropItem.storage === 'acquired'
+          ? storedSettlements
+              .filter(
+                (item) =>
+                  !(item.acquisitionRecordId && liveRecordIds.has(item.acquisitionRecordId)) &&
+                  item.weekKey === weeklyRecord.weekKey &&
+                  item.dropItemId === dropItem.dropItemId &&
+                  item.characterId === dropItem.characterId &&
+                  Math.max(1, item.partySize ?? 1) === partySize &&
+                  !item.splitExcluded === !dropItem.splitExcluded
+              )
+              .slice(0, qty)
+          : []
+      for (const stored of storedUnits) {
+        entries.push({
+          id: `stored__${stored.id}`,
+          source: 'settled',
+          weekKey: weeklyRecord.weekKey,
+          itemId: dropItem.dropItemId,
+          itemName: resolveDropItemName(dropItem.dropItemName, catalogItem?.name),
+          characterId: dropItem.characterId,
+          partySize,
+          storage: 'acquired',
+          myShare: 0,
+          recordedAt: stored.acquiredAt,
+          ...(stored.memo && { memo: stored.memo }),
+          ...settlementFields(stored)
+        })
+        pendingDistributionCount += getPendingDistributionCount(stored.distributions)
+      }
+      if (countsAsAcquisition(dropItem.storage)) acquisitionCount += qty
+      if (storedUnits.length >= qty) continue
       entries.push({
         id: `settled__${weeklyRecord.weekKey}__${dropItem.dropItemId}__${dropItem.characterId}__${partySize}__${dropItem.storage ?? ''}${splitSuffix}`,
         source: 'settled',
@@ -669,7 +775,6 @@ export function summarizePartyDrops(
           ...(dropItem.splitExcluded && { splitExcluded: true })
         }
       })
-      if (countsAsAcquisition(dropItem.storage)) acquisitionCount += qty
       if (!isStorageIncomeExcluded(dropItem.storage)) {
         soldCount += qty
         totalMyShare += myShare
