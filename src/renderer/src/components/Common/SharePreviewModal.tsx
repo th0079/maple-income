@@ -52,7 +52,8 @@ export default function SharePreviewModal({
             src={imageDataUrl}
             alt={`${title} 미리보기`}
             draggable={false}
-            className="w-full rounded-xl shadow-lg"
+            // 이미지가 길어도 저장 버튼이 화면 밖으로 밀리지 않게 창 높이에 맞춘다
+            className="mx-auto max-h-[calc(100vh-13rem)] max-w-full rounded-xl shadow-lg"
           />
         </div>
 

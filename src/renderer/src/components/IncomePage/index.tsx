@@ -15,6 +15,7 @@ import { useLedgerStore } from '../../stores/ledgerStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { backupApi } from '../../services/bridge'
 import { createIncomeShareImage } from '../../utils/incomeShareImage'
+import { getDropImage } from '../../utils/dropItemImage'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { buildIncomeChartAxis } from '../../utils/incomeChartAxis'
 import { useElementWidth } from '../../hooks/useElementWidth'
@@ -1246,12 +1247,22 @@ export default function IncomePage(): React.JSX.Element {
         characterContributions: (isWeek ? weekCharCrystalList : monthCharCrystalList).map(
           (contribution, index) => ({
             name: mask ? `캐릭터${index + 1}` : contribution.name,
-            amount: contribution.amount
+            amount: contribution.amount,
+            imageUrl: mask
+              ? null
+              : (
+                  allCharacters.find((character) => character.id === contribution.id) ??
+                  allCharacters.find((character) => character.name === contribution.name)
+                )?.avatarUrl
           })
         ),
         dropItems: dropSummary.map((item) => ({
-          name: `${item.name} (${item.partySize}인${item.qty > 1 ? ` ×${item.qty}` : ''})`,
-          amount: item.total
+          name: item.name,
+          detail: `${item.partySize}인${item.qty > 1 ? ` ×${item.qty}` : ''}`,
+          amount: item.total,
+          imageUrl:
+            getDropImage(item.name) ??
+            items.find((candidate) => candidate.name === item.name)?.iconUrl
         }))
       })
 

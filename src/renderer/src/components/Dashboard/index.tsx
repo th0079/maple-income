@@ -2812,11 +2812,13 @@ export default function Dashboard({
         .filter((charIncome) => charIncome.totalIncome > 0)
         .map((charIncome) => ({
           name: charIncome.characterName,
-          income: charIncome.totalIncome
+          income: charIncome.totalIncome,
+          avatarUrl: allCharacters.find((character) => character.id === charIncome.characterId)
+            ?.avatarUrl
         }))
         .sort((a, b) => b.income - a.income)
         // 가리기를 켜면 수익 순서대로 캐릭터1, 캐릭터2 … 로 대체한다
-        .map((row, index) => (mask ? { ...row, name: `캐릭터${index + 1}` } : row))
+        .map((row, index) => (mask ? { name: `캐릭터${index + 1}`, income: row.income } : row))
 
       const dataUrl = await createWeeklyShareImage({
         displayName,

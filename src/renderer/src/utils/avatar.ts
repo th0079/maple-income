@@ -82,9 +82,11 @@ export function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-export function loadImage(src: string): Promise<HTMLImageElement> {
+/** crossOrigin: 외부 이미지를 canvas에 그려 내보낼 때 'anonymous' */
+export function loadImage(src: string, crossOrigin?: 'anonymous'): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image()
+    if (crossOrigin) image.crossOrigin = crossOrigin
     image.onload = () => resolve(image)
     image.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'))
     image.src = src
