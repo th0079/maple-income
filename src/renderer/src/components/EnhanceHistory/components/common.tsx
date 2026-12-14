@@ -53,7 +53,7 @@ export function StatCard({
 }: {
   label: string
   value: string
-  sub?: React.ReactNode
+  sub?: string
   tone?: 'default' | 'blue' | 'rose' | 'emerald'
   /** 아이템·큐브 이름처럼 긴 텍스트 값은 자르지 않고 줄바꿈해서 모두 보여준다 */
   wrapValue?: boolean
@@ -81,9 +81,9 @@ export function StatCard({
         </p>
       </div>
       {sub && (
-        <div className="mt-0.5 break-keep text-xs leading-snug text-gray-500 dark:text-gray-400">
+        <p className="mt-0.5 break-keep text-xs leading-snug text-gray-500 dark:text-gray-400">
           {sub}
-        </div>
+        </p>
       )}
     </div>
   )

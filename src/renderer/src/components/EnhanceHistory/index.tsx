@@ -40,6 +40,7 @@ import { useItemMetadata } from './hooks/useItemMetadata'
 import { EmptyState, ItemIconImage, LoadProgress, StatCard } from './components/common'
 import HistoryCharacterFace from './components/HistoryCharacterFace'
 import HistoryFilterSelect from './components/HistoryFilterSelect'
+import WorldIcon from '../Common/WorldIcon'
 import type { HistoryFilterOption } from './lib/filterSelect'
 import { getCubeImageUrl, getLocalItemImageUrl } from './lib/itemImages'
 import { Button, FilterTabs, PAGE_TONE, type FilterTabOption } from '../../design-system'
@@ -385,17 +386,35 @@ export default function EnhanceHistory(): React.JSX.Element {
   const itemMetadataMap = useItemMetadata(targetItemNames)
 
   // 거르기 목록의 이미지. 직업마다 아이콘이 다른 엠블렘은 그 아이템을 강화한 캐릭터로 구분한다
-  const characterFilterOptions = useMemo<HistoryFilterOption[]>(
-    () => [
+  const characterFilterOptions = useMemo<HistoryFilterOption[]>(() => {
+    // 등록하지 않은 캐릭터의 월드는 스타포스 기록에만 있다
+    const worldByName = new Map<string, string>()
+    for (const { name, worldName } of characters) {
+      if (worldName && !worldByName.has(name)) worldByName.set(name, worldName)
+    }
+    for (const item of starforce.items) {
+      if (item.world_name && !worldByName.has(item.character_name)) {
+        worldByName.set(item.character_name, item.world_name)
+      }
+    }
+    return [
       { value: 'all', label: '모든 캐릭터', image: <Users size={14} /> },
-      ...characterOptions.map((name) => ({
-        value: name,
-        label: name,
-        image: <HistoryCharacterFace characterName={name} className="h-6 w-6 rounded-md" />
-      }))
-    ],
-    [characterOptions]
-  )
+      ...characterOptions.map((name) => {
+        const worldName = worldByName.get(name)
+        return {
+          value: name,
+          label: name,
+          image: <HistoryCharacterFace characterName={name} />,
+          detail: worldName && (
+            <>
+              <WorldIcon worldName={worldName} size={12} />
+              {worldName}
+            </>
+          )
+        }
+      })
+    ]
+  }, [characterOptions, characters, starforce.items])
   const itemFilterOptions = useMemo<HistoryFilterOption[]>(() => {
     const ownerByItem = new Map<string, string>()
     for (const item of active.items as Array<{ target_item: string; character_name: string }>) {
@@ -713,7 +732,7 @@ export default function EnhanceHistory(): React.JSX.Element {
         </div>
 
         {!isCalculator && (
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <DateRangeFilter
               preset={rangePreset}
               range={appliedRange}
@@ -721,7 +740,7 @@ export default function EnhanceHistory(): React.JSX.Element {
               onChange={handleRangeChange}
             />
 
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <HistoryFilterSelect
                 label="캐릭터"
                 options={characterFilterOptions}
@@ -734,7 +753,7 @@ export default function EnhanceHistory(): React.JSX.Element {
                 options={itemFilterOptions}
                 value={selectedItem}
                 onChange={setSelectedItem}
-                widthClassName="w-52"
+                widthClassName="w-76"
               />
               {typeOptions.length > 0 && (
                 <HistoryFilterSelect
@@ -742,22 +761,24 @@ export default function EnhanceHistory(): React.JSX.Element {
                   options={typeFilterOptions}
                   value={selectedType}
                   onChange={setSelectedType}
-                  widthClassName="w-44"
+                  widthClassName="w-52"
                 />
               )}
               {isFiltered && (
-                <ResetInputsButton
-                  label="필터 초기화"
-                  size="xs"
-                  onClick={() => {
-                    setSelectedCharacter('all')
-                    setSelectedItem('all')
-                    setSelectedType('all')
-                  }}
-                />
+                <div className="shrink-0">
+                  <ResetInputsButton
+                    label="필터 초기화"
+                    size="xs"
+                    onClick={() => {
+                      setSelectedCharacter('all')
+                      setSelectedItem('all')
+                      setSelectedType('all')
+                    }}
+                  />
+                </div>
               )}
             </div>
-          </div>
+          </>
         )}
       </div>
 
@@ -813,17 +834,9 @@ export default function EnhanceHistory(): React.JSX.Element {
                   )
                 }
                 sub={
-                  starforceStats.topCostItem && (
-                    <span className="flex items-center gap-1.5">
-                      <HistoryCharacterFace
-                        characterName={starforceStats.topCostItem.characterName}
-                      />
-                      <span className="min-w-0">
-                        {formatKoreanMeso(starforceStats.topCostItem.cost)} ·{' '}
-                        {starforceStats.topCostItem.characterName}
-                      </span>
-                    </span>
-                  )
+                  starforceStats.topCostItem
+                    ? `${formatKoreanMeso(starforceStats.topCostItem.cost)} · ${starforceStats.topCostItem.characterName}`
+                    : undefined
                 }
               />
               <StarforceDestroyCard summary={starforceExpectation} />

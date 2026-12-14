@@ -23,7 +23,6 @@ import {
 } from '../lib/quickLedger'
 import { useItemMetadata } from '../hooks/useItemMetadata'
 import { ItemIconImage } from './common'
-import HistoryCharacterFace from './HistoryCharacterFace'
 import { getLocalItemImageUrl } from '../lib/itemImages'
 import CubePriceModal from './CubePriceModal'
 import { userErrorMessage } from '../../../utils/ipcErrorMessage'
@@ -368,7 +367,6 @@ export default function QuickLedgerModal({
                               data-quick-ledger-character
                               className="flex min-w-0 items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400"
                             >
-                              <HistoryCharacterFace characterName={draft.characterName} />
                               {worldByName.get(draft.characterName) && (
                                 <>
                                   <WorldIcon

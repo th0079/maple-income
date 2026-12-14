@@ -8,6 +8,8 @@ export interface HistoryFilterOption {
   label: string
   /** 이름 왼쪽 24px 칸에 들어갈 이미지 */
   image: React.ReactNode
+  /** 펼친 목록의 오른쪽에 덧붙일 정보 (캐릭터의 월드) */
+  detail?: React.ReactNode
 }
 
 /** 첫 항목('모든 …')을 뺀 개수로 정한다 */

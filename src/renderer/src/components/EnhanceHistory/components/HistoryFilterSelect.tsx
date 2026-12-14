@@ -28,6 +28,7 @@ export default function HistoryFilterSelect({
   options: readonly HistoryFilterOption[]
   value: string
   onChange: (value: string) => void
+  /** 폭 (자리가 모자라면 이보다 줄어든다) */
   widthClassName: string
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -116,7 +117,7 @@ export default function HistoryFilterSelect({
   }
 
   return (
-    <div ref={rootRef} className="relative" onKeyDown={handleKeyDown}>
+    <div ref={rootRef} className={cx('relative min-w-0', widthClassName)} onKeyDown={handleKeyDown}>
       <button
         ref={triggerRef}
         type="button"
@@ -125,9 +126,8 @@ export default function HistoryFilterSelect({
         title={selected.label}
         onClick={() => (open ? setOpen(false) : openList())}
         className={cx(
-          'flex items-center gap-1.5 py-1 pr-2 pl-1.5 text-xs',
-          selectTriggerClassName(open),
-          widthClassName
+          'flex w-full items-center gap-1.5 py-1 pr-2 pl-1.5 text-xs',
+          selectTriggerClassName(open)
         )}
       >
         <OptionImage>{selected.image}</OptionImage>
@@ -139,7 +139,12 @@ export default function HistoryFilterSelect({
       </button>
 
       {open && (
-        <div className={cx('absolute top-full right-0 z-30 mt-1.5 w-64', SELECT_PANEL_CLASS)}>
+        <div
+          className={cx(
+            'absolute top-full left-0 z-30 mt-1.5 w-[max(100%,16rem)]',
+            SELECT_PANEL_CLASS
+          )}
+        >
           {searchable && (
             <div className="group mb-1 flex items-center gap-1.5 border-b-2 border-gray-100 px-2 pt-0.5 pb-1.5 transition-colors focus-within:border-blue-400 dark:border-gray-700 dark:focus-within:border-blue-500">
               <Search
@@ -194,6 +199,11 @@ export default function HistoryFilterSelect({
                 >
                   <OptionImage>{option.image}</OptionImage>
                   <span className="min-w-0 flex-1 truncate font-semibold">{option.label}</span>
+                  {option.detail && (
+                    <span className="flex shrink-0 items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+                      {option.detail}
+                    </span>
+                  )}
                   {isSelected && <Check size={14} className="shrink-0" />}
                 </li>
               )

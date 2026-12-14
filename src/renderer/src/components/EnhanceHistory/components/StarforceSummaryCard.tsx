@@ -2,7 +2,6 @@ import { Star } from 'lucide-react'
 import type { StarforceSummaryItem } from '../types'
 import { formatMeso as formatKoreanMeso, formatMesoFull } from '../../../utils/incomeCalculator'
 import { ItemIconImage, SummaryStarIcon } from './common'
-import HistoryCharacterFace from './HistoryCharacterFace'
 
 export default function StarforceSummaryCard({
   item,
@@ -32,9 +31,8 @@ export default function StarforceSummaryCard({
       <p className="mt-3 truncate px-1 text-base font-bold text-slate-900 dark:text-white">
         {item.itemName}
       </p>
-      <p className="mt-0.5 flex items-center justify-center gap-1.5 px-1 text-xs text-slate-500 dark:text-slate-400">
-        <HistoryCharacterFace characterName={item.characterName} />
-        <span className="truncate">{item.characterName}</span>
+      <p className="truncate px-1 text-xs text-slate-500 dark:text-slate-400">
+        {item.characterName}
       </p>
 
       <p className="mt-1 flex items-center justify-center gap-1 text-base font-semibold text-slate-900 dark:text-white">
