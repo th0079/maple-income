@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cx } from '../../design-system'
+import CharacterFace from '../Common/CharacterFace'
 import {
   partyWeightKey,
   type AdjustablePartyMember,
@@ -20,7 +21,8 @@ export default function PartyShareWeightEditor({
   seller,
   members,
   overrides,
-  onChange
+  onChange,
+  avatarOf
 }: {
   /** 판매자로 분배받는 파티원 (`getSellerShareMember`, 파티원에 없으면 null) */
   seller: AdjustablePartyMember | null
@@ -28,6 +30,8 @@ export default function PartyShareWeightEditor({
   members: readonly AdjustablePartyMember[]
   overrides: PartyWeightOverrides
   onChange: (next: PartyWeightOverrides) => void
+  /** 주면 이름 앞에 얼굴을 보여 준다 (파티원 이름 → 캐릭터 이미지) */
+  avatarOf?: (memberName: string) => string | null
 }): React.JSX.Element | null {
   /** 입력 중인 글자 (소수점까지 치는 동안) */
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -68,9 +72,16 @@ export default function PartyShareWeightEditor({
         return (
           <label
             key={key}
-            className="inline-flex items-center gap-1 text-[11px]"
+            className="inline-flex items-center gap-1.5 text-[11px]"
             data-party-weight-member={member.name}
           >
+            {avatarOf && (
+              <CharacterFace
+                avatarUrl={avatarOf(member.name)}
+                iconSize={14}
+                className="h-8 w-8 rounded-lg"
+              />
+            )}
             <span
               className={cx(
                 'max-w-28 truncate',

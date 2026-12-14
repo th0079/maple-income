@@ -5,9 +5,15 @@ import type {
   DropStorageItem,
   WeeklyIncomeRecord
 } from '@shared/types'
-import { buildWeekDropDetails, type DropDetailItem } from './dropAnalytics'
 import {
+  buildCharacterDropDetailGroups,
+  buildWeekDropDetails,
+  type DropDetailItem
+} from './dropAnalytics'
+import {
+  buildAcquisitionIncomes,
   buildSettlementEntries,
+  buildSettlementGroups,
   isSettledInPeriod,
   matchesAcquisitionFilter
 } from './dropSettlement'
@@ -144,5 +150,88 @@ describe('획득 내역 거르기', () => {
     expect(matched('stored')).toEqual(['acquired'])
     expect(matched('used')).toEqual(['used'])
     expect(matched('sold')).toEqual([undefined, 'sold', 'soldLater'])
+  })
+})
+
+describe('캐릭터별 묶기', () => {
+  it('정산은 캐릭터마다 미정산과 미수령을 따로 세고, 최근 줄이 있는 캐릭터가 먼저다', () => {
+    const entries = buildSettlementEntries(
+      [
+        detail({ id: 'a1' }),
+        detail({
+          id: 'a2',
+          distributions: [{ memberName: '분배자', settled: false, direction: 'receive' }]
+        }),
+        detail({ id: 'a3', distributions: members('2026-10-16T01:00:00.000Z') }),
+        detail({
+          id: 'b1',
+          characterId: 'other',
+          characterName: '다른 캐릭터',
+          recordedAt: '2026-10-18T01:00:00.000Z'
+        })
+      ],
+      [],
+      [],
+      CHARACTERS
+    )
+    expect(
+      buildSettlementGroups(entries).map((group) => [
+        group.characterName,
+        group.entries.length,
+        group.pendingSendCount,
+        group.pendingReceiveCount
+      ])
+    ).toEqual([
+      ['다른 캐릭터', 1, 1, 0],
+      ['캐릭터', 3, 1, 1]
+    ])
+  })
+
+  describe('획득 내역의 수익', () => {
+    const soldAt = '2026-10-23T01:00:00.000Z'
+    const later = { total: 0, storage: 'soldLater', storageLinkedAt: soldAt } as const
+    const normal = detail({ id: 'a1', total: 3_0000_0000, recordedAt: '2026-10-18T01:00:00.000Z' })
+    const used = detail({ id: 'a2', total: 0, storage: 'used' })
+    const sold = detail({ id: 'a3', ...later })
+    const other = detail({ id: 'b1', characterId: 'other', total: 5_0000_0000 })
+    const sale = detail({ id: 'sale', total: 9_0000_0000, storage: 'pastSale', recordedAt: soldAt })
+    const acquired = [normal, used, sold, other]
+    const incomes = buildAcquisitionIncomes(acquired, [...acquired, sale])
+    const groupsOf = (sort: 'recent' | 'priceDesc' | 'priceAsc'): unknown[] =>
+      buildCharacterDropDetailGroups(acquired, sort, (entry) => incomes.get(entry) ?? 0).map(
+        (group) => [group.characterId, group.total, group.details.map(({ id }) => id)]
+      )
+
+    it('나중에 판 아이템은 판매 수익을, 보관·사용이나 짝 없는 판매는 null을 준다', () => {
+      expect(acquired.map((entry) => incomes.get(entry))).toEqual([
+        3_0000_0000,
+        null,
+        9_0000_0000,
+        5_0000_0000
+      ])
+      const stored = detail({ id: 's', total: 0, storage: 'acquired' })
+      const unmatched = buildAcquisitionIncomes([sold, stored], [sold, stored])
+      expect([unmatched.get(sold), unmatched.get(stored)]).toEqual([null, null])
+      const zeroSale = buildAcquisitionIncomes([sold], [{ ...sale, total: 0 }])
+      expect(zeroSale.get(sold)).toBeNull()
+      const free = detail({ id: 'free', total: 0 })
+      expect(buildAcquisitionIncomes([free], []).get(free)).toBe(0)
+    })
+
+    it('묶음 합계와 줄 순서가 같은 수익을 쓴다', () => {
+      expect(groupsOf('priceDesc')).toEqual([
+        ['char', 12_0000_0000, ['a3', 'a1', 'a2']],
+        ['other', 5_0000_0000, ['b1']]
+      ])
+      expect(groupsOf('priceAsc')).toEqual([
+        ['char', 12_0000_0000, ['a2', 'a1', 'a3']],
+        ['other', 5_0000_0000, ['b1']]
+      ])
+      // 최신순: 시각이 같으면 수익이 큰 것 먼저
+      expect(groupsOf('recent')).toEqual([
+        ['char', 12_0000_0000, ['a1', 'a3', 'a2']],
+        ['other', 5_0000_0000, ['b1']]
+      ])
+    })
   })
 })

@@ -68,6 +68,7 @@ import { paginateItems } from '../../utils/pagination'
 import {
   computePartyDropTradeSendAmount,
   formatSharePercent,
+  distributionStatusLabel,
   getPendingDistributionCount,
   summarizePartyDrops,
   supportsDropDistributions,
@@ -1671,11 +1672,17 @@ export default function BossPartyTab(): React.JSX.Element {
                                 보관함 {dropSummary.storageCount}건
                               </Badge>
                             )}
+                            {dropSummary.pendingReceiveCount > 0 && (
+                              <Badge variant="soft" tone="amber" size="sm">
+                                미수령 {dropSummary.pendingReceiveCount}건
+                              </Badge>
+                            )}
                             {dropSummary.pendingDistributionCount > 0 ? (
                               <Badge variant="soft" tone="amber" size="sm">
                                 미정산 {dropSummary.pendingDistributionCount}명
                               </Badge>
                             ) : (
+                              dropSummary.pendingReceiveCount === 0 &&
                               hasDistributions && (
                                 <Badge variant="soft" tone="emerald" size="sm">
                                   정산 완료
@@ -1748,7 +1755,7 @@ export default function BossPartyTab(): React.JSX.Element {
                                             size="sm"
                                             className="shrink-0"
                                           >
-                                            분배 제외
+                                            분배 제외(독식)
                                           </Badge>
                                         )}
                                         {hasDist && distList && (
@@ -1760,9 +1767,7 @@ export default function BossPartyTab(): React.JSX.Element {
                                                 : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                                             )}
                                           >
-                                            {pendingCount > 0
-                                              ? `미정산 ${pendingCount}/${distList.length}`
-                                              : '정산 완료'}
+                                            {distributionStatusLabel(distList)}
                                             {distOpen ? (
                                               <ChevronDown size={11} />
                                             ) : (

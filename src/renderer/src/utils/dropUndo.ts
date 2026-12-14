@@ -5,6 +5,7 @@ import type {
   WeeklyIncomeDropItem,
   WeeklyIncomeRecord
 } from '@shared/types'
+import { receivedFromKey } from '@shared/dropDistributions'
 import { isSameValue, revertListChange } from './undoMerge'
 
 /** 드롭 [되돌리기]에 쓰는 한 시점의 상태 */
@@ -15,11 +16,13 @@ export interface DropUndoSnapshot {
   storage: DropStorageItem[]
 }
 
-/** 결산 묶음 키 (아이템·캐릭터·파티 인원·보관함 구분·파티 ID·분배 제외 여부) */
+/** 결산 묶음 키 (아이템·캐릭터·파티 인원·보관함 구분·파티 ID·분배 제외 여부·분배자) */
 export function weeklyDropGroupKey(dropItem: WeeklyIncomeDropItem): string {
   const partySuffix = dropItem.partyId ? `__${dropItem.partyId}` : ''
   const splitSuffix = dropItem.splitExcluded ? '__noSplit' : ''
-  return `${dropItem.dropItemId}__${dropItem.characterId}__${Math.max(1, dropItem.partySize ?? 1)}__${dropItem.storage ?? ''}${partySuffix}${splitSuffix}`
+  const receivedFrom = receivedFromKey(dropItem.distributions)
+  const receivedSuffix = receivedFrom ? `__from:${receivedFrom}` : ''
+  return `${dropItem.dropItemId}__${dropItem.characterId}__${Math.max(1, dropItem.partySize ?? 1)}__${dropItem.storage ?? ''}${partySuffix}${splitSuffix}${receivedSuffix}`
 }
 
 /** 결산한 한 주에서 바뀐 드롭 묶음만 되돌린다 */

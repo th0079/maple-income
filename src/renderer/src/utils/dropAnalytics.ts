@@ -12,6 +12,7 @@ import {
   isStorageIncomeExcluded,
   storageAmountLabel
 } from '@shared/dropStorage'
+import { receivedFromKey } from '@shared/dropDistributions'
 import { toKstDateStr } from '@shared/kstTime'
 import { getWeekRangeMs } from './incomePage'
 
@@ -215,11 +216,13 @@ function buildHistoryWeekDropDetails(
     partySize = Math.max(1, partySize ?? 1)
 
     for (let i = 0; i < qty; i++) {
-      // 보관함 구분·분배 제외 여부가 다르면 같은 아이템이라도 다른 묶음이라 id를 나눈다 (일반 드롭 id 형식은 그대로)
+      // 보관함 구분·분배 제외 여부·분배자가 다르면 같은 아이템이라도 다른 묶음이라 id를 나눈다 (일반 드롭 id 형식은 그대로)
       const storageSuffix = 'storage' in item && item.storage ? `__${item.storage}` : ''
       const splitSuffix = 'splitExcluded' in item && item.splitExcluded ? '__noSplit' : ''
+      const receivedFrom = receivedFromKey('distributions' in item ? item.distributions : undefined)
+      const receivedSuffix = receivedFrom ? `__from:${receivedFrom}` : ''
       details.push({
-        id: `history__${weekKey}__${item.dropItemId}__${item.characterId}__${partySize}${storageSuffix}${splitSuffix}__${i}`,
+        id: `history__${weekKey}__${item.dropItemId}__${item.characterId}__${partySize}${storageSuffix}${splitSuffix}${receivedSuffix}__${i}`,
         itemId: item.dropItemId,
         name: resolveDropItemName(item.dropItemName, currentItem?.name),
         characterId: item.characterId,
@@ -282,17 +285,31 @@ function detailTime(detail: DropDetailItem): number {
   return Number.isNaN(time) ? 0 : time
 }
 
-function compareDetails(left: DropDetailItem, right: DropDetailItem, sort: DropDetailSort): number {
+/** 정렬·합계에 쓸 금액 (기본은 목록 금액) */
+type DropAmountOf = (detail: DropDetailItem) => number
+const totalOf: DropAmountOf = (detail) => detail.total
+
+function compareDetails(
+  left: DropDetailItem,
+  right: DropDetailItem,
+  sort: DropDetailSort,
+  amountOf: DropAmountOf
+): number {
   const byTime = detailTime(right) - detailTime(left)
-  if (sort === 'recent') return byTime || right.total - left.total
-  const byPrice = sort === 'priceAsc' ? left.total - right.total : right.total - left.total
+  const byHigher = amountOf(right) - amountOf(left)
+  if (sort === 'recent') return byTime || byHigher
+  const byPrice = sort === 'priceAsc' ? -byHigher : byHigher
   // 금액이 같으면 최근 것을 위로
   return byPrice || byTime
 }
 
 /** 캐릭터로 묶지 않고 한 줄로 정렬한다 (건별 나열) */
-export function sortDropDetails(details: DropDetailItem[], sort: DropDetailSort): DropDetailItem[] {
-  return [...details].sort((left, right) => compareDetails(left, right, sort))
+export function sortDropDetails(
+  details: DropDetailItem[],
+  sort: DropDetailSort,
+  amountOf: DropAmountOf = totalOf
+): DropDetailItem[] {
+  return [...details].sort((left, right) => compareDetails(left, right, sort, amountOf))
 }
 
 /**
@@ -353,7 +370,8 @@ export function summarizeDropPeriod(details: DropDetailItem[]): DropPeriodSummar
  */
 export function buildCharacterDropDetailGroups(
   details: DropDetailItem[],
-  sort: DropDetailSort = 'priceDesc'
+  sort: DropDetailSort = 'priceDesc',
+  amountOf: DropAmountOf = totalOf
 ): CharacterDropDetailGroup[] {
   const grouped = new Map<string, DropDetailItem[]>()
 
@@ -367,8 +385,8 @@ export function buildCharacterDropDetailGroups(
     .map(([characterId, characterDetails]) => ({
       characterId,
       characterName: characterDetails[0]?.characterName ?? '알 수 없음',
-      total: characterDetails.reduce((sum, detail) => sum + detail.total, 0),
-      details: [...characterDetails].sort((left, right) => compareDetails(left, right, sort))
+      total: characterDetails.reduce((sum, detail) => sum + amountOf(detail), 0),
+      details: sortDropDetails(characterDetails, sort, amountOf)
     }))
     .sort((left, right) =>
       sort === 'recent'

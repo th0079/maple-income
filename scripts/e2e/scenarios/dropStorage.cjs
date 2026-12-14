@@ -361,9 +361,19 @@ module.exports = async function dropStorage(h) {
     usedBefore
   )
   h.check(
-    'S17e [보관함으로] 클릭',
-    await h.clickButtonExact('보관함으로', 'section[aria-label="획득 내역"]')
+    'S17e [보관함으로 되돌리기] 클릭',
+    await h.evaluate(`(() => {
+      const button = document.querySelector(
+        'section[aria-label="획득 내역"] button[aria-label="보관함으로 되돌리기"]'
+      )
+      if (!button) return false
+      button.click()
+      return true
+    })()`)
   )
+  const RESTORE_DIALOG = '[role="dialog"][aria-label="보관함으로 되돌리기"]'
+  await h.waitFor('restore dialog', () => exists(RESTORE_DIALOG))
+  h.check('S17e-1 [되돌리기] 확인', await h.clickButtonExact('되돌리기', RESTORE_DIALOG))
   await h.waitFor('storage back after restore', async () => (await getStorage()).length === 1)
   await h.shot('S17k-used-tab')
   const restored = await getRecords()

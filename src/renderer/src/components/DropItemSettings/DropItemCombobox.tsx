@@ -20,6 +20,8 @@ interface DropItemComboboxProps {
   onSelect: (result: SelectedDropItemResult) => void
   className?: string
   placeholder?: string
+  /** md는 얼굴이 있는 캐릭터 선택 칸(CharacterSelect sm)과 같은 높이 */
+  size?: 'sm' | 'md'
 }
 
 export default function DropItemCombobox({
@@ -27,7 +29,8 @@ export default function DropItemCombobox({
   items,
   onSelect,
   className,
-  placeholder = '아이템 검색 (초성/이름)'
+  placeholder = '아이템 검색 (초성/이름)',
+  size = 'sm'
 }: DropItemComboboxProps): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -176,7 +179,8 @@ export default function DropItemCombobox({
     <div ref={containerRef} className={cx('relative', className)}>
       <div
         className={cx(
-          'flex h-[34px] w-full cursor-pointer items-center justify-between rounded-xl border border-gray-300 bg-white px-2.5 py-1 text-xs transition-colors dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100',
+          'flex w-full cursor-pointer items-center justify-between rounded-xl border border-gray-300 bg-white px-2.5 py-1 transition-colors dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100',
+          size === 'md' ? 'h-[42px] text-sm' : 'h-[34px] text-xs',
           isOpen && 'ring-2 ring-blue-400 border-transparent dark:ring-blue-400'
         )}
         data-drop-item-trigger
@@ -189,7 +193,11 @@ export default function DropItemCombobox({
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {selectedImage ? (
-            <img src={selectedImage} alt="" className="h-5 w-5 shrink-0 object-contain" />
+            <img
+              src={selectedImage}
+              alt=""
+              className={cx('shrink-0 object-contain', size === 'md' ? 'h-7 w-7' : 'h-5 w-5')}
+            />
           ) : (
             <Package size={14} className="shrink-0 text-gray-400" />
           )}

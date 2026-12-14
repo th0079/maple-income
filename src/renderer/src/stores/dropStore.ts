@@ -10,7 +10,7 @@ import type {
   WeeklyIncomeRecord
 } from '@shared/types'
 import { getCurrentWeekKey, getNow } from '../utils/resetTracker'
-import { mergeDistributions } from '@shared/dropDistributions'
+import { mergeDistributions, receivedFromKey } from '@shared/dropDistributions'
 import { isStorageIncomeExcluded, isStorageSale } from '@shared/dropStorage'
 import { nexonApi, storeApi } from '../services/bridge'
 import { getCharacterWorldName, worldField } from './characterWorlds'
@@ -72,8 +72,13 @@ function findSettledDropGroup(
   const splitMatched = candidates.filter(
     (dropItem) => Boolean(dropItem.splitExcluded) === Boolean(source.splitExcluded)
   )
-  const pool =
+  const splitPool =
     splitMatched.length > 0 || source.splitExcluded !== undefined ? splitMatched : candidates
+  const receivedMatched = splitPool.filter(
+    (dropItem) => receivedFromKey(dropItem.distributions) === (source.receivedFrom ?? '')
+  )
+  const pool =
+    receivedMatched.length > 0 || source.receivedFrom !== undefined ? receivedMatched : splitPool
   return (
     pool.find(
       (dropItem) => Math.max(1, dropItem.partySize ?? 1) === Math.max(1, source.partySize ?? 1)
@@ -149,7 +154,7 @@ function hasDropContent(dropItem: WeeklyIncomeDropItem): boolean {
   return dropItem.totalPrice > 0 || isStorageIncomeExcluded(dropItem.storage)
 }
 
-/** 같은 결산 묶음인지 (아이템·캐릭터·파티 인원·보관함 구분·파티 ID·분배 제외 여부가 모두 같다) */
+/** 같은 결산 묶음인지 (아이템·캐릭터·파티 인원·보관함 구분·파티 ID·분배 제외 여부·분배자가 모두 같다) */
 function isSameWeeklyDropGroup(left: WeeklyIncomeDropItem, right: WeeklyIncomeDropItem): boolean {
   return (
     left.dropItemId === right.dropItemId &&
@@ -157,7 +162,8 @@ function isSameWeeklyDropGroup(left: WeeklyIncomeDropItem, right: WeeklyIncomeDr
     (left.partySize ?? 1) === (right.partySize ?? 1) &&
     (left.storage ?? undefined) === (right.storage ?? undefined) &&
     (left.partyId ?? undefined) === (right.partyId ?? undefined) &&
-    Boolean(left.splitExcluded) === Boolean(right.splitExcluded)
+    Boolean(left.splitExcluded) === Boolean(right.splitExcluded) &&
+    receivedFromKey(left.distributions) === receivedFromKey(right.distributions)
   )
 }
 
@@ -716,6 +722,8 @@ export interface SettledDropUnitSource {
   storage: DropStorageKind | undefined
   partyId?: string
   splitExcluded?: boolean
+  /** 분배받은 묶음의 분배자 (`receivedFromKey`, 내가 나눠 준 묶음이면 빈 문자열) */
+  receivedFrom?: string
 }
 
 /** 옮겨 갈 1개 */
@@ -840,7 +848,9 @@ interface DropState {
     dropItemId: string,
     partySize: number | undefined,
     storage: DropStorageKind | undefined,
-    memo: string
+    memo: string,
+    /** 같은 아이템이 파티·분배 방식별로 나뉜 묶음 중 어느 것인지 */
+    group?: Pick<SettledDropUnitSource, 'partyId' | 'splitExcluded' | 'receivedFrom'>
   ) => Promise<void>
   /**
    * 결산한 주의 묶음에서 1개를 뺀다. to가 있으면 그 1개를 to(캐릭터·아이템·파티 인원·금액이 바뀐 묶음)에 합친다.
@@ -2143,7 +2153,8 @@ export const useDropStore = create<DropState>((set, get) => ({
       to.dropItemId === group.dropItemId &&
       Math.max(1, to.partySize) === Math.max(1, group.partySize ?? 1) &&
       (toParty.partyId ?? undefined) === (group.partyId ?? undefined) &&
-      Boolean(toParty.splitExcluded) === Boolean(group.splitExcluded)
+      Boolean(toParty.splitExcluded) === Boolean(group.splitExcluded) &&
+      receivedFromKey(toParty.distributions) === receivedFromKey(group.distributions)
         ? moved.map((dropItem) => {
             if (!isSameWeeklyDropGroup(dropItem, group)) return dropItem
             const updatedItem: WeeklyIncomeDropItem = {
@@ -2168,14 +2179,30 @@ export const useDropStore = create<DropState>((set, get) => ({
     return true
   },
 
-  updateSettledEntryMemo: async (weekKey, characterId, dropItemId, partySize, storage, memo) => {
+  updateSettledEntryMemo: async (
+    weekKey,
+    characterId,
+    dropItemId,
+    partySize,
+    storage,
+    memo,
+    group
+  ) => {
     assertLoaded(get().loaded)
     const historyIndex = get().history.findIndex((record) => record.weekKey === weekKey)
     if (historyIndex === -1) return
     const itemMap = new Map(get().items.map((item) => [item.id, item]))
     const weeklyRecord = get().history[historyIndex]
     const dropItems = getWeeklyDropItems(weeklyRecord, itemMap)
-    const target = findSettledDropGroup(dropItems, { characterId, dropItemId, partySize, storage })
+    const target = findSettledDropGroup(dropItems, {
+      characterId,
+      dropItemId,
+      partySize,
+      storage,
+      partyId: group?.partyId,
+      splitExcluded: group?.splitExcluded,
+      receivedFrom: group?.receivedFrom
+    })
     if (!target) return
 
     const normalizedMemo = memo.trim() || undefined

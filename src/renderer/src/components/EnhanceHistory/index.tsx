@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { reportQuestAction } from '../../stores/progressStore'
-import { BookOpen, Box, Star, User } from 'lucide-react'
+import { BookOpen, Box, Package, Sparkles, Star, Users } from 'lucide-react'
 import type { CubeHistoryItem, PotentialHistoryItem, StarforceHistoryItem } from '@shared/types'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -37,7 +37,12 @@ import {
 import { buildPotentialStats, buildStarforceStats, type PotentialStats } from './lib/stats'
 import { useEnhanceHistoryRange } from './hooks/useEnhanceHistoryRange'
 import { useItemMetadata } from './hooks/useItemMetadata'
-import { EmptyState, LoadProgress, StatCard } from './components/common'
+import { EmptyState, ItemIconImage, LoadProgress, StatCard } from './components/common'
+import HistoryCharacterFace from './components/HistoryCharacterFace'
+import HistoryFilterSelect from './components/HistoryFilterSelect'
+import WorldIcon from '../Common/WorldIcon'
+import type { HistoryFilterOption } from './lib/filterSelect'
+import { getCubeImageUrl, getLocalItemImageUrl } from './lib/itemImages'
 import { Button, FilterTabs, PAGE_TONE, type FilterTabOption } from '../../design-system'
 import RefreshSpinIcon from '../Common/RefreshSpinIcon'
 import { useRefreshSpin } from '../../hooks/useRefreshSpin'
@@ -380,6 +385,84 @@ export default function EnhanceHistory(): React.JSX.Element {
   )
   const itemMetadataMap = useItemMetadata(targetItemNames)
 
+  // 거르기 목록의 이미지. 직업마다 아이콘이 다른 엠블렘은 그 아이템을 강화한 캐릭터로 구분한다
+  const characterFilterOptions = useMemo<HistoryFilterOption[]>(() => {
+    // 등록하지 않은 캐릭터의 월드는 스타포스 기록에만 있다
+    const worldByName = new Map<string, string>()
+    for (const { name, worldName } of characters) {
+      if (worldName && !worldByName.has(name)) worldByName.set(name, worldName)
+    }
+    for (const item of starforce.items) {
+      if (item.world_name && !worldByName.has(item.character_name)) {
+        worldByName.set(item.character_name, item.world_name)
+      }
+    }
+    return [
+      { value: 'all', label: '모든 캐릭터', image: <Users size={14} /> },
+      ...characterOptions.map((name) => {
+        const worldName = worldByName.get(name)
+        return {
+          value: name,
+          label: name,
+          image: <HistoryCharacterFace characterName={name} />,
+          detail: worldName && (
+            <>
+              <WorldIcon worldName={worldName} size={12} />
+              {worldName}
+            </>
+          )
+        }
+      })
+    ]
+  }, [characterOptions, characters, starforce.items])
+  const itemFilterOptions = useMemo<HistoryFilterOption[]>(() => {
+    const ownerByItem = new Map<string, string>()
+    for (const item of active.items as Array<{ target_item: string; character_name: string }>) {
+      if (selectedCharacter !== 'all' && item.character_name !== selectedCharacter) continue
+      if (!ownerByItem.has(item.target_item)) ownerByItem.set(item.target_item, item.character_name)
+    }
+    return [
+      { value: 'all', label: '모든 아이템', image: <Package size={14} /> },
+      ...activeItemOptions.map((name) => ({
+        value: name,
+        label: name,
+        image: (
+          <ItemIconImage
+            src={
+              getLocalItemImageUrl(name, ownerByItem.get(name)) ?? itemMetadataMap[name]?.iconUrl
+            }
+            alt=""
+            className="h-6 w-6 object-contain"
+            fallback={<Star size={14} />}
+          />
+        )
+      }))
+    ]
+    // 엠블렘 이미지는 캐릭터 직업으로 고르므로 캐릭터가 바뀌면 다시 만든다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active.items, activeItemOptions, characters, itemMetadataMap, selectedCharacter])
+  const typeFilterOptions = useMemo<HistoryFilterOption[]>(
+    () => [
+      {
+        value: 'all',
+        label: tab === 'cube' ? '모든 큐브' : '모든 종류',
+        image: tab === 'cube' ? <Box size={14} /> : <Sparkles size={14} />
+      },
+      ...typeOptions.map((option) => {
+        const imageUrl = getCubeImageUrl(option.label)
+        return {
+          ...option,
+          image: imageUrl ? (
+            <img src={imageUrl} alt="" className="h-5 w-5 object-contain" />
+          ) : (
+            <Box size={14} />
+          )
+        }
+      })
+    ],
+    [tab, typeOptions]
+  )
+
   // 가계부 빠른 등록은 불러온 기록 중 가장 최근 날짜로 연다 (기록이 없으면 오늘)
   const latestRecordDate = useMemo(() => {
     let latest = 0
@@ -649,7 +732,7 @@ export default function EnhanceHistory(): React.JSX.Element {
         </div>
 
         {!isCalculator && (
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <DateRangeFilter
               preset={rangePreset}
               range={appliedRange}
@@ -657,63 +740,45 @@ export default function EnhanceHistory(): React.JSX.Element {
               onChange={handleRangeChange}
             />
 
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
-                <User size={13} />
-                <select
-                  value={selectedCharacter}
-                  onChange={(event) => setSelectedCharacter(event.target.value)}
-                  className="max-w-40 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                >
-                  <option value="all">모든 캐릭터</option>
-                  {characterOptions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <select
+            <div className="flex items-center gap-2">
+              <HistoryFilterSelect
+                label="캐릭터"
+                options={characterFilterOptions}
+                value={selectedCharacter}
+                onChange={setSelectedCharacter}
+                widthClassName="w-40"
+              />
+              <HistoryFilterSelect
+                label="아이템"
+                options={itemFilterOptions}
                 value={selectedItem}
-                onChange={(event) => setSelectedItem(event.target.value)}
-                className="max-w-52 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-              >
-                <option value="all">모든 아이템</option>
-                {activeItemOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedItem}
+                widthClassName="w-76"
+              />
               {typeOptions.length > 0 && (
-                <select
+                <HistoryFilterSelect
+                  label={tab === 'cube' ? '큐브' : '잠재능력 종류'}
+                  options={typeFilterOptions}
                   value={selectedType}
-                  onChange={(event) => setSelectedType(event.target.value)}
-                  aria-label={tab === 'cube' ? '큐브' : '잠재능력 종류'}
-                  className="max-w-44 rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                  data-enhance-type-filter
-                >
-                  <option value="all">{tab === 'cube' ? '모든 큐브' : '모든 종류'}</option>
-                  {typeOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {isFiltered && (
-                <ResetInputsButton
-                  label="필터 초기화"
-                  size="xs"
-                  onClick={() => {
-                    setSelectedCharacter('all')
-                    setSelectedItem('all')
-                    setSelectedType('all')
-                  }}
+                  onChange={setSelectedType}
+                  widthClassName="w-52"
                 />
               )}
+              {isFiltered && (
+                <div className="shrink-0">
+                  <ResetInputsButton
+                    label="필터 초기화"
+                    size="xs"
+                    onClick={() => {
+                      setSelectedCharacter('all')
+                      setSelectedItem('all')
+                      setSelectedType('all')
+                    }}
+                  />
+                </div>
+              )}
             </div>
-          </div>
+          </>
         )}
       </div>
 
@@ -753,6 +818,21 @@ export default function EnhanceHistory(): React.JSX.Element {
                 label="최다 메소 소모 장비"
                 value={starforceStats.topCostItem?.itemName ?? '-'}
                 wrapValue
+                image={
+                  starforceStats.topCostItem && (
+                    <ItemIconImage
+                      src={
+                        getLocalItemImageUrl(
+                          starforceStats.topCostItem.itemName,
+                          starforceStats.topCostItem.characterName
+                        ) ?? itemMetadataMap[starforceStats.topCostItem.itemName]?.iconUrl
+                      }
+                      alt=""
+                      className="h-8 w-8 shrink-0 object-contain"
+                      fallback={<Star size={20} className="shrink-0 text-gray-400" />}
+                    />
+                  )
+                }
                 sub={
                   starforceStats.topCostItem
                     ? `${formatKoreanMeso(starforceStats.topCostItem.cost)} · ${starforceStats.topCostItem.characterName}`

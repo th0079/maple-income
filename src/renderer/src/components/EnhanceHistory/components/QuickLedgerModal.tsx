@@ -23,6 +23,7 @@ import {
 } from '../lib/quickLedger'
 import { useItemMetadata } from '../hooks/useItemMetadata'
 import { ItemIconImage } from './common'
+import { getLocalItemImageUrl } from '../lib/itemImages'
 import CubePriceModal from './CubePriceModal'
 import { userErrorMessage } from '../../../utils/ipcErrorMessage'
 
@@ -338,6 +339,7 @@ export default function QuickLedgerModal({
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
                             <ItemIconImage
                               src={
+                                getLocalItemImageUrl(draft.itemName, draft.characterName) ??
                                 (
                                   itemMetadataMap[draft.itemName] ??
                                   potentialItemMetadataMap[draft.itemName]

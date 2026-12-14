@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
+import { cx } from '../../../design-system'
 import { formatMeso } from '../lib/format'
 
 /** 조회가 이보다 오래 걸릴 때만 진행 표시를 띄운다 (캐시만 읽는 짧은 조회에서 번쩍이지 않게) */
@@ -47,7 +48,8 @@ export function StatCard({
   value,
   sub,
   tone = 'default',
-  wrapValue = false
+  wrapValue = false,
+  image
 }: {
   label: string
   value: string
@@ -55,6 +57,8 @@ export function StatCard({
   tone?: 'default' | 'blue' | 'rose' | 'emerald'
   /** 아이템·큐브 이름처럼 긴 텍스트 값은 자르지 않고 줄바꿈해서 모두 보여준다 */
   wrapValue?: boolean
+  /** 값 왼쪽에 보여 줄 이미지 */
+  image?: React.ReactNode
 }): React.JSX.Element {
   const valueClass = {
     default: 'text-gray-900 dark:text-white',
@@ -65,14 +69,17 @@ export function StatCard({
   return (
     <div className="min-w-0 rounded-2xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
       <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{label}</p>
-      <p
-        className={`mt-1 font-extrabold tracking-tight ${valueClass} ${
-          wrapValue ? 'break-keep text-base leading-snug' : 'truncate text-xl'
-        }`}
-        title={value}
-      >
-        {value}
-      </p>
+      <div className={cx('mt-1', Boolean(image) && 'flex items-center gap-2')}>
+        {image}
+        <p
+          className={`min-w-0 font-extrabold tracking-tight ${valueClass} ${
+            wrapValue ? 'break-keep text-base leading-snug' : 'truncate text-xl'
+          }`}
+          title={value}
+        >
+          {value}
+        </p>
+      </div>
       {sub && (
         <p className="mt-0.5 break-keep text-xs leading-snug text-gray-500 dark:text-gray-400">
           {sub}
@@ -163,7 +170,15 @@ export function ItemIconImage({
 }): React.JSX.Element {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   if (!src || failedSrc === src) return <>{fallback}</>
-  return <img src={src} alt={alt} className={className} onError={() => setFailedSrc(src)} />
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      className={className}
+      onError={() => setFailedSrc(src)}
+    />
+  )
 }
 
 export function EmptyState({ label }: { label: string }): React.JSX.Element {

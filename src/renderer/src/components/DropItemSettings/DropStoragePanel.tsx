@@ -385,7 +385,11 @@ function StorageSaleDialog({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-gray-500 dark:text-gray-400">파티원</span>
                 {partySize > 1 && (
-                  <Checkbox checked={splitExcluded} onChange={setSplitExcluded} label="분배 제외" />
+                  <Checkbox
+                    checked={splitExcluded}
+                    onChange={setSplitExcluded}
+                    label="분배 제외(독식)"
+                  />
                 )}
               </div>
               <select
@@ -435,7 +439,7 @@ function StorageSaleDialog({
             <div className="flex items-center justify-between">
               <span className="text-xs text-emerald-700 dark:text-emerald-300">
                 {isSplitExcluded
-                  ? `실수령액 (${partySize}인 · 분배 제외)`
+                  ? `${partySize}인 · 분배 제외(독식) 실수령액`
                   : partyShare.usesCustomWeights
                     ? `내 몫 (${formatSharePercent(partyShare.sellerRatio)})`
                     : partySize === 1
@@ -658,7 +662,11 @@ function StorageUseDialog({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-gray-500 dark:text-gray-400">파티원</span>
                 {partySize > 1 && (
-                  <Checkbox checked={splitExcluded} onChange={setSplitExcluded} label="분배 제외" />
+                  <Checkbox
+                    checked={splitExcluded}
+                    onChange={setSplitExcluded}
+                    label="분배 제외(독식)"
+                  />
                 )}
               </div>
               <select
@@ -972,7 +980,7 @@ export default function DropStoragePanel({
                           )}
                           {view.entry.splitExcluded && (
                             <span className="mt-0.5 inline-block rounded-md bg-slate-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              분배 제외
+                              분배 제외(독식)
                             </span>
                           )}
                           {distList && (
