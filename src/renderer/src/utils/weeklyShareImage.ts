@@ -21,7 +21,9 @@ import {
   drawPanelTitle,
   drawRankRows,
   drawText,
+  fitTextSize,
   loadShareImage,
+  measureShareText,
   type ShareCanvas
 } from './shareCanvas'
 
@@ -41,7 +43,7 @@ const PROGRESS_HEIGHT = PROGRESS_ROW_HEIGHT * 2
 const TREND_WEEK_LIMIT = 8
 /** 추세 제목 · 막대 위 금액 · 주차 글자를 뺀 막대만의 최소 높이 */
 const TREND_MIN_BAR_HEIGHT = 64
-const TREND_EXTRA_HEIGHT = 76
+const TREND_EXTRA_HEIGHT = 85
 const PANEL_BOTTOM = 20
 
 export interface WeeklyShareData {
@@ -208,11 +210,11 @@ function drawStats(share: ShareCanvas, data: WeeklyShareData): void {
       color: THEME.accentInk,
       align: 'right'
     })
-    drawText(share, formatMeso(stat.income), left, SHARE_BODY_TOP + 68, {
-      size: 28,
+    const incomeText = formatMeso(stat.income)
+    drawText(share, incomeText, left, SHARE_BODY_TOP + 68, {
+      size: fitTextSize(share, incomeText, right - left, 28, true),
       bold: true,
-      color: SHARE_COLOR.text,
-      maxWidth: right - left
+      color: SHARE_COLOR.text
     })
     drawBar(share, left, SHARE_BODY_TOP + 83, right - left, 6, stat.ratio, THEME.accent)
   })
@@ -309,9 +311,12 @@ function drawTrend(
   const step = trend.length > 1 ? (width - barWidth) / (trend.length - 1) : 0
   const maxIncome = Math.max(...trend.map((point) => point.income))
 
+  const barHeights = trend.map(({ income }) =>
+    Math.max(maxIncome > 0 ? (income / maxIncome) * chartHeight : 0, 4)
+  )
+
   trend.forEach((point, index) => {
-    const ratio = maxIncome > 0 ? point.income / maxIncome : 0
-    const barHeight = Math.max(ratio * chartHeight, 4)
+    const barHeight = barHeights[index]
     const x = left + index * step
     const isCurrent = index === trend.length - 1
     ctx.fillStyle = isCurrent ? THEME.accent : THEME.accentSoft
@@ -324,7 +329,13 @@ function drawTrend(
       align: 'center'
     })
     if (isCurrent) {
-      drawText(share, formatMeso(point.income), right, chartBottom - barHeight - 8, {
+      // 금액이 걸치는 옆 막대보다도 위에 쓴다 (이번 주 막대가 낮으면 옆 막대와 겹친다)
+      const amountText = formatMeso(point.income)
+      const amountLeft = right - measureShareText(share, amountText, 13, true) - 4
+      const coveredHeight = Math.max(
+        ...barHeights.filter((_, other) => left + other * step + barWidth > amountLeft)
+      )
+      drawText(share, amountText, right, chartBottom - coveredHeight - 8, {
         size: 13,
         bold: true,
         color: THEME.accentInk,

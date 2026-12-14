@@ -18,6 +18,7 @@ import {
   drawPanelTitle,
   drawRankRows,
   drawText,
+  fitTextSize,
   loadShareImage,
   type ShareCanvas
 } from './shareCanvas'
@@ -209,11 +210,11 @@ function drawStats(share: ShareCanvas, data: IncomeShareData, top: number): void
         align: 'right'
       })
     }
-    drawText(share, formatMeso(stat.amount), x, top + 54, {
-      size: 30,
+    const amountText = formatMeso(stat.amount)
+    drawText(share, amountText, x, top + 54, {
+      size: fitTextSize(share, amountText, width, 30, true),
       bold: true,
-      color: stat.amount < 0 ? SHARE_COLOR.loss : SHARE_COLOR.text,
-      maxWidth: width
+      color: stat.amount < 0 ? SHARE_COLOR.loss : SHARE_COLOR.text
     })
     drawText(share, `${Math.round(stat.amount).toLocaleString()} 메소`, x, top + 79, {
       size: 13,

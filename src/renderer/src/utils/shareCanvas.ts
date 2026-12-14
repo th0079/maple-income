@@ -122,7 +122,7 @@ export async function createShareCanvas(
 
 /**
  * canvas에 그릴 이미지를 불러온다. 실패하거나 오래 걸리면 null (기본 그림으로 대신한다).
- * 외부 주소는 crossOrigin으로 받아야 canvas를 PNG로 내보낼 수 있다
+ * 외부 주소만 crossOrigin으로 받는다 (그래야 canvas를 PNG로 내보낼 수 있다. 앱에 넣은 그림과 data URL은 그대로 읽는다)
  */
 export function loadShareImage(src: string | null | undefined): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null)
@@ -132,7 +132,10 @@ export function loadShareImage(src: string | null | undefined): Promise<HTMLImag
       clearTimeout(timer)
       resolve(image)
     }
-    loadImage(src, 'anonymous').then(finish, () => finish(null))
+    loadImage(src, /^https?:/i.test(src) ? 'anonymous' : undefined).then(
+      (image) => finish(image.naturalWidth > 0 ? image : null),
+      () => finish(null)
+    )
   })
 }
 
@@ -157,6 +160,19 @@ export function measureShareText(
 ): number {
   setFont(share, size, bold)
   return share.ctx.measureText(text).width
+}
+
+/** 폭을 넘지 않는 가장 큰 글자 크기 (금액은 잘라 쓰면 오해를 부르므로 자르지 않고 줄인다) */
+export function fitTextSize(
+  share: ShareCanvas,
+  text: string,
+  maxWidth: number,
+  size: number,
+  bold = false
+): number {
+  let fitted = size
+  while (fitted > 12 && measureShareText(share, text, fitted, bold) > maxWidth) fitted -= 1
+  return fitted
 }
 
 /** 글자를 그리고 그린 폭을 돌려준다 */
@@ -294,31 +310,26 @@ export async function drawBanner(share: ShareCanvas, data: ShareBannerData): Pro
   const amount = Math.round(data.amount)
   const amountText = formatMeso(amount)
   const amountRight = coinX - COIN_SIZE / 2 - 20
-  let amountSize = 68
-  while (
-    amountSize > 36 &&
-    left + measureShareText(share, amountText, amountSize, true) > amountRight
-  ) {
-    amountSize -= 2
-  }
-  drawText(share, data.amountLabel, left, top + 140, {
+  const labelWidth = drawText(share, data.amountLabel, left, top + 140, {
     size: 16,
     color: 'rgba(255, 255, 255, 0.9)'
   })
   const amountWidth = drawText(share, amountText, left, top + 206, {
-    size: amountSize,
+    size: fitTextSize(share, amountText, amountRight - left, 68, true),
     bold: true,
     color: '#ffffff'
   })
-  // 정확한 메소. 숫자를 잘라 쓰면 오해를 부르므로 자리가 부족하면 통째로 생략한다
+  // 정확한 메소. 금액 옆에 자리가 부족하면 위의 라벨 옆에 쓴다
   const exactText = `${amount.toLocaleString()} 메소`
   const exactX = left + amountWidth + 16
-  if (exactX + measureShareText(share, exactText, 17) <= amountRight) {
-    drawText(share, exactText, exactX, top + 203, {
-      size: 17,
-      color: 'rgba(255, 255, 255, 0.85)'
-    })
-  }
+  const fitsBeside = exactX + measureShareText(share, exactText, 17) <= amountRight
+  drawText(
+    share,
+    exactText,
+    fitsBeside ? exactX : left + labelWidth + 12,
+    top + (fitsBeside ? 203 : 140),
+    { size: fitsBeside ? 17 : 16, color: 'rgba(255, 255, 255, 0.85)' }
+  )
 }
 
 /** 흰 카드 바탕 */
