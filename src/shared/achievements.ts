@@ -1417,7 +1417,7 @@ type DropSource = {
   storage?: DropStorageKind
   salePrice?: number
   splitExcluded?: boolean
-  distributions?: readonly Pick<DropPartyDistribution, 'settled'>[]
+  distributions?: readonly Pick<DropPartyDistribution, 'settled' | 'direction'>[]
   recordedAt?: string
   weekKey?: string
 }
@@ -1624,7 +1624,9 @@ export function collectAchievementStats(sources: AchievementSources): Achievemen
   const addDrop = (drop: DropSource, unitPrice: number, weekBucket: string): void => {
     const quantity = positive(drop.quantity)
     bestDropPrice = Math.max(bestDropPrice, unitPrice)
-    if (positive(drop.salePrice) > 0) soldDropCount += 1
+    // 분배받은 기록은 다른 파티원이 판 것이라 내 판매로 세지 않는다
+    const isReceived = drop.distributions?.some((member) => member.direction === 'receive')
+    if (positive(drop.salePrice) > 0 && !isReceived) soldDropCount += 1
     if (
       quantity > 0 &&
       drop.distributions &&

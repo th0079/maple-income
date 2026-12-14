@@ -280,6 +280,19 @@ module.exports = async function dropSummary(h) {
   await h.waitFor('acquisition tab', () =>
     h.evaluate(`!!document.querySelector('section[aria-label="획득 내역"]')`)
   )
+  const acquisitionGroups = await h.evaluate(
+    `[...document.querySelectorAll('section[aria-label="획득 내역"] > section > button')].map((el) => el.getAttribute('aria-expanded'))`
+  )
+  h.check(
+    'I5c-1 획득 내역도 캐릭터별로 묶고, 월간은 접힌 상태가 기본',
+    acquisitionGroups.length > 0 && acquisitionGroups.every((expanded) => expanded === 'false'),
+    acquisitionGroups
+  )
+  h.check(
+    'I5c-2 [건별 나열] 클릭',
+    await h.clickButtonExact('건별 나열', '[role="group"][aria-label="드롭 목록 묶기"]')
+  )
+  await h.sleep(300)
   const acquisitions =
     await h.evaluate(`[...document.querySelectorAll('section[aria-label="획득 내역"] li')].map((li) => ({
       name: li.querySelector('p[title]')?.title,
@@ -294,6 +307,8 @@ module.exports = async function dropSummary(h) {
     acquisitions
   )
   await h.shot('I-month-acquisitions')
+  await h.clickButtonExact('캐릭터별', '[role="group"][aria-label="드롭 목록 묶기"]')
+  await h.sleep(200)
   await openSummaryTab()
 
   // ── 3. 줄을 누르면 목록·요약 줄이 그 아이템만 (월간이라도 펼쳐서) ────────────────────

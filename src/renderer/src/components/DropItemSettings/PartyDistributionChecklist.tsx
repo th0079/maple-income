@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type { DropPartyDistribution } from '@shared/types'
+import { getReceivedShare } from '@shared/dropDistributions'
 import { cx } from '../../design-system'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { formatSharePercent, resolveDistributionRatios } from '../../utils/partyDrops'
+import { tradeReceivedAmount } from '../../utils/partySplit'
 
 interface PartyDistributionChecklistProps {
   distributions: readonly DropPartyDistribution[]
@@ -39,6 +41,52 @@ export default function PartyDistributionChecklist({
   }, [copiedMember])
 
   if (distributions.length === 0) return <></>
+
+  const received = getReceivedShare(distributions)
+  if (received) {
+    const amount = tradeReceivedAmount(received.sendAmount ?? 0)
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/40">
+        <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+          분배 수령
+        </span>
+        <button
+          type="button"
+          onClick={() => onToggleMember(received.memberName)}
+          aria-pressed={received.settled}
+          className={cx(
+            'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition',
+            received.settled
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 line-through dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300'
+              : 'border-gray-200 bg-white text-gray-700 hover:border-amber-300 hover:bg-amber-50/50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-amber-600/60'
+          )}
+        >
+          <span
+            className={cx(
+              'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[10px]',
+              received.settled
+                ? 'border-emerald-500 bg-emerald-500 text-white'
+                : 'border-gray-300 dark:border-gray-600'
+            )}
+          >
+            {received.settled && <Check size={10} />}
+          </span>
+          <span>{received.memberName}</span>
+          {amount > 0 && <span className="font-semibold tabular-nums">{formatMeso(amount)}</span>}
+        </button>
+        {amount > 0 && (
+          <span className="text-[11px] font-semibold text-blue-700 tabular-nums dark:text-blue-300">
+            1:1 교환액 {(received.sendAmount ?? 0).toLocaleString()}
+          </span>
+        )}
+        {received.shareRatio !== undefined && (
+          <span className="text-[11px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-300">
+            내 몫 {formatSharePercent(received.shareRatio)}
+          </span>
+        )}
+      </div>
+    )
+  }
 
   const settledCount = distributions.filter((item) => item.settled).length
   const allSettled = settledCount === distributions.length

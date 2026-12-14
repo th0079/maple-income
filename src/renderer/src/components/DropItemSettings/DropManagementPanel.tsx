@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   Archive,
+  ArchiveRestore,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -8,7 +9,6 @@ import {
   Copy,
   Package,
   Plus,
-  RotateCcw,
   StickyNote,
   Users,
   X
@@ -23,9 +23,9 @@ import {
 } from '../../stores/dropStore'
 import { useNotesStore } from '../../stores/notesStore'
 import { notifySuccess, notifyUndoable, useNoticeStore } from '../../stores/noticeStore'
-import Collapsible from '../Common/Collapsible'
-import WorldIcon from '../Common/WorldIcon'
 import CharacterWorldTag from '../Common/CharacterWorldTag'
+import CharacterFace from '../Common/CharacterFace'
+import CharacterSelect from '../Common/CharacterSelect'
 import { useFreshIds } from '../../hooks/useFreshIds'
 import { useWorldScope } from '../../hooks/useWorldScope'
 import { scopeCharacters, scopeIncomeHistory, scopeRecords } from '../../utils/worldScope'
@@ -37,30 +37,37 @@ import { getDropImage } from '../../utils/dropItemImage'
 import { reportPersistError } from '../../utils/errorReporting'
 import DropItemCombobox, { type SelectedDropItemResult } from './DropItemCombobox'
 import DropStoragePanel from './DropStoragePanel'
-import DropSettlementPanel from './DropSettlementPanel'
+import DropCharacterGroup from './DropCharacterGroup'
+import DropSettlementPanel, { type SettlementGroupView } from './DropSettlementPanel'
 import PartyDistributionChecklist from './PartyDistributionChecklist'
 import PartyShareWeightEditor from './PartyShareWeightEditor'
 import { auctionRowSaleUnits } from './auctionRowSale'
 import {
   applyPartyWeightOverrides,
+  DEFAULT_DISTRIBUTOR_NAME,
   buildInitialDistributions,
+  buildReceivedDistributions,
   computePartyDropShare,
   computePartyDropTradeSendAmount,
+  computeRecipientShare,
   deriveWeightOverrides,
+  distributionStatusLabel,
   formatSharePercent,
   getAdjustablePartyMembers,
+  getDistributorNames,
   getPartyMemberCountForDrop,
   getSellerShareMember,
   getPendingDistributionCount,
+  partyWeightKey,
   sortPartiesForDropForm,
   syncDistributionsWithSplit,
   type DistributionSplitContext,
-  type PartyWeightOverrides
+  type PartyWeightOverrides,
+  type RecipientShareResult
 } from '../../utils/partyDrops'
 import {
   buildCharacterDropDetailGroups,
   buildItemSummaries,
-  findLaterSaleAmount,
   sortDropDetails,
   summarizeDropPeriod,
   buildWeekDropDetails,
@@ -72,6 +79,7 @@ import {
 import {
   buildSettlementEntries,
   isSettledInPeriod,
+  buildAcquisitionIncomes,
   matchesAcquisitionFilter,
   type AcquisitionFilter,
   type DropSettlementEntry
@@ -92,6 +100,7 @@ import {
 import { getNow, toKstDateStr } from '../../utils/resetTracker'
 import { countsAsAcquisition, isStorageIncomeExcluded, isStorageSale } from '@shared/dropStorage'
 import type { BossPartyMemo, DropPartyDistribution, DropStorageKind } from '@shared/types'
+import { getReceivedShare, receivedFromKey } from '@shared/dropDistributions'
 import {
   Badge,
   Button,
@@ -119,9 +128,6 @@ import { userErrorMessage } from '../../utils/ipcErrorMessage'
  * - 주간/월간/전체를 오가며 드롭 수익을 보고, 주간 기준으로 아이템을 바로 등록한다
  * - 드롭 아이템 페이지(시세 설정)와 같은 화면에서 쓰도록 이곳에 둔다
  */
-
-/** 캐릭터 그룹을 펼쳤을 때 먼저 보여 줄 행 수 (나머지는 [더 보기]로 연다) */
-const GROUP_PREVIEW_COUNT = 5
 
 /** 아이템 요약표에서 처음 보여 주는 종류 수 (나머지는 더 보기) */
 const SUMMARY_PREVIEW_COUNT = 8
@@ -189,7 +195,7 @@ const ACQUISITION_STATUS = {
   DropStorageKind | 'normal',
   { label: string; tone: 'emerald' | 'sky' | 'amber' | 'slate' | 'violet' }
 >
-/** 수익 내역을 캐릭터별로 묶을지, 한 줄로 나열할지 */
+/** 획득·수익·정산 내역을 캐릭터별로 묶을지, 한 줄로 나열할지 */
 type DropListGrouping = 'character' | 'flat'
 const GROUPING_STORAGE_KEY = 'dropList.grouping'
 const GROUPING_OPTIONS: FilterTabOption<DropListGrouping>[] = [
@@ -309,13 +315,6 @@ export default function DropManagementPanel({
     () => scopeRecords(allStorage, world, resolve),
     [allStorage, world, resolve]
   )
-  /** 캐릭터 이름 앞 월드 아이콘 (기록 당시 월드, 없으면 캐릭터의 지금 월드, 모르면 없음) */
-  const worldIconOf = (characterId: string, recordedWorld?: string): React.JSX.Element | null => {
-    const worldName = resolve(characterId, recordedWorld)
-    return worldName ? (
-      <WorldIcon worldName={worldName} size={12} className="mr-0.5 inline-block align-[-2px]" />
-    ) : null
-  }
   const [view, setView] = useState<'week' | 'month' | 'all'>('week')
   const [sort, setSort] = useState<DropDetailSort>(readStoredSort)
   /** 아이템 요약표에서 고른 아이템만 목록에 보인다 (기간을 바꿔도 유지) */
@@ -333,6 +332,9 @@ export default function DropManagementPanel({
   const [weightOverrides, setWeightOverrides] = useState<PartyWeightOverrides>({})
   const [partySize, setPartySize] = useState(1)
   const [splitExcluded, setSplitExcluded] = useState(false)
+  /** 다른 파티원이 팔아 나에게 나눠 준 드롭인지 (분배 제외와 함께 쓰지 않는다) */
+  const [receiveShare, setReceiveShare] = useState(false)
+  const [distributorName, setDistributorName] = useState('')
   const [dropMemo, setDropMemo] = useState('')
   const [salePriceInput, setSalePriceInput] = useState('')
   const [isCustomSalePrice, setIsCustomSalePrice] = useState(false)
@@ -355,6 +357,8 @@ export default function DropManagementPanel({
   const [editWeightOverrides, setEditWeightOverrides] = useState<PartyWeightOverrides>({})
   const [editPartySize, setEditPartySize] = useState(1)
   const [editSplitExcluded, setEditSplitExcluded] = useState(false)
+  const [editReceiveShare, setEditReceiveShare] = useState(false)
+  const [editDistributorName, setEditDistributorName] = useState('')
   const [editMemo, setEditMemo] = useState('')
   const [editSalePriceInput, setEditSalePriceInput] = useState('')
   const [editSaleFeeRate, setEditSaleFeeRate] = useState<FeeRateString>('0.05')
@@ -370,6 +374,8 @@ export default function DropManagementPanel({
   const [expandedUsedMemoId, setExpandedUsedMemoId] = useState<string | null>(null)
   const [usedMemoDraft, setUsedMemoDraft] = useState('')
   const [pendingDeleteDetail, setPendingDeleteDetail] = useState<DropDetailItem | null>(null)
+  /** 보관함으로 되돌릴지 묻는 중인 사용 기록 */
+  const [pendingRestoreDetail, setPendingRestoreDetail] = useState<DropDetailItem | null>(null)
   const [unknownAssignmentTargets, setUnknownAssignmentTargets] = useState<Record<string, string>>(
     {}
   )
@@ -458,11 +464,16 @@ export default function DropManagementPanel({
     (detail) =>
       countsAsAcquisition(detail.storage) && (!itemFilter || detail.itemId === itemFilter.itemId)
   )
+  // 정렬·합계는 줄에 보이는 수익(나중에 판 아이템은 판매 수익)을 쓴다
+  const acquisitionIncomes = buildAcquisitionIncomes(acquisitionDetails, allDetails)
+  const acquisitionAmountOf = (detail: DropDetailItem): number =>
+    acquisitionIncomes.get(detail) ?? 0
   const sortedAcquisitions = sortDropDetails(
     acquisitionDetails.filter((detail) =>
       matchesAcquisitionFilter(detail.storage, acquisitionFilter)
     ),
-    sort
+    sort,
+    acquisitionAmountOf
   )
   // 정산 내역: 미정산은 기간과 상관없이 모두, 정산 완료는 보는 기간에 정산을 마친 것만
   const settlementEntries = buildSettlementEntries(
@@ -561,27 +572,39 @@ export default function DropManagementPanel({
     isSaleCharacterLocked && editingDetail ? editingDetail.characterId : editCharId
   const editSellerCharName = allCharacters.find((c) => c.id === editSellerCharId)?.name
   // 이번 드롭에서만 바꾼 배율을 넣은 파티 (파티원 수 = 파티 인원일 때만 바꿀 수 있다)
-  const addAdjustable = splitExcluded
-    ? []
-    : getAdjustablePartyMembers(selectedParty, allCharacters, partySize, resolvedCharName)
-  const addSeller = splitExcluded
-    ? null
-    : getSellerShareMember(selectedParty, allCharacters, partySize, resolvedCharName)
+  const isReceiving = partySize > 1 && receiveShare
+  const addDistributors = getDistributorNames(selectedParty, allCharacters, resolvedCharName)
+  const addDistributor = addDistributors.includes(distributorName)
+    ? distributorName
+    : (addDistributors[0] ?? DEFAULT_DISTRIBUTOR_NAME)
+  const addAdjustable =
+    splitExcluded || isReceiving
+      ? []
+      : getAdjustablePartyMembers(selectedParty, allCharacters, partySize, resolvedCharName)
+  const addSeller =
+    splitExcluded || isReceiving
+      ? null
+      : getSellerShareMember(selectedParty, allCharacters, partySize, resolvedCharName)
   const addSplitParty = applyPartyWeightOverrides(
     selectedParty,
     addSeller ? [addSeller, ...addAdjustable] : addAdjustable,
     weightOverrides
   )
-  const addShare = computePartyDropShare({
-    salePrice: rawSalePrice,
-    feeRate: numericFeeRate,
-    partySize,
-    splitExcluded: partySize > 1 && splitExcluded,
-    party: addSplitParty,
-    ownCharacters: allCharacters,
-    sellerCharacterName: resolvedCharName
-  })
+  const addReceivedShare = isReceiving ? recipientShareOf(rawSalePrice) : null
+  const addShare =
+    addReceivedShare ??
+    computePartyDropShare({
+      salePrice: rawSalePrice,
+      feeRate: numericFeeRate,
+      partySize,
+      splitExcluded: partySize > 1 && splitExcluded,
+      party: addSplitParty,
+      ownCharacters: allCharacters,
+      sellerCharacterName: resolvedCharName
+    })
   const appliedUnitPrice = addShare.unitIncome
+  /** 파티 설정에서 내 배율이 0이라 분배받을 몫이 없다 */
+  const isMyShareExcluded = isReceiving && addShare.usesCustomWeights && addShare.sellerRatio <= 0
   const tradeSendAmount = addShare.sendAmount
 
   // 수정 모달 계산
@@ -589,30 +612,116 @@ export default function DropManagementPanel({
   const numericEditFeeRate = Number(editSaleFeeRate)
   // 판매가가 없는 결산 묶음은 금액 칸에 실수령액을 채우므로, 사용자가 금액·수수료를 바꾸기 전까지 수수료를 다시 빼지 않는다
   const editSaleFee = editPriceIsNet ? 0 : feeOf(rawEditSalePrice, numericEditFeeRate, true)
-  const editAdjustable = editSplitExcluded
-    ? []
-    : getAdjustablePartyMembers(editParty, allCharacters, editPartySize, editSellerCharName)
-  const editSeller = editSplitExcluded
-    ? null
-    : getSellerShareMember(editParty, allCharacters, editPartySize, editSellerCharName)
+  const isEditReceiving = !isSaleEdit && editPartySize > 1 && editReceiveShare
+  const editDistributors = getDistributorNames(editParty, allCharacters, editSellerCharName)
+  const recordedReceive = getReceivedShare(editingDetail?.distributions)
+  // 파티에서 빠진 분배자도 그 기록에서는 그대로 고를 수 있다
+  const editDistributorOptions =
+    recordedReceive &&
+    editPartyId === (editingDetail?.partyId ?? '') &&
+    !editDistributors.includes(recordedReceive.memberName)
+      ? [recordedReceive.memberName, ...editDistributors]
+      : editDistributors
+  const editDistributor = editDistributorOptions.includes(editDistributorName)
+    ? editDistributorName
+    : (editDistributorOptions[0] ?? DEFAULT_DISTRIBUTOR_NAME)
+  const editAdjustable =
+    editSplitExcluded || isEditReceiving
+      ? []
+      : getAdjustablePartyMembers(editParty, allCharacters, editPartySize, editSellerCharName)
+  const editSeller =
+    editSplitExcluded || isEditReceiving
+      ? null
+      : getSellerShareMember(editParty, allCharacters, editPartySize, editSellerCharName)
   const editSplitParty = applyPartyWeightOverrides(
     editParty,
     editSeller ? [editSeller, ...editAdjustable] : editAdjustable,
     editWeightOverrides
   )
-  const editShare = computePartyDropShare({
-    salePrice: rawEditSalePrice,
-    feeRate: numericEditFeeRate,
-    partySize: editPartySize,
-    amountIsNet: editPriceIsNet,
-    splitExcluded: editPartySize > 1 && editSplitExcluded,
-    party: editSplitParty,
-    ownCharacters: allCharacters,
-    sellerCharacterName: editSellerCharName
-  })
+  const editReceivedShare = isEditReceiving ? editRecipientShare() : null
+  const editShare =
+    editReceivedShare ??
+    computePartyDropShare({
+      salePrice: rawEditSalePrice,
+      feeRate: numericEditFeeRate,
+      partySize: editPartySize,
+      amountIsNet: editPriceIsNet,
+      splitExcluded: editPartySize > 1 && editSplitExcluded,
+      party: editSplitParty,
+      ownCharacters: allCharacters,
+      sellerCharacterName: editSellerCharName
+    })
   const editNetProceeds = editShare.netProceeds
   const editAppliedUnitPrice = editShare.unitIncome
   const editTradeSendAmount = editShare.sendAmount
+
+  /** 등록 폼 값으로 낸, 분배자가 판 금액 중 내 몫 */
+  function recipientShareOf(salePrice: number): RecipientShareResult {
+    return computeRecipientShare({
+      salePrice,
+      feeRate: numericFeeRate,
+      partySize,
+      party: selectedParty,
+      ownCharacters: allCharacters,
+      recipientCharacterName: resolvedCharName,
+      distributorName: addDistributor
+    })
+  }
+
+  /**
+   * 수정 창의 분배받는 몫. 금액에 영향을 주는 값을 바꾸지 않았으면 기록된 몫을 그대로 쓴다
+   * (메모만 고쳤는데 그 뒤 바뀐 파티 배율로 금액이 달라지지 않게)
+   */
+  function editRecipientShare(): RecipientShareResult {
+    const share = computeRecipientShare({
+      salePrice: rawEditSalePrice,
+      feeRate: numericEditFeeRate,
+      partySize: editPartySize,
+      amountIsNet: editPriceIsNet,
+      party: editParty,
+      ownCharacters: allCharacters,
+      recipientCharacterName: editSellerCharName,
+      distributorName: editDistributor
+    })
+    const unchanged =
+      recordedReceive?.sendAmount !== undefined &&
+      recordedReceive.memberName === editDistributor &&
+      editingDetail?.salePrice === rawEditSalePrice &&
+      editingDetail.feeRate === numericEditFeeRate &&
+      (editingDetail.storedPartySize ?? editingDetail.partySize) === editPartySize &&
+      (editingDetail.partyId ?? '') === editPartyId &&
+      editingDetail.characterId === editCharId
+    if (!unchanged) return share
+    // 결산 묶음은 여러 건의 평균 몫이라 저장된 송금액(마지막 기록)이 아니라 이 줄의 금액을 쓴다
+    const unitIncome = editingDetail.total
+    return {
+      ...share,
+      unitIncome,
+      recordBase: unitIncome * editPartySize,
+      sellerRatio: recordedReceive.shareRatio ?? share.sellerRatio,
+      receivedSendAmount: recordedReceive.sendAmount ?? 0
+    }
+  }
+
+  function changeSplitExcluded(next: boolean): void {
+    setSplitExcluded(next)
+    if (next) setReceiveShare(false)
+  }
+
+  function changeReceiveShare(next: boolean): void {
+    setReceiveShare(next)
+    if (next) setSplitExcluded(false)
+  }
+
+  function changeEditSplitExcluded(next: boolean): void {
+    setEditSplitExcluded(next)
+    if (next) setEditReceiveShare(false)
+  }
+
+  function changeEditReceiveShare(next: boolean): void {
+    setEditReceiveShare(next)
+    if (next) setEditSplitExcluded(false)
+  }
 
   function copyTradeAmount(): void {
     if (tradeSendAmount <= 0) return
@@ -673,6 +782,40 @@ export default function DropManagementPanel({
           )
         })}
       </div>
+    )
+  }
+
+  /** 등록 폼에서 고른 파티의 파티원 이미지 (파티에 저장된 이미지가 없으면 내 캐릭터 이미지) */
+  function formPartyAvatarOf(memberName: string): string | null {
+    const key = partyWeightKey(memberName)
+    const sameName = (candidate: { name: string }): boolean =>
+      partyWeightKey(candidate.name) === key
+    return (
+      selectedParty?.members.find(sameName)?.avatarUrl ??
+      allCharacters.find(sameName)?.avatarUrl ??
+      null
+    )
+  }
+
+  /** 분배 받음일 때 판매한 파티원을 고르는 칸 (등록 폼·스샷 한 번에 등록 공용) */
+  function renderDistributorSelect(): React.ReactNode {
+    if (!isReceiving || addDistributors.length === 0) return null
+    return (
+      <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300">
+        분배자
+        <select
+          value={addDistributor}
+          onChange={(event) => setDistributorName(event.target.value)}
+          aria-label="분배자"
+          className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+        >
+          {addDistributors.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
     )
   }
 
@@ -1031,7 +1174,12 @@ export default function DropManagementPanel({
             ? syncDistributionsWithSplit(existingDistributions, initial)
             : initial
         distributions = synced.length > 0 ? synced : undefined
-      } else if (nextPartyId === existingPartyId && existingDistributions?.length) {
+      } else if (
+        nextPartyId === existingPartyId &&
+        existingDistributions?.length &&
+        // 분배 받음을 끄면 받을 몫도 지운다 (켜져 있으면 저장할 때 다시 만든다)
+        !getReceivedShare(existingDistributions)
+      ) {
         distributions = existingDistributions
       }
     }
@@ -1049,6 +1197,8 @@ export default function DropManagementPanel({
     setWeightOverrides({})
     setPartySize(1)
     setSplitExcluded(false)
+    setReceiveShare(false)
+    setDistributorName('')
     setDropMemo('')
     setIsCustomSalePrice(false)
     setSaleQuantity(1)
@@ -1098,7 +1248,8 @@ export default function DropManagementPanel({
   }
 
   async function handleAddToStorage(): Promise<void> {
-    if (!resolvedCharId || !resolvedItemId) return
+    // 분배받은 드롭은 분배자가 이미 팔아 보관할 아이템이 없다
+    if (!resolvedCharId || !resolvedItemId || isReceiving) return
     await runAdd(async () => {
       const isSplitExcluded = partySize > 1 && splitExcluded
       // 스샷으로 채운 수량이 있으면 수익 등록처럼 1개씩 그만큼 넣는다
@@ -1173,20 +1324,24 @@ export default function DropManagementPanel({
       syncPrice
     )
     const isSplitExcluded = partySize > 1 && splitExcluded
-    const share = computePartyDropShare({
-      salePrice: sale.salePrice,
-      feeRate: numericFeeRate,
-      partySize,
-      splitExcluded: isSplitExcluded,
-      party: addSplitParty,
-      ownCharacters: allCharacters,
-      sellerCharacterName: resolvedCharName
-    })
+    const received = isReceiving ? recipientShareOf(sale.salePrice) : null
+    const share =
+      received ??
+      computePartyDropShare({
+        salePrice: sale.salePrice,
+        feeRate: numericFeeRate,
+        partySize,
+        splitExcluded: isSplitExcluded,
+        party: addSplitParty,
+        ownCharacters: allCharacters,
+        sellerCharacterName: resolvedCharName
+      })
     const count = Math.max(1, Math.floor(sale.quantity))
     for (let index = 0; index < count; index += 1) {
       // 기록마다 파티원 정산 체크리스트를 따로 둔다
-      const distributions =
-        !isSplitExcluded && selectedParty && partySize > 1
+      const distributions = received
+        ? buildReceivedDistributions(addDistributor, received)
+        : !isSplitExcluded && selectedParty && partySize > 1
           ? buildInitialDistributions(addSplitParty!, allCharacters, resolvedCharName, {
               salePrice: sale.salePrice,
               feeRate: numericFeeRate,
@@ -1194,7 +1349,7 @@ export default function DropManagementPanel({
             })
           : undefined
       const partyLink =
-        selectedParty || isSplitExcluded
+        selectedParty || isSplitExcluded || received
           ? {
               ...(selectedParty && { partyId: selectedParty.id, partyTitle: selectedParty.title }),
               ...(isSplitExcluded && { splitExcluded: true }),
@@ -1397,6 +1552,9 @@ export default function DropManagementPanel({
     setEditPartyId(partyIdForEdit)
     setEditPartySize(partySizeForEdit)
     setEditSplitExcluded(splitExcludedForEdit)
+    const receivedForEdit = getReceivedShare(record?.distributions ?? detail.distributions)
+    setEditReceiveShare(Boolean(receivedForEdit))
+    setEditDistributorName(receivedForEdit?.memberName ?? '')
     // 저장된 정산 목록의 배율(목록에 없으면 0)·분배 비율로 그 기록에서 바꾼 배율(내 배율 포함)을 되살린다
     setEditWeightOverrides(
       splitExcludedForEdit
@@ -1489,7 +1647,8 @@ export default function DropManagementPanel({
       partySize: detail.storedPartySize ?? detail.partySize,
       storage: detail.storage,
       ...(detail.partyId && { partyId: detail.partyId }),
-      ...(detail.splitExcluded && { splitExcluded: true })
+      ...(detail.splitExcluded && { splitExcluded: true }),
+      receivedFrom: receivedFromKey(detail.distributions)
     }
   }
 
@@ -1532,22 +1691,31 @@ export default function DropManagementPanel({
       const currentRecord = records.find(
         (record) => record.id === rawId || record.id === baseRecordId
       )
-      const partyLink = resolveEditedPartyLink(
-        editSplitParty,
-        editPartyId,
-        currentRecord?.partyId ?? editingDetail.partyId,
-        currentRecord?.partyTitle ?? editingDetail.partyTitle,
-        currentRecord?.distributions ?? editingDetail.distributions,
-        editPartySize,
-        editCharId,
-        editSplitExcluded,
-        {
-          salePrice: rawEditSalePrice,
-          feeRate: numericEditFeeRate,
-          partySize: editPartySize,
-          amountIsNet: editPriceIsNet
-        }
-      )
+      const recordedDistributions = currentRecord?.distributions ?? editingDetail.distributions
+      const partyLink: DropPartyLinkInput = {
+        ...resolveEditedPartyLink(
+          editSplitParty,
+          editPartyId,
+          currentRecord?.partyId ?? editingDetail.partyId,
+          currentRecord?.partyTitle ?? editingDetail.partyTitle,
+          recordedDistributions,
+          editPartySize,
+          editCharId,
+          editSplitExcluded,
+          {
+            salePrice: rawEditSalePrice,
+            feeRate: numericEditFeeRate,
+            partySize: editPartySize,
+            amountIsNet: editPriceIsNet
+          }
+        ),
+        ...(editReceivedShare && {
+          distributions: syncDistributionsWithSplit(
+            recordedDistributions,
+            buildReceivedDistributions(editDistributor, editReceivedShare)
+          )
+        })
+      }
       if (currentRecord) {
         if (currentRecord.quantity > 1) {
           await updateWeekEntry(
@@ -1640,7 +1808,14 @@ export default function DropManagementPanel({
       const { undo } = await runUndoableDropChange(change)
       const isPending = nextPendingCount > 0
       if (!undo || entry.pendingCount > 0 === isPending) return
-      notifyUndoable(`${entry.name} ${isPending ? '미정산' : '정산 완료'}`, undo)
+      const label = getReceivedShare(entry.distributions)
+        ? isPending
+          ? '미수령'
+          : '수령 완료'
+        : isPending
+          ? '미정산'
+          : '정산 완료'
+      notifyUndoable(`${entry.name} ${label}`, undo)
     } catch (err) {
       reportPersistError(err)
     }
@@ -1693,7 +1868,8 @@ export default function DropManagementPanel({
         detail.itemId,
         detail.storedPartySize ?? detail.partySize,
         detail.storage,
-        memoDraft
+        memoDraft,
+        settledSourceOf(detail)
       )
     }
     setExpandedMemoId(null)
@@ -1782,8 +1958,14 @@ export default function DropManagementPanel({
   }
 
   /** 주간 뷰나 아이템을 골라 보는 중이면 펼친 상태, 월간·전체는 접힌 상태가 기본 */
-  function isGroupOpen(characterId: string): boolean {
-    return groupOpenOverrides[characterId] ?? (view === 'week' || itemFilter !== null)
+  function isGroupOpen(groupKey: string): boolean {
+    return (
+      groupOpenOverrides[groupKey] ??
+      // 미정산은 보는 기간과 상관없이 모두 보여 주므로 늘 펼쳐 둔다
+      (view === 'week' ||
+        itemFilter !== null ||
+        (tab === 'settlements' && settlementFilter === 'pending'))
+    )
   }
 
   /** 아이템 요약표의 줄을 누르면 목록을 그 아이템만 보이게 거르고, 다시 누르면 해제한다 */
@@ -1802,12 +1984,42 @@ export default function DropManagementPanel({
     setFullListGroups({})
   }
 
-  function toggleGroup(characterId: string): void {
-    const open = isGroupOpen(characterId)
-    setGroupOpenOverrides((current) => ({ ...current, [characterId]: !open }))
+  function toggleGroup(groupKey: string): void {
+    const open = isGroupOpen(groupKey)
+    setGroupOpenOverrides((current) => ({ ...current, [groupKey]: !open }))
     if (open) {
-      setFullListGroups((current) => ({ ...current, [characterId]: false }))
+      setFullListGroups((current) => ({ ...current, [groupKey]: false }))
     }
+  }
+
+  /** 캐릭터 묶음 한 칸 (펼침 상태는 탭마다 따로 둔다) */
+  function renderCharacterGroup({
+    characterId,
+    characterName,
+    recordedWorld,
+    summary,
+    rowCount,
+    renderRows
+  }: SettlementGroupView): React.JSX.Element {
+    const groupKey = `${tab === 'settlements' ? `${tab}-${settlementFilter}` : tab}:${characterId}`
+    const showAll = fullListGroups[groupKey] ?? false
+    return (
+      <DropCharacterGroup
+        key={groupKey}
+        characterName={characterName}
+        avatarUrl={allCharacters.find((character) => character.id === characterId)?.avatarUrl}
+        worldName={resolve(characterId, recordedWorld)}
+        summary={summary}
+        rowCount={rowCount}
+        renderRows={renderRows}
+        open={isGroupOpen(groupKey)}
+        onToggle={() => toggleGroup(groupKey)}
+        showAll={showAll}
+        onToggleShowAll={() =>
+          setFullListGroups((current) => ({ ...current, [groupKey]: !showAll }))
+        }
+      />
+    )
   }
 
   /** 이 카드에서 해당 주차를 연다 (과거 기록 행에서 사용) */
@@ -1866,7 +2078,7 @@ export default function DropManagementPanel({
           liveRecord.recordedAt,
           liveRecord.salePrice,
           liveRecord.feeRate,
-          liveRecord.partyId || liveRecord.splitExcluded
+          liveRecord.partyId || liveRecord.splitExcluded || liveRecord.distributions?.length
             ? {
                 ...(liveRecord.partyId && { partyId: liveRecord.partyId }),
                 ...(liveRecord.partyTitle && { partyTitle: liveRecord.partyTitle }),
@@ -1899,6 +2111,7 @@ export default function DropManagementPanel({
   function changeGrouping(next: DropListGrouping): void {
     setGrouping(next)
     setShowAllFlat(false)
+    setShowAllAcquisitions(false)
     try {
       localStorage.setItem(GROUPING_STORAGE_KEY, next)
     } catch {
@@ -1935,6 +2148,7 @@ export default function DropManagementPanel({
 
   /** 사용한 아이템을 되돌리면 드롭 보관함으로 돌아간다 */
   async function handleRestoreUsed(detail: DropDetailItem): Promise<void> {
+    setPendingRestoreDetail(null)
     try {
       await restoreFromUsed({
         id: detail.id,
@@ -1955,14 +2169,13 @@ export default function DropManagementPanel({
     }
   }
 
-  /** 획득 내역 한 줄: 아이템 · 지금 상태 · 파티 · 캐릭터 · 획득 시각 (수익이 들어간 기록이면 금액) */
-  function renderAcquisitionRow(detail: DropDetailItem): React.JSX.Element {
+  /** 획득 내역 한 줄: 아이템 · 지금 상태 · 파티 · 캐릭터(건별 나열) · 획득 시각 (수익이 들어간 기록이면 금액) */
+  function renderAcquisitionRow(detail: DropDetailItem, showCharacter: boolean): React.JSX.Element {
     const item = items.find((candidate) => candidate.id === detail.itemId)
     const imageUrl = getDropImage(detail.name) ?? item?.iconUrl
     const status = ACQUISITION_STATUS[detail.storage ?? 'normal']
     // 나중에 판 보관함 아이템은 판매한 주의 판매 수익을 보여 준다 (그 수익은 판매한 주에 들어간다)
-    const laterSaleAmount = findLaterSaleAmount(detail, allDetails)
-    const incomeAmount = isStorageIncomeExcluded(detail.storage) ? laterSaleAmount : detail.total
+    const incomeAmount = acquisitionIncomes.get(detail) ?? null
     const isUsed = detail.storage === 'used'
     // 판매 기록의 정산은 수익 내역에서, 보관 중인 정산은 드롭 보관함에서 체크한다
     const distList = isUsed ? detail.distributions : undefined
@@ -2007,7 +2220,7 @@ export default function DropManagementPanel({
               )}
               {detail.splitExcluded && (
                 <Badge variant="soft" tone="slate" size="sm" className="shrink-0">
-                  분배 제외
+                  분배 제외(독식)
                 </Badge>
               )}
               {hasDist && distList && (
@@ -2024,29 +2237,21 @@ export default function DropManagementPanel({
                       : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
                   )}
                 >
-                  {pendingDistCount > 0
-                    ? `미정산 ${pendingDistCount}/${distList.length}`
-                    : '정산 완료'}
+                  {distributionStatusLabel(distList)}
                   {distOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                 </button>
-              )}
-              {isUsed && detail.usedMemo && (
-                <span
-                  className="inline-flex max-w-[240px] shrink-0 items-center gap-1 truncate rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
-                  title={detail.usedMemo}
-                >
-                  {detail.usedMemo}
-                </span>
               )}
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-[11px] text-gray-500 dark:text-gray-400">
               <span className="w-[34px] shrink-0 rounded-full bg-blue-50 py-0.5 text-center font-semibold tabular-nums text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
                 {detail.partySize ?? 1}인
               </span>
-              <CharacterWorldTag
-                name={detail.characterName}
-                worldName={resolve(detail.characterId, detail.worldName)}
-              />
+              {showCharacter && (
+                <CharacterWorldTag
+                  name={detail.characterName}
+                  worldName={resolve(detail.characterId, detail.worldName)}
+                />
+              )}
               <span className="shrink-0 tabular-nums" title="획득 시각">
                 {detail.recordedAt ? recordedAtLabel(detail.recordedAt) : weekLabel(detail.weekKey)}
               </span>
@@ -2058,55 +2263,61 @@ export default function DropManagementPanel({
                   · {detail.memo}
                 </span>
               )}
+              {isUsed && detail.usedMemo && (
+                <span className="min-w-0 truncate" title={detail.usedMemo}>
+                  · {detail.usedMemo}
+                </span>
+              )}
             </div>
           </div>
-          <span
-            className="w-[112px] shrink-0 truncate text-right"
-            title={
-              laterSaleAmount !== null && detail.storageLinkedAt
-                ? `${shortDateLabel(detail.storageLinkedAt)}에 판매해 그 주 수익에 들어갔습니다`
-                : undefined
-            }
-          >
-            {incomeAmount === null ||
-            (isStorageIncomeExcluded(detail.storage) && incomeAmount <= 0) ? (
-              <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500">
-                {detail.storage === 'soldLater' ? '판매 주 반영' : '–'}
-              </span>
-            ) : (
-              <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
-                +{formatMeso(incomeAmount)}
-              </span>
-            )}
-          </span>
-          {isUsed && (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                variant="outline"
-                tone="surface"
-                size="sm"
-                icon={StickyNote}
+          {/* 사용한 줄은 수익이 없어 금액 자리에 단추를 둔다 */}
+          {isUsed ? (
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
                 onClick={() => openUsedMemo(detail)}
-                className={
+                className={cx(
+                  'inline-flex h-8 w-8 items-center justify-center rounded-lg border transition',
                   detail.usedMemo
-                    ? '!border-amber-300 !bg-amber-50 !text-amber-700 hover:!bg-amber-100 dark:!border-amber-500/40 dark:!bg-amber-500/10 dark:!text-amber-300 dark:hover:!bg-amber-500/20'
-                    : undefined
-                }
+                    ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300'
+                    : 'border-gray-200 text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+                )}
+                aria-label="사용 메모 확인 및 수정"
+                title="사용 메모 확인 및 수정"
               >
-                메모
-              </Button>
-              <Button
-                variant="outline"
-                tone="neutral"
-                size="sm"
-                icon={RotateCcw}
-                onClick={() => void handleRestoreUsed(detail)}
-                className="shrink-0"
-                title="드롭 보관함으로 되돌립니다"
+                <StickyNote size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingRestoreDetail(detail)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                aria-label="보관함으로 되돌리기"
+                title="보관함으로 되돌리기"
               >
-                보관함으로
-              </Button>
+                <ArchiveRestore size={13} />
+              </button>
             </div>
+          ) : (
+            <span
+              className="w-[112px] shrink-0 truncate text-right"
+              title={
+                detail.storage === 'soldLater' && incomeAmount !== null && detail.storageLinkedAt
+                  ? `${shortDateLabel(detail.storageLinkedAt)}에 판매해 그 주 수익에 들어갔습니다`
+                  : undefined
+              }
+            >
+              {incomeAmount === null ? (
+                detail.storage === 'soldLater' && (
+                  <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-500">
+                    판매 주 반영
+                  </span>
+                )
+              ) : (
+                <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
+                  +{formatMeso(incomeAmount)}
+                </span>
+              )}
+            </span>
           )}
         </div>
         {expandedUsedMemoId === detail.id && (
@@ -2270,7 +2481,7 @@ export default function DropManagementPanel({
               )}
               {detail.splitExcluded && (
                 <Badge variant="soft" tone="slate" size="sm" className="shrink-0">
-                  분배 제외
+                  분배 제외(독식)
                 </Badge>
               )}
               {hasDist && distList && (
@@ -2288,9 +2499,7 @@ export default function DropManagementPanel({
                       : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80 dark:bg-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
                   )}
                 >
-                  {pendingDistCount > 0
-                    ? `미정산 ${pendingDistCount}/${distList.length}`
-                    : '정산 완료'}
+                  {distributionStatusLabel(distList)}
                   {distOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                 </button>
               )}
@@ -2509,16 +2718,7 @@ export default function DropManagementPanel({
                 </select>
               </label>
               <div className="space-y-1 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-gray-500 dark:text-gray-400">파티원 수</span>
-                  {editPartySize > 1 && (
-                    <Checkbox
-                      checked={editSplitExcluded}
-                      onChange={setEditSplitExcluded}
-                      label="분배 제외"
-                    />
-                  )}
-                </div>
+                <span className="text-gray-500 dark:text-gray-400">파티원 수</span>
                 <select
                   value={editPartySize}
                   onChange={(event) => setEditPartySize(Number(event.target.value))}
@@ -2532,6 +2732,22 @@ export default function DropManagementPanel({
                   ))}
                 </select>
               </div>
+              {editPartySize > 1 && (
+                <div className="flex items-center justify-end gap-3 md:col-span-2">
+                  {!isSaleEdit && (
+                    <Checkbox
+                      checked={editReceiveShare}
+                      onChange={changeEditReceiveShare}
+                      label="분배 받음"
+                    />
+                  )}
+                  <Checkbox
+                    checked={editSplitExcluded}
+                    onChange={changeEditSplitExcluded}
+                    label="분배 제외(독식)"
+                  />
+                </div>
+              )}
               <div className="space-y-1 text-xs md:col-span-2">
                 <span className="text-gray-500 dark:text-gray-400">아이템</span>
                 {isSaleEdit ? (
@@ -2617,6 +2833,23 @@ export default function DropManagementPanel({
                       )
                     })}
                   </select>
+                  {isEditReceiving && editDistributorOptions.length > 0 && (
+                    <label className="flex items-center gap-2 pt-1">
+                      <span className="shrink-0 text-gray-500 dark:text-gray-400">분배자</span>
+                      <select
+                        value={editDistributor}
+                        onChange={(event) => setEditDistributorName(event.target.value)}
+                        aria-label="수정 분배자"
+                        className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-1.5 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                      >
+                        {editDistributorOptions.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {editAdjustable.length > 0 && (
                     <div className="pt-1">
                       <PartyShareWeightEditor
@@ -2657,17 +2890,23 @@ export default function DropManagementPanel({
                       <span>1:1 교환액 {formatMeso(editTradeSendAmount)} 복사</span>
                     </button>
                   ) : (
-                    <span />
+                    <span className="text-[11px] font-semibold text-blue-700 tabular-nums dark:text-blue-300">
+                      {editReceivedShare && editReceivedShare.receivedSendAmount > 0
+                        ? `1:1 교환액 ${editReceivedShare.receivedSendAmount.toLocaleString()}`
+                        : ''}
+                    </span>
                   )}
                   <div>
                     <p className="text-[11px] text-gray-500 dark:text-gray-400">
                       {editPartySize > 1 && editSplitExcluded
-                        ? `${editPartySize}인 · 분배 제외`
-                        : editShare.usesCustomWeights
-                          ? `내 몫 (${formatSharePercent(editShare.sellerRatio)})`
-                          : editPartySize === 1
-                            ? '실수령액 (1인)'
-                            : `${editPartySize}인 분배 (1인당)`}
+                        ? `${editPartySize}인 · 분배 제외(독식)`
+                        : isEditReceiving
+                          ? `${editPartySize}인 · 분배 수령액 (${formatSharePercent(editShare.sellerRatio)})`
+                          : editShare.usesCustomWeights
+                            ? `내 몫 (${formatSharePercent(editShare.sellerRatio)})`
+                            : editPartySize === 1
+                              ? '실수령액 (1인)'
+                              : `${editPartySize}인 분배 (1인당)`}
                     </p>
                     <p className="text-lg font-bold text-emerald-600 dark:text-emerald-300">
                       {formatMeso(editAppliedUnitPrice)}
@@ -2696,7 +2935,11 @@ export default function DropManagementPanel({
               >
                 취소
               </Button>
-              <Button size="lg" onClick={handleEditSave}>
+              <Button
+                size="lg"
+                onClick={handleEditSave}
+                disabled={isEditReceiving && editAppliedUnitPrice <= 0}
+              >
                 저장
               </Button>
             </div>
@@ -2740,6 +2983,41 @@ export default function DropManagementPanel({
               </Button>
               <Button tone="red" size="lg" onClick={handleDeleteConfirm}>
                 {isCancellingSale ? '판매 취소' : '삭제'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingRestoreDetail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 backdrop-blur-[2px]"
+          onClick={() => setPendingRestoreDetail(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="보관함으로 되돌리기"
+            className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <p className="text-base font-bold text-gray-900 dark:text-gray-100">
+              보관함으로 되돌리기
+            </p>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+              {pendingRestoreDetail.name} 항목을 보관함으로 되돌릴까요?
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="lg"
+                weight="medium"
+                onClick={() => setPendingRestoreDetail(null)}
+              >
+                취소
+              </Button>
+              <Button size="lg" onClick={() => void handleRestoreUsed(pendingRestoreDetail)}>
+                되돌리기
               </Button>
             </div>
           </div>
@@ -2990,6 +3268,7 @@ export default function DropManagementPanel({
                 분배 · {selectedParty.lootRule}
               </span>
             )}
+            {renderDistributorSelect()}
             {onOpenBossParty && (
               <Button
                 type="button"
@@ -3004,15 +3283,38 @@ export default function DropManagementPanel({
                 파티 등록하기
               </Button>
             )}
-            {addAdjustable.length > 0 && (
+            {addAdjustable.length > 0 ? (
               <div className="basis-full">
                 <PartyShareWeightEditor
                   seller={addSeller}
                   members={addAdjustable}
                   overrides={weightOverrides}
                   onChange={setWeightOverrides}
+                  avatarOf={formPartyAvatarOf}
                 />
               </div>
+            ) : (
+              // 분배 배율을 쓰지 않을 때(분배 제외·파티 인원을 바꿈)도 파티원은 보여 준다
+              selectedParty &&
+              selectedParty.members.length > 0 && (
+                <div className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5">
+                  {selectedParty.members.map((member, index) => (
+                    <span
+                      key={`${member.name}-${index}`}
+                      className="inline-flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300"
+                    >
+                      <CharacterFace
+                        avatarUrl={formPartyAvatarOf(member.name)}
+                        iconSize={14}
+                        className="h-8 w-8 rounded-lg"
+                      />
+                      <span className="max-w-28 truncate" title={member.name}>
+                        {member.name}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )
             )}
           </div>
         )}
@@ -3020,27 +3322,24 @@ export default function DropManagementPanel({
         {/* 넓은 창(2xl, 1536px 이상)에서는 4칸: 캐릭터·아이템·판매 금액 / 파티 인원·수수료·메모 / 실수령액·단추 */}
         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
           <div className="contents">
-            <label className="space-y-1.5">
+            <div className="space-y-1.5">
               <span className={FORM_LABEL}>획득 캐릭터</span>
-              <select
-                value={resolvedCharId}
-                onChange={(event) => setCharId(event.target.value)}
-                className={FORM_FIELD}
-              >
-                {characters.map((character) => (
-                  <option key={character.id} value={character.id}>
-                    {character.name}
-                    {character.className ? ` (${character.className})` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <CharacterSelect
+                characters={characters}
+                selectedId={resolvedCharId}
+                onChange={setCharId}
+                size="sm"
+                align="left"
+                widthClassName="w-full"
+              />
+            </div>
             <div className="space-y-1.5">
               <span className={FORM_LABEL}>드롭 아이템</span>
               <DropItemCombobox
                 items={items}
                 selectedItemId={resolvedItemId}
                 onSelect={handleSelectDropItem}
+                size="md"
               />
             </div>
           </div>
@@ -3076,7 +3375,18 @@ export default function DropManagementPanel({
               <div className="flex items-center justify-between gap-2">
                 <span className={FORM_LABEL}>파티 인원</span>
                 {partySize > 1 && (
-                  <Checkbox checked={splitExcluded} onChange={setSplitExcluded} label="분배 제외" />
+                  <span className="flex items-center gap-3">
+                    <Checkbox
+                      checked={receiveShare}
+                      onChange={changeReceiveShare}
+                      label="분배 받음"
+                    />
+                    <Checkbox
+                      checked={splitExcluded}
+                      onChange={changeSplitExcluded}
+                      label="분배 제외(독식)"
+                    />
+                  </span>
                 )}
               </div>
               <select
@@ -3137,18 +3447,25 @@ export default function DropManagementPanel({
             <div className="min-w-0">
               <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">
                 {partySize > 1 && splitExcluded
-                  ? `${partySize}인 · 분배 제외 실수령액`
-                  : addShare.usesCustomWeights
-                    ? `내 몫 (${formatSharePercent(addShare.sellerRatio)})`
-                    : partySize === 1
-                      ? '1인 기준 실수령액'
-                      : `${partySize}인 분배 (1인당) 실수령액`}
+                  ? `${partySize}인 · 분배 제외(독식) 실수령액`
+                  : isReceiving
+                    ? `${partySize}인 · 분배 수령액 (${formatSharePercent(addShare.sellerRatio)})`
+                    : addShare.usesCustomWeights
+                      ? `내 몫 (${formatSharePercent(addShare.sellerRatio)})`
+                      : partySize === 1
+                        ? '1인 기준 실수령액'
+                        : `${partySize}인 분배 (1인당) 실수령액`}
               </p>
               <p className="text-[11px] text-gray-500 dark:text-gray-400">
                 {rawSalePrice > 0
                   ? `수수료 ${Math.round(Number(saleFeeRate) * 100)}% (-${formatMeso(saleFee)}) 차감`
                   : '판매 금액을 입력하면 수수료를 뺀 금액을 계산합니다'}
               </p>
+              {addReceivedShare && addReceivedShare.receivedSendAmount > 0 && (
+                <p className="mt-1 text-xs font-semibold text-blue-700 tabular-nums dark:text-blue-300">
+                  1:1 교환액 {addReceivedShare.receivedSendAmount.toLocaleString()}
+                </p>
+              )}
               {partySize > 1 && tradeSendAmount > 0 ? (
                 <button
                   type="button"
@@ -3184,7 +3501,13 @@ export default function DropManagementPanel({
               iconSize={15}
               onClick={() => void handleAdd()}
               // 판매 금액이 없으면 수익이 0이라 결산에서 빠진다 — 수익 없이 남기려면 보관함 등록을 쓴다
-              disabled={characters.length === 0 || !resolvedItemId || rawSalePrice <= 0 || isAdding}
+              disabled={
+                characters.length === 0 ||
+                !resolvedItemId ||
+                rawSalePrice <= 0 ||
+                isMyShareExcluded ||
+                isAdding
+              }
               className="h-11"
             >
               {saleQuantity > 1 ? `수익 등록 · ${saleQuantity}개` : '수익 등록'}
@@ -3197,7 +3520,7 @@ export default function DropManagementPanel({
               icon={Archive}
               iconSize={14}
               onClick={() => void handleAddToStorage()}
-              disabled={characters.length === 0 || !resolvedItemId || isAdding}
+              disabled={characters.length === 0 || !resolvedItemId || isReceiving || isAdding}
               className="h-11"
               title="판매하지 않고 보관·사용할 아이템: 드롭 기록에는 남기고 수익에는 넣지 않습니다"
             >
@@ -3254,24 +3577,22 @@ export default function DropManagementPanel({
               )
             })}
           </div>
-          {tab === 'settlements' && (
-            <FilterTabs
-              size="sm"
-              options={SETTLEMENT_FILTER_OPTIONS}
-              value={settlementFilter}
-              onChange={setSettlementFilter}
-              aria-label="정산 내역 거르기"
-            />
-          )}
-          {(tab === 'records' || tab === 'acquisitions') && (
+          {(tab === 'records' || tab === 'acquisitions' || tab === 'settlements') && (
             <div className="flex flex-wrap items-center gap-2">
-              {tab === 'records' && (
+              <FilterTabs
+                size="sm"
+                options={GROUPING_OPTIONS}
+                value={grouping}
+                onChange={changeGrouping}
+                aria-label="드롭 목록 묶기"
+              />
+              {tab === 'settlements' && (
                 <FilterTabs
                   size="sm"
-                  options={GROUPING_OPTIONS}
-                  value={grouping}
-                  onChange={changeGrouping}
-                  aria-label="드롭 목록 묶기"
+                  options={SETTLEMENT_FILTER_OPTIONS}
+                  value={settlementFilter}
+                  onChange={setSettlementFilter}
+                  aria-label="정산 내역 거르기"
                 />
               )}
               {tab === 'acquisitions' && (
@@ -3283,18 +3604,20 @@ export default function DropManagementPanel({
                   aria-label="획득 내역 거르기"
                 />
               )}
-              <select
-                value={sort}
-                onChange={(event) => changeSort(event.target.value as DropDetailSort)}
-                aria-label="드롭 목록 정렬"
-                className="rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              {tab !== 'settlements' && (
+                <select
+                  value={sort}
+                  onChange={(event) => changeSort(event.target.value as DropDetailSort)}
+                  aria-label="드롭 목록 정렬"
+                  className="rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
         </div>
@@ -3334,75 +3657,26 @@ export default function DropManagementPanel({
                   )}
                 </section>
               ) : (
-                activeGroups.map((group) => {
-                  const sharePercent =
-                    totalAmount > 0 ? Math.round((group.total / totalAmount) * 100) : 0
-                  const open = isGroupOpen(group.characterId)
-                  const showFullList = fullListGroups[group.characterId] ?? false
-                  const visibleDetails = showFullList
-                    ? group.details
-                    : group.details.slice(0, GROUP_PREVIEW_COUNT)
-                  const hiddenCount = group.details.length - visibleDetails.length
-                  return (
-                    <section
-                      key={group.characterId}
-                      className="overflow-hidden rounded-2xl border border-gray-200 bg-white/70 dark:border-gray-700 dark:bg-gray-900/30"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleGroup(group.characterId)}
-                        className="flex w-full items-center justify-between gap-3 bg-gray-50/80 px-3 py-2.5 text-left transition hover:bg-gray-100/80 dark:bg-gray-900/40 dark:hover:bg-gray-900/60"
-                      >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <ChevronRight
-                            size={14}
-                            className={`shrink-0 text-gray-400 transition-transform ${
-                              open ? 'rotate-90' : ''
-                            }`}
-                          />
-                          <span className="truncate text-sm font-bold text-gray-900 dark:text-white">
-                            {worldIconOf(group.characterId, group.details[0]?.worldName)}
-                            {group.characterName}
-                          </span>
-                          <span className="shrink-0 text-xs text-gray-400 tabular-nums dark:text-gray-500">
-                            {group.details.length}건
-                          </span>
+                activeGroups.map((group) =>
+                  renderCharacterGroup({
+                    characterId: group.characterId,
+                    characterName: group.characterName,
+                    recordedWorld: group.details[0]?.worldName,
+                    summary: (
+                      <>
+                        <span className="truncate text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
+                          {formatMeso(group.total)}
                         </span>
-                        <span className="flex shrink-0 items-center gap-2">
-                          <span className="truncate text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
-                            {formatMeso(group.total)}
-                          </span>
-                          <span className="w-[44px] rounded-full bg-gray-200/80 py-0.5 text-center text-[11px] font-semibold tabular-nums text-gray-600 dark:bg-gray-700 dark:text-gray-200">
-                            {sharePercent}%
-                          </span>
+                        <span className="w-[44px] rounded-full bg-gray-200/80 py-0.5 text-center text-[11px] font-semibold tabular-nums text-gray-600 dark:bg-gray-700 dark:text-gray-200">
+                          {totalAmount > 0 ? Math.round((group.total / totalAmount) * 100) : 0}%
                         </span>
-                      </button>
-
-                      <Collapsible open={open}>
-                        <div>
-                          <ul className="divide-y divide-gray-100 border-t border-gray-200 dark:divide-gray-700/70 dark:border-gray-700">
-                            {visibleDetails.map((detail) => renderDetailRow(detail, false))}
-                          </ul>
-
-                          {group.details.length > GROUP_PREVIEW_COUNT && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setFullListGroups((current) => ({
-                                  ...current,
-                                  [group.characterId]: !showFullList
-                                }))
-                              }
-                              className="w-full border-t border-gray-100 px-3 py-2 text-[11px] font-semibold text-blue-600 transition hover:bg-blue-50/60 dark:border-gray-700/70 dark:text-blue-300 dark:hover:bg-blue-950/20"
-                            >
-                              {showFullList ? '접기' : `더 보기 (+${hiddenCount})`}
-                            </button>
-                          )}
-                        </div>
-                      </Collapsible>
-                    </section>
-                  )
-                })
+                      </>
+                    ),
+                    rowCount: group.details.length,
+                    renderRows: (limit) =>
+                      group.details.slice(0, limit).map((detail) => renderDetailRow(detail, false))
+                  })
+                )
               )}
             </div>
           )}
@@ -3425,10 +3699,29 @@ export default function DropManagementPanel({
                         : '이 기간에 얻은 아이템이 없습니다.'}
                   </p>
                 </div>
+              ) : grouping === 'character' ? (
+                buildCharacterDropDetailGroups(sortedAcquisitions, sort, acquisitionAmountOf).map(
+                  (group) =>
+                    renderCharacterGroup({
+                      characterId: group.characterId,
+                      characterName: group.characterName,
+                      recordedWorld: group.details[0]?.worldName,
+                      summary: group.total > 0 && (
+                        <span className="truncate text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
+                          {formatMeso(group.total)}
+                        </span>
+                      ),
+                      rowCount: group.details.length,
+                      renderRows: (limit) =>
+                        group.details
+                          .slice(0, limit)
+                          .map((detail) => renderAcquisitionRow(detail, false))
+                    })
+                )
               ) : (
                 <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white/70 dark:border-gray-700 dark:bg-gray-900/30">
                   <ul className="divide-y divide-gray-100 dark:divide-gray-700/70">
-                    {visibleAcquisitions.map((detail) => renderAcquisitionRow(detail))}
+                    {visibleAcquisitions.map((detail) => renderAcquisitionRow(detail, true))}
                   </ul>
                   {sortedAcquisitions.length > FLAT_PREVIEW_COUNT && (
                     <button
@@ -3461,6 +3754,7 @@ export default function DropManagementPanel({
                     : '이 기간에 정산을 마친 내역이 없습니다.'
                 }
                 resolveWorld={resolve}
+                renderGroup={grouping === 'character' ? renderCharacterGroup : undefined}
                 onToggleMember={toggleSettlementMember}
                 onToggleAll={setAllSettlementMembers}
               />
@@ -3687,7 +3981,8 @@ export default function DropManagementPanel({
             }
             bulkAction={{
               label: `선택한 ${dropOcrCheckedCount}건 수익 등록`,
-              disabled: dropOcrCheckedCount === 0 || isAdding || !resolvedCharId,
+              disabled:
+                dropOcrCheckedCount === 0 || isAdding || !resolvedCharId || isMyShareExcluded,
               onRun: () => void registerDropOcrRows(),
               target: (
                 <>
@@ -3707,6 +4002,12 @@ export default function DropManagementPanel({
                       {renderFormPartyOptions()}
                     </select>
                   )}
+                  {isReceiving && (
+                    <span className="shrink-0 text-xs font-semibold text-gray-600 dark:text-gray-300">
+                      분배 받음
+                    </span>
+                  )}
+                  {renderDistributorSelect()}
                 </>
               )
             }}

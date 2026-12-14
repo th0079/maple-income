@@ -182,8 +182,13 @@ export interface DropPartyDistribution {
   sendAmount?: number
   /** 기록 당시 적용된 분배 배율 (기본 1배가 아닐 때 표시용) */
   shareWeight?: number
-  /** 기록 당시 적용된 분배 비율 (0~1, 예: 0.25) */
+  /** 기록 당시 적용된 분배 비율 (0~1, 예: 0.25). direction이 receive면 내 비율 */
   shareRatio?: number
+  /**
+   * receive면 이 사람(분배자)이 팔아 나에게 보내는 몫 — sendAmount는 분배자가 교환으로 보내는 금액, settled는 받았는지.
+   * 없으면 내가 이 파티원에게 보내는 몫
+   */
+  direction?: 'receive'
 }
 
 export interface DropRecord {

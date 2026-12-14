@@ -13,6 +13,7 @@ import {
 } from '../lib/potential'
 import { Badge, EnhanceChip } from '../../../design-system'
 import { ItemIconImage } from './common'
+import HistoryCharacterFace from './HistoryCharacterFace'
 
 function gradeRank(grade: string | null): number {
   return grade ? POTENTIAL_GRADE_ORDER.indexOf(grade as (typeof POTENTIAL_GRADE_ORDER)[number]) : -1
@@ -161,14 +162,17 @@ export default function PotentialCard({
           >
             {item.target_item}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {[
-              item.character_name,
-              item.item_equipment_part,
-              item.item_level ? `${item.item_level}제` : null
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <HistoryCharacterFace characterName={item.character_name} />
+            <span className="truncate">
+              {[
+                item.character_name,
+                item.item_equipment_part,
+                item.item_level ? `${item.item_level}제` : null
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
           </p>
         </div>
 

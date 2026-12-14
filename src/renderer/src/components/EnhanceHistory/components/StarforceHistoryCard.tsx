@@ -18,6 +18,7 @@ import {
   isSuperiorStarforceItem
 } from '../lib/starforce'
 import { ItemIconImage, MesoAmount } from './common'
+import HistoryCharacterFace from './HistoryCharacterFace'
 import { EnhanceChip } from '../../../design-system'
 
 export default function StarforceHistoryCard({
@@ -99,7 +100,13 @@ export default function StarforceHistoryCard({
           </div>
         </div>
         <div className={`mt-2 flex flex-wrap items-center gap-2 text-sm ${secondaryTextClass}`}>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${capsuleClass}`}>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-1 text-xs font-semibold ${capsuleClass}`}
+          >
+            <HistoryCharacterFace
+              characterName={item.character_name}
+              className="h-5 w-5 rounded-full"
+            />
             {item.character_name}
           </span>
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${capsuleClass}`}>

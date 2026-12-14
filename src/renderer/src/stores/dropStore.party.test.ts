@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DropRecord, DropStorageItem, WeeklyIncomeRecord } from '@shared/types'
+import { mergeDistributions } from '@shared/dropDistributions'
 import { resetFakeWindow, setVirtualNow, stubApi } from '../test/fakeWindow'
 import { buildWeeklySnapshot } from '../../../main/lib/weeklyReset'
 import { summarizePartyDrops } from '../utils/partyDrops'
@@ -669,5 +670,187 @@ describe('dropStore 파티 연동 및 분배 정산', () => {
     expect(soldRec.splitExcluded).toBe(true)
     expect(soldRec.snapshotPrice).toBe(19_0000_0000 * 3)
     expect(soldRec.distributions).toBeUndefined()
+  })
+})
+
+describe('분배받은 드롭의 결산 묶음', () => {
+  const received = (memberName: string): DropRecord['distributions'] => [
+    { memberName, settled: false, sendAmount: 100, shareRatio: 0.5, direction: 'receive' }
+  ]
+  const record = (id: string, distributions: DropRecord['distributions']): DropRecord => ({
+    id,
+    characterId: 'char',
+    dropItemId: 'belt',
+    quantity: 1,
+    snapshotPrice: 200,
+    partySize: 2,
+    partyId: 'party-1',
+    recordedAt: '2026-10-09T03:00:00.000Z',
+    weekKey: PAST_WEEK,
+    distributions
+  })
+  const RECORDS = [
+    record('sent', [{ memberName: '파티원A', settled: false }]),
+    record('from-a', received('파티원A')),
+    record('from-b', received('파티원B'))
+  ]
+
+  it('Main 결산에서 내가 나눠 준 것·분배자가 다른 것을 따로 묶는다', () => {
+    const snapshot = buildWeeklySnapshot({
+      weekKey: PAST_WEEK,
+      nowIso: NOW,
+      characters: [],
+      dropItems: ITEMS,
+      dropRecords: RECORDS,
+      ledgerEntries: [],
+      timestamps: { lastDailyReset: NOW, lastWeeklyReset: NOW, lastMonthlyReset: NOW },
+      bossMap: new Map()
+    })
+    expect(snapshot.record.dropItems).toHaveLength(3)
+    expect(snapshot.record.dropIncome).toBe(300)
+  })
+
+  const settledWeek = (dropItems: WeeklyIncomeRecord['dropItems']): WeeklyIncomeRecord =>
+    ({
+      weekKey: PAST_WEEK,
+      bossIncome: 0,
+      dropIncome: (dropItems ?? []).reduce((sum, item) => sum + item.totalPrice, 0),
+      ledgerNet: 0,
+      dropItems
+    }) as unknown as WeeklyIncomeRecord
+  const group = (
+    overrides: Partial<NonNullable<WeeklyIncomeRecord['dropItems']>[number]>
+  ): NonNullable<WeeklyIncomeRecord['dropItems']>[number] => ({
+    dropItemId: 'belt',
+    dropItemName: '몽환의 벨트',
+    characterId: 'char',
+    quantity: 1,
+    totalPrice: 100,
+    partySize: 2,
+    ...overrides
+  })
+
+  it('파티 없는 일반 드롭이 섞여 있어도 분배받은 묶음에 메모를 저장한다', async () => {
+    await loadStore({
+      history: [
+        settledWeek([group({}), group({ partyId: 'party-1', distributions: received('파티원A') })])
+      ]
+    })
+    await state().updateSettledEntryMemo(PAST_WEEK, 'char', 'belt', 2, undefined, '받은 것', {
+      partyId: 'party-1',
+      receivedFrom: '파티원a'
+    })
+    expect(state().history[0].dropItems?.map((item) => item.memo)).toEqual([undefined, '받은 것'])
+  })
+
+  it('결산한 주에 분배받은 기록을 더하면 내가 판 묶음과 합치지 않는다', async () => {
+    await loadStore({
+      history: [
+        settledWeek([
+          group({ partyId: 'party-1', distributions: [{ memberName: '파티원A', settled: true }] })
+        ])
+      ]
+    })
+    await state().addRecord(
+      'char',
+      'belt',
+      1,
+      200,
+      PAST_WEEK,
+      2,
+      undefined,
+      '2026-10-09T03:00:00.000Z',
+      300,
+      0.05,
+      { partyId: 'party-1', distributions: received('파티원A') }
+    )
+    expect(state().history[0].dropItems).toHaveLength(2)
+    expect(state().history[0].dropIncome).toBe(200)
+  })
+
+  it('결산 묶음에서 1개만 분배자를 바꾸면 나머지와 금액 합계가 그대로다', async () => {
+    await loadStore({
+      history: [
+        settledWeek([
+          group({
+            quantity: 2,
+            totalPrice: 150,
+            partyId: 'party-1',
+            distributions: received('파티원A')
+          })
+        ])
+      ]
+    })
+    await state().moveSettledDropUnit(
+      PAST_WEEK,
+      {
+        characterId: 'char',
+        dropItemId: 'belt',
+        partySize: 2,
+        storage: undefined,
+        partyId: 'party-1',
+        receivedFrom: '파티원a'
+      },
+      {
+        characterId: 'char',
+        dropItemId: 'belt',
+        partySize: 2,
+        totalPrice: 75,
+        partyId: 'party-1',
+        distributions: received('파티원B')
+      }
+    )
+    const items = state().history[0].dropItems ?? []
+    expect(items.map((item) => [item.distributions?.[0].memberName, item.totalPrice])).toEqual([
+      ['파티원A', 75],
+      ['파티원B', 75]
+    ])
+    expect(state().history[0].dropIncome).toBe(150)
+  })
+
+  it('이름 대소문자만 다른 분배자는 한 묶음이고, 하나라도 못 받았으면 미수령으로 남는다', () => {
+    const merged = mergeDistributions(received('Abc'), [
+      { ...received('abc')![0], settled: true, settledAt: NOW }
+    ])
+    expect(merged?.[0].settled).toBe(false)
+  })
+
+  it('결산한 주에서 고른 묶음의 수령만 체크하고, 다시 불러와도 묶음이 합쳐지지 않는다', async () => {
+    const groups = RECORDS.map(({ distributions }) => ({
+      dropItemId: 'belt',
+      dropItemName: '몽환의 벨트',
+      characterId: 'char',
+      quantity: 1,
+      totalPrice: 100,
+      partySize: 2,
+      partyId: 'party-1',
+      distributions
+    }))
+    await loadStore({
+      history: [
+        {
+          weekKey: PAST_WEEK,
+          bossIncome: 0,
+          dropIncome: 300,
+          ledgerNet: 0,
+          dropItems: groups
+        } as unknown as WeeklyIncomeRecord
+      ]
+    })
+    await state().toggleSettledDropDistribution(
+      PAST_WEEK,
+      {
+        characterId: 'char',
+        dropItemId: 'belt',
+        partySize: 2,
+        storage: undefined,
+        partyId: 'party-1',
+        receivedFrom: '파티원b'
+      },
+      '파티원B'
+    )
+    const items = state().history[0].dropItems ?? []
+    expect(items).toHaveLength(3)
+    expect(items.map((item) => item.distributions?.[0].settled)).toEqual([false, false, true])
   })
 })

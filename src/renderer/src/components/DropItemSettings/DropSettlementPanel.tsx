@@ -6,8 +6,8 @@ import CharacterWorldTag from '../Common/CharacterWorldTag'
 import { getDropImage } from '../../utils/dropItemImage'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { recordedAtLabel, weekLabel } from '../../utils/incomePage'
-import { computePartyDropTradeSendAmount } from '../../utils/partyDrops'
-import type { DropSettlementEntry } from '../../utils/dropSettlement'
+import { computePartyDropTradeSendAmount, distributionStatusLabel } from '../../utils/partyDrops'
+import { buildSettlementGroups, type DropSettlementEntry } from '../../utils/dropSettlement'
 import PartyDistributionChecklist from './PartyDistributionChecklist'
 
 /** 처음 보여 주는 줄 수 (나머지는 더 보기) */
@@ -19,6 +19,17 @@ const STATUS = {
   stored: { label: '보관', tone: 'amber' }
 } as const
 
+/** 캐릭터 묶음 한 칸을 그리는 데 필요한 값 */
+export interface SettlementGroupView {
+  characterId: string
+  characterName: string
+  recordedWorld?: string
+  summary: React.ReactNode
+  rowCount: number
+  /** 앞에서부터 limit개의 목록 줄 */
+  renderRows: (limit: number) => React.ReactNode
+}
+
 interface DropSettlementPanelProps {
   entries: readonly DropSettlementEntry[]
   items: readonly DropItem[]
@@ -27,6 +38,8 @@ interface DropSettlementPanelProps {
     characterId: string,
     recordedWorld?: string
   ) => React.ComponentProps<typeof CharacterWorldTag>['worldName']
+  /** 캐릭터별로 묶을 때 묶음을 그리는 함수 (없으면 건별 나열) */
+  renderGroup?: (group: SettlementGroupView) => React.JSX.Element
   onToggleMember: (entry: DropSettlementEntry, memberName: string) => void
   onToggleAll: (entry: DropSettlementEntry, settled: boolean) => void
 }
@@ -37,6 +50,7 @@ export default function DropSettlementPanel({
   items,
   emptyMessage,
   resolveWorld,
+  renderGroup,
   onToggleMember,
   onToggleAll
 }: DropSettlementPanelProps): React.JSX.Element {
@@ -51,94 +65,122 @@ export default function DropSettlementPanel({
     )
   }
 
+  function renderRow(entry: DropSettlementEntry, showCharacter: boolean): React.JSX.Element {
+    const imageUrl =
+      getDropImage(entry.name) ?? items.find((item) => item.id === entry.itemId)?.iconUrl
+    const status = STATUS[entry.status]
+    return (
+      <li key={entry.id}>
+        <div className="flex items-center gap-3 px-3 py-2">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+            {imageUrl ? (
+              <img src={imageUrl} alt={entry.name} className="h-full w-full object-contain p-0.5" />
+            ) : (
+              <Package size={16} className="text-blue-500 dark:text-emerald-300" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 truncate">
+              <p
+                className="truncate text-sm font-semibold text-gray-900 dark:text-white"
+                title={entry.name}
+              >
+                {entry.name}
+                {entry.qty > 1 ? ` ×${entry.qty}` : ''}
+              </p>
+              <Badge variant="soft" tone={status.tone} size="sm" className="shrink-0">
+                {status.label}
+              </Badge>
+              {entry.partyTitle && (
+                <Badge variant="soft" tone="violet" size="sm" className="shrink-0">
+                  {entry.partyTitle}
+                </Badge>
+              )}
+            </div>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-[11px] text-gray-500 dark:text-gray-400">
+              <span className="w-[34px] shrink-0 rounded-full bg-blue-50 py-0.5 text-center font-semibold tabular-nums text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
+                {entry.partySize}인
+              </span>
+              {showCharacter && (
+                <CharacterWorldTag
+                  name={entry.characterName}
+                  worldName={resolveWorld(entry.characterId, entry.worldName)}
+                />
+              )}
+              <span className="shrink-0 tabular-nums">
+                {entry.recordedAt ? recordedAtLabel(entry.recordedAt) : weekLabel(entry.weekKey)}
+              </span>
+              {entry.salePrice && entry.salePrice > 0 ? (
+                <span className="truncate tabular-nums">
+                  · {entry.status === 'sold' ? '판매가' : '기준'} {formatMeso(entry.salePrice)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <Badge
+            variant="soft"
+            tone={entry.pendingCount > 0 ? 'amber' : 'emerald'}
+            size="sm"
+            className="shrink-0 tabular-nums"
+          >
+            {distributionStatusLabel(entry.distributions)}
+          </Badge>
+        </div>
+        <PartyDistributionChecklist
+          distributions={entry.distributions}
+          tradeSendAmount={computePartyDropTradeSendAmount(
+            entry.salePrice,
+            entry.feeRate,
+            entry.partySize
+          )}
+          partySize={entry.partySize}
+          salePrice={entry.salePrice}
+          feeRate={entry.feeRate}
+          myShare={entry.myShare}
+          onToggleMember={(memberName) => onToggleMember(entry, memberName)}
+          onToggleAll={(settled) => onToggleAll(entry, settled)}
+        />
+      </li>
+    )
+  }
+
+  if (renderGroup) {
+    return (
+      <div className="space-y-3">
+        {buildSettlementGroups(entries).map((group) =>
+          renderGroup({
+            characterId: group.characterId,
+            characterName: group.characterName,
+            recordedWorld: group.entries[0]?.worldName,
+            summary: (
+              <>
+                {group.pendingSendCount > 0 && (
+                  <Badge variant="soft" tone="amber" size="sm" className="tabular-nums">
+                    미정산 {group.pendingSendCount}건
+                  </Badge>
+                )}
+                {group.pendingReceiveCount > 0 && (
+                  <Badge variant="soft" tone="amber" size="sm" className="tabular-nums">
+                    미수령 {group.pendingReceiveCount}건
+                  </Badge>
+                )}
+              </>
+            ),
+            rowCount: group.entries.length,
+            renderRows: (limit) =>
+              group.entries.slice(0, limit).map((entry) => renderRow(entry, false))
+          })
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white/70 dark:border-gray-700 dark:bg-gray-900/30">
       <ul className="divide-y divide-gray-100 dark:divide-gray-700/70">
-        {(showAll ? entries : entries.slice(0, PREVIEW_COUNT)).map((entry) => {
-          const imageUrl =
-            getDropImage(entry.name) ?? items.find((item) => item.id === entry.itemId)?.iconUrl
-          const status = STATUS[entry.status]
-          return (
-            <li key={entry.id}>
-              <div className="flex items-center gap-3 px-3 py-2">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-gray-700 dark:bg-gray-900">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt={entry.name}
-                      className="h-full w-full object-contain p-0.5"
-                    />
-                  ) : (
-                    <Package size={16} className="text-blue-500 dark:text-emerald-300" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 truncate">
-                    <p
-                      className="truncate text-sm font-semibold text-gray-900 dark:text-white"
-                      title={entry.name}
-                    >
-                      {entry.name}
-                      {entry.qty > 1 ? ` ×${entry.qty}` : ''}
-                    </p>
-                    <Badge variant="soft" tone={status.tone} size="sm" className="shrink-0">
-                      {status.label}
-                    </Badge>
-                    {entry.partyTitle && (
-                      <Badge variant="soft" tone="violet" size="sm" className="shrink-0">
-                        {entry.partyTitle}
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-[11px] text-gray-500 dark:text-gray-400">
-                    <span className="w-[34px] shrink-0 rounded-full bg-blue-50 py-0.5 text-center font-semibold tabular-nums text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
-                      {entry.partySize}인
-                    </span>
-                    <CharacterWorldTag
-                      name={entry.characterName}
-                      worldName={resolveWorld(entry.characterId, entry.worldName)}
-                    />
-                    <span className="shrink-0 tabular-nums">
-                      {entry.recordedAt
-                        ? recordedAtLabel(entry.recordedAt)
-                        : weekLabel(entry.weekKey)}
-                    </span>
-                    {entry.salePrice && entry.salePrice > 0 ? (
-                      <span className="truncate tabular-nums">
-                        · {entry.status === 'sold' ? '판매가' : '기준'}{' '}
-                        {formatMeso(entry.salePrice)}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-                <Badge
-                  variant="soft"
-                  tone={entry.pendingCount > 0 ? 'amber' : 'emerald'}
-                  size="sm"
-                  className="shrink-0 tabular-nums"
-                >
-                  {entry.pendingCount > 0
-                    ? `미정산 ${entry.pendingCount}/${entry.distributions.length}`
-                    : '정산 완료'}
-                </Badge>
-              </div>
-              <PartyDistributionChecklist
-                distributions={entry.distributions}
-                tradeSendAmount={computePartyDropTradeSendAmount(
-                  entry.salePrice,
-                  entry.feeRate,
-                  entry.partySize
-                )}
-                partySize={entry.partySize}
-                salePrice={entry.salePrice}
-                feeRate={entry.feeRate}
-                myShare={entry.myShare}
-                onToggleMember={(memberName) => onToggleMember(entry, memberName)}
-                onToggleAll={(settled) => onToggleAll(entry, settled)}
-              />
-            </li>
-          )
-        })}
+        {(showAll ? entries : entries.slice(0, PREVIEW_COUNT)).map((entry) =>
+          renderRow(entry, true)
+        )}
       </ul>
       {entries.length > PREVIEW_COUNT && (
         <button

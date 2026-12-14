@@ -5,6 +5,7 @@ import { formatMeso as formatKoreanMeso, formatMesoFull } from '../../../utils/i
 import { gradeColor } from '../lib/format'
 import { getCubeImageUrl, getLocalItemImageUrl } from '../lib/itemImages'
 import { ItemIconImage } from './common'
+import HistoryCharacterFace from './HistoryCharacterFace'
 
 function GradeText({ grade }: { grade: string | null }): React.JSX.Element {
   return (
@@ -90,8 +91,9 @@ export default function PotentialSummaryCard({
       <p className="mt-3 truncate px-1 text-base font-bold text-slate-900 dark:text-white">
         {item.itemName}
       </p>
-      <p className="truncate px-1 text-xs text-slate-500 dark:text-slate-400">
-        {item.characterName}
+      <p className="mt-0.5 flex items-center justify-center gap-1.5 px-1 text-xs text-slate-500 dark:text-slate-400">
+        <HistoryCharacterFace characterName={item.characterName} />
+        <span className="truncate">{item.characterName}</span>
       </p>
 
       <div className="mt-3 space-y-2">

@@ -8,6 +8,7 @@ import type {
   DropStorageKind,
   WeeklyIncomeRecord
 } from '@shared/types'
+import { getReceivedShare, receivedFromKey } from '@shared/dropDistributions'
 import { countsAsAcquisition, isStorageIncomeExcluded } from '@shared/dropStorage'
 import {
   MAX_MEMBER_SHARE_WEIGHT,
@@ -52,6 +53,7 @@ export interface PartyDropEntry {
     storage: DropStorageKind | undefined
     partyId?: string
     splitExcluded?: boolean
+    receivedFrom?: string
   }
 }
 
@@ -61,7 +63,10 @@ export interface PartyDropSummary {
   storageCount: number
   totalSaleAmount: number
   totalMyShare: number
+  /** 내가 보낼 몫이 남은 인원 */
   pendingDistributionCount: number
+  /** 분배자에게서 아직 받지 못한 기록 */
+  pendingReceiveCount: number
   entries: PartyDropEntry[]
 }
 
@@ -285,6 +290,118 @@ export function computePartyDropShare(options: {
   }
 }
 
+/** 파티를 고르지 않았거나 분배자를 알 수 없을 때의 분배자 이름 */
+export const DEFAULT_DISTRIBUTOR_NAME = '분배자'
+
+/** 분배받는 기록에서 고를 수 있는 분배자 (나를 뺀 파티원 이름, 파티 인원과 상관없이) */
+export function getDistributorNames(
+  party: BossPartyMemo | undefined,
+  ownCharacters: readonly Pick<Character, 'name'>[],
+  recipientCharacterName?: string
+): string[] {
+  if (!party) return []
+  return getPartySplitEntries(party, ownCharacters, MAX_PARTY_SIZE, recipientCharacterName)
+    .slice(1)
+    .flatMap((entry) => (entry.memberName ? [entry.memberName] : []))
+}
+
+export interface RecipientShareResult extends PartyDropShareResult {
+  /** 분배자가 나에게 교환으로 보내는 금액 (내가 받는 금액은 교환 수수료를 뺀 unitIncome) */
+  receivedSendAmount: number
+}
+
+/**
+ * 다른 파티원(분배자)이 팔아 나에게 나눠 줄 때의 내 몫. 교환 수수료는 분배자가 아닌 사람 몫에만 붙으므로
+ * 배율이 다르면 분배자가 누구인지에 따라 금액이 달라진다. 내가 보낼 금액(sendAmount·memberShares)은 없다
+ */
+export function computeRecipientShare(options: {
+  salePrice: number
+  feeRate: number
+  partySize: number
+  amountIsNet?: boolean
+  party?: BossPartyMemo
+  ownCharacters?: readonly Pick<Character, 'name'>[]
+  recipientCharacterName?: string
+  distributorName: string
+}): RecipientShareResult {
+  const { salePrice, feeRate, amountIsNet = false, party, ownCharacters = [] } = options
+  const size = Math.max(1, Math.floor(options.partySize))
+  const none = { sendAmount: 0, memberShares: [] }
+
+  if (
+    party &&
+    !amountIsNet &&
+    size > 1 &&
+    getPartyMemberCountForDrop(party) === size &&
+    hasCustomShareWeights(party.members)
+  ) {
+    const [me, ...others] = getPartySplitEntries(
+      party,
+      ownCharacters,
+      size,
+      options.recipientCharacterName
+    )
+    const distributorKey = partyWeightKey(options.distributorName)
+    const distributor = others.find(
+      (entry) => entry.memberName && partyWeightKey(entry.memberName) === distributorKey
+    )
+    if (distributor) {
+      const rest = others.filter((entry) => entry !== distributor)
+      const split = calculatePartySplit({
+        salePrice,
+        saleFeeRate: feeRate,
+        weights: [distributor.weight, me.weight, ...rest.map((entry) => entry.weight)]
+      })
+      const mine = split.members[1]
+      return {
+        ...none,
+        netProceeds: split.netProceeds,
+        unitIncome: mine.receiveAmount,
+        recordBase: mine.receiveAmount * size,
+        usesCustomWeights: true,
+        sellerWeight: me.weight,
+        sellerRatio: mine.ratio,
+        receivedSendAmount: mine.sendAmount
+      }
+    }
+  }
+
+  const share = partyShareFromInput(salePrice, feeRate, size, amountIsNet)
+  return {
+    ...none,
+    netProceeds: share.netProceeds,
+    unitIncome: share.unitIncome,
+    recordBase: share.recordBase,
+    usesCustomWeights: false,
+    sellerWeight: 1,
+    sellerRatio: 1 / size,
+    receivedSendAmount: share.sendAmount
+  }
+}
+
+/** 분배받는 기록의 정산 목록: 분배자 한 명에게서 받을 몫 */
+export function buildReceivedDistributions(
+  distributorName: string,
+  share: Pick<RecipientShareResult, 'receivedSendAmount' | 'sellerRatio'>
+): DropPartyDistribution[] {
+  return [
+    {
+      memberName: distributorName.trim() || DEFAULT_DISTRIBUTOR_NAME,
+      settled: false,
+      ...(share.receivedSendAmount > 0 && { sendAmount: share.receivedSendAmount }),
+      shareRatio: Math.round(share.sellerRatio * 10000) / 10000,
+      direction: 'receive'
+    }
+  ]
+}
+
+/** 정산 상태 글자 (나눠 주는 기록은 `미정산 N/M`·`정산 완료`, 분배받는 기록은 `미수령`·`수령 완료`) */
+export function distributionStatusLabel(distributions: readonly DropPartyDistribution[]): string {
+  const pending = getPendingDistributionCount(distributions)
+  if (getReceivedShare(distributions)) return pending > 0 ? '미수령' : '수령 완료'
+  return pending > 0 ? `미정산 ${pending}/${distributions.length}` : '정산 완료'
+}
+
 /** 파티원 중 본인 캐릭터·판매 캐릭터(및 0배 제외 인원)를 제외한 정산 체크리스트를 만든다. */
 export function buildInitialDistributions(
   party: BossPartyMemo,
@@ -435,6 +552,8 @@ export function deriveWeightOverrides(
   distributions: readonly DropPartyDistribution[] | undefined
 ): PartyWeightOverrides {
   if (!party || !distributions || distributions.length === 0) return {}
+  // 분배받은 기록에는 다른 파티원의 배율이 없다
+  if (getReceivedShare(distributions)) return {}
   const members = getAdjustablePartyMembers(party, ownCharacters, partySize, sellerCharacterName)
   const listed = new Map(
     distributions.map((item) => [partyWeightKey(item.memberName), item] as const)
@@ -530,10 +649,11 @@ export function applySettledState(
 export function withoutDistributionAmounts(
   distributions: readonly DropPartyDistribution[]
 ): DropPartyDistribution[] {
-  return distributions.map(({ memberName, settled, settledAt }) => ({
+  return distributions.map(({ memberName, settled, settledAt, direction }) => ({
     memberName,
     settled,
-    ...(settledAt && { settledAt })
+    ...(settledAt && { settledAt }),
+    ...(direction && { direction })
   }))
 }
 
@@ -559,7 +679,8 @@ export function syncDistributionsWithSplit(
   }
   return next.map((item) => {
     const prev = prevByName.get(item.memberName.trim().toLowerCase())
-    if (!prev || !prev.settled) return item
+    // 보낸 것과 받은 것은 다른 정산이라 체크를 이어 가지 않는다
+    if (!prev || !prev.settled || prev.direction !== item.direction) return item
     return {
       ...item,
       settled: true,
@@ -570,11 +691,12 @@ export function syncDistributionsWithSplit(
 
 function distributionExtraFields(
   item: DropPartyDistribution
-): Pick<DropPartyDistribution, 'sendAmount' | 'shareWeight' | 'shareRatio'> {
+): Pick<DropPartyDistribution, 'sendAmount' | 'shareWeight' | 'shareRatio' | 'direction'> {
   return {
     ...(item.sendAmount !== undefined && { sendAmount: item.sendAmount }),
     ...(item.shareWeight !== undefined && { shareWeight: item.shareWeight }),
-    ...(item.shareRatio !== undefined && { shareRatio: item.shareRatio })
+    ...(item.shareRatio !== undefined && { shareRatio: item.shareRatio }),
+    ...(item.direction && { direction: item.direction })
   }
 }
 
@@ -662,6 +784,12 @@ export function summarizePartyDrops(
   let totalSaleAmount = 0
   let totalMyShare = 0
   let pendingDistributionCount = 0
+  let pendingReceiveCount = 0
+  const countPending = (distributions: readonly DropPartyDistribution[] | undefined): void => {
+    const pending = getPendingDistributionCount(distributions)
+    if (getReceivedShare(distributions)) pendingReceiveCount += pending
+    else pendingDistributionCount += pending
+  }
 
   for (const record of records) {
     if (record.partyId !== partyId) continue
@@ -703,7 +831,7 @@ export function summarizePartyDrops(
             : myShare * partySize
     }
     if (supportsDropDistributions(record.storage)) {
-      pendingDistributionCount += getPendingDistributionCount(entry.distributions)
+      countPending(entry.distributions)
     }
   }
 
@@ -716,6 +844,8 @@ export function summarizePartyDrops(
       const myShare = isStorageIncomeExcluded(dropItem.storage) ? 0 : dropItem.totalPrice
       const qty = Math.max(1, dropItem.quantity)
       const splitSuffix = dropItem.splitExcluded ? '__noSplit' : ''
+      const receivedFrom = receivedFromKey(dropItem.distributions)
+      const receivedSuffix = receivedFrom ? `__from:${receivedFrom}` : ''
       // 결산 묶음은 여러 개가 합쳐져 있어, 정산이 있는 보관 아이템은 한 개씩 따로 보여 준다
       const storedUnits =
         dropItem.storage === 'acquired'
@@ -746,12 +876,12 @@ export function summarizePartyDrops(
           ...(stored.memo && { memo: stored.memo }),
           ...settlementFields(stored)
         })
-        pendingDistributionCount += getPendingDistributionCount(stored.distributions)
+        countPending(stored.distributions)
       }
       if (countsAsAcquisition(dropItem.storage)) acquisitionCount += qty
       if (storedUnits.length >= qty) continue
       entries.push({
-        id: `settled__${weeklyRecord.weekKey}__${dropItem.dropItemId}__${dropItem.characterId}__${partySize}__${dropItem.storage ?? ''}${splitSuffix}`,
+        id: `settled__${weeklyRecord.weekKey}__${dropItem.dropItemId}__${dropItem.characterId}__${partySize}__${dropItem.storage ?? ''}${splitSuffix}${receivedSuffix}`,
         source: 'settled',
         weekKey: weeklyRecord.weekKey,
         itemId: dropItem.dropItemId,
@@ -772,7 +902,8 @@ export function summarizePartyDrops(
           partySize: dropItem.partySize,
           storage: dropItem.storage,
           ...(dropItem.partyId && { partyId: dropItem.partyId }),
-          ...(dropItem.splitExcluded && { splitExcluded: true })
+          ...(dropItem.splitExcluded && { splitExcluded: true }),
+          receivedFrom
         }
       })
       if (!isStorageIncomeExcluded(dropItem.storage)) {
@@ -786,7 +917,7 @@ export function summarizePartyDrops(
               : myShare * partySize
       }
       if (supportsDropDistributions(dropItem.storage)) {
-        pendingDistributionCount += getPendingDistributionCount(dropItem.distributions)
+        countPending(dropItem.distributions)
       }
     }
   }
@@ -812,6 +943,7 @@ export function summarizePartyDrops(
     totalSaleAmount,
     totalMyShare,
     pendingDistributionCount,
+    pendingReceiveCount,
     entries
   }
 }

@@ -188,6 +188,22 @@ describe('기록에서 통계 모으기', () => {
     )
   })
 
+  it('분배받은 드롭은 내 판매 횟수에 세지 않는다', () => {
+    const stats = collectAchievementStats({
+      ...EMPTY_SOURCES,
+      dropRecords: [
+        {
+          dropItemId: 'd2',
+          quantity: 1,
+          salePrice: 30 * EOK,
+          distributions: [{ settled: false, direction: 'receive' }]
+        },
+        { dropItemId: 'd2', quantity: 1, salePrice: 30 * EOK }
+      ]
+    })
+    expect(stats).toMatchObject({ dropCount: 2, soldDropCount: 1 })
+  })
+
   it('아이템: 개수·종류·이름·1개 최고 가격·판매·사용을 센다 (보관함 판매는 획득에서 뺀다)', () => {
     const stats = collectAchievementStats({
       ...EMPTY_SOURCES,

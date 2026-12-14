@@ -6,7 +6,9 @@ import type {
   DropStorageKind
 } from '@shared/types'
 import { getWeekKeyFromIso } from '@shared/kstTime'
-import { resolveDropItemName, type DropDetailItem } from './dropAnalytics'
+import { getReceivedShare } from '@shared/dropDistributions'
+import { isStorageIncomeExcluded } from '@shared/dropStorage'
+import { findLaterSaleAmount, resolveDropItemName, type DropDetailItem } from './dropAnalytics'
 import { getMonthKey } from './incomePage'
 import { getPendingDistributionCount, supportsDropDistributions } from './partyDrops'
 
@@ -21,6 +23,21 @@ export function matchesAcquisitionFilter(
   if (filter === 'stored') return storage === 'acquired'
   if (filter === 'used') return storage === 'used'
   return storage !== 'acquired' && storage !== 'used'
+}
+
+/** 획득 내역 줄마다의 수익. 나중에 판 보관함 아이템은 판매한 주의 수익이고, 수익이 없으면 null */
+export function buildAcquisitionIncomes(
+  details: readonly DropDetailItem[],
+  allDetails: readonly DropDetailItem[]
+): Map<DropDetailItem, number | null> {
+  const sales = allDetails.filter((detail) => detail.storage === 'pastSale')
+  return new Map(
+    details.map((detail) => {
+      if (!isStorageIncomeExcluded(detail.storage)) return [detail, detail.total]
+      const laterSale = findLaterSaleAmount(detail, sales)
+      return [detail, laterSale !== null && laterSale > 0 ? laterSale : null]
+    })
+  )
 }
 
 /** 정산 내역 한 줄: 판매·사용 기록이나 보관 중인 아이템의 파티 분배 정산 */
@@ -155,4 +172,38 @@ export function buildSettlementEntries(
     })
   }
   return entries.sort((left, right) => entryTime(right) - entryTime(left))
+}
+
+/** 정산 내역의 캐릭터 묶음 */
+export interface DropSettlementGroup {
+  characterId: string
+  characterName: string
+  entries: DropSettlementEntry[]
+  /** 내가 나눠 줄 정산이 남은 줄 수 */
+  pendingSendCount: number
+  /** 분배자에게 아직 받지 못한 줄 수 */
+  pendingReceiveCount: number
+}
+
+/** 최신순 정산 목록을 캐릭터로 묶는다 (줄 순서를 유지하고, 캐릭터는 가장 최근 줄 순) */
+export function buildSettlementGroups(
+  entries: readonly DropSettlementEntry[]
+): DropSettlementGroup[] {
+  const groups = new Map<string, DropSettlementGroup>()
+  for (const entry of entries) {
+    const group = groups.get(entry.characterId) ?? {
+      characterId: entry.characterId,
+      characterName: entry.characterName,
+      entries: [],
+      pendingSendCount: 0,
+      pendingReceiveCount: 0
+    }
+    group.entries.push(entry)
+    if (entry.pendingCount > 0) {
+      if (getReceivedShare(entry.distributions)) group.pendingReceiveCount += 1
+      else group.pendingSendCount += 1
+    }
+    groups.set(entry.characterId, group)
+  }
+  return [...groups.values()]
 }

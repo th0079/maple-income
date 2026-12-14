@@ -10,6 +10,10 @@ import {
   applyPartyWeightOverrides,
   buildFallbackDistributions,
   buildInitialDistributions,
+  buildReceivedDistributions,
+  computeRecipientShare,
+  distributionStatusLabel,
+  getDistributorNames,
   deriveStoredWeightOverrides,
   deriveWeightOverrides,
   getAdjustablePartyMembers,
@@ -743,5 +747,104 @@ describe('드롭 분배 배율 일회성 변경', () => {
     expect(applyPartyWeightOverrides(party, members, {})).toBe(party)
     expect(applyPartyWeightOverrides(party, members, { 나메이플: 9, 모르는사람: 3 })).toBe(party)
     expect(applyPartyWeightOverrides(party, [], { 파티원a: 3 })).toBe(party)
+  })
+})
+
+describe('분배받는 드롭 (다른 파티원이 판 경우)', () => {
+  const OWN = [{ name: '나메이플' }]
+  const base = {
+    salePrice: 30_0000_0000,
+    feeRate: 0.05,
+    partySize: 3,
+    ownCharacters: OWN,
+    recipientCharacterName: '나메이플',
+    distributorName: '파티원A'
+  }
+
+  it('균등 분배면 분배자가 파티원에게 보내 주는 몫과 같고, 내가 보낼 금액은 없다', () => {
+    const sent = computePartyDropShare({
+      salePrice: base.salePrice,
+      feeRate: base.feeRate,
+      partySize: 3,
+      party: makeParty(),
+      ownCharacters: OWN
+    })
+    const received = computeRecipientShare({ ...base, party: makeParty() })
+    expect(received.unitIncome).toBe(sent.unitIncome)
+    expect(received.receivedSendAmount).toBe(sent.sendAmount)
+    expect(received).toMatchObject({ sendAmount: 0, memberShares: [], usesCustomWeights: false })
+    expect(received.recordBase).toBe(received.unitIncome * 3)
+  })
+
+  it('배율이 다르면 분배자를 판매자로 두고 내 배율만큼 받는다', () => {
+    const party = makeParty({
+      members: [{ name: '나메이플', shareWeight: 2 }, { name: '파티원A' }, { name: '파티원B' }]
+    })
+    const received = computeRecipientShare({ ...base, party })
+    // 같은 배율을 분배자(파티원A) 쪽에서 계산한 내 몫과 같다
+    const fromDistributor = computePartyDropShare({
+      salePrice: base.salePrice,
+      feeRate: base.feeRate,
+      partySize: 3,
+      party,
+      sellerCharacterName: '파티원A'
+    }).memberShares.find((share) => share.memberName === '나메이플')
+    expect(received.unitIncome).toBe(fromDistributor?.receiveAmount)
+    expect(received.receivedSendAmount).toBe(fromDistributor?.sendAmount)
+    expect(received.sellerRatio).toBeCloseTo(0.5)
+  })
+
+  it('내 배율이 0이면 받을 몫이 없다', () => {
+    const party = makeParty({
+      members: [{ name: '나메이플', shareWeight: 0 }, { name: '파티원A' }, { name: '파티원B' }]
+    })
+    expect(computeRecipientShare({ ...base, party }).unitIncome).toBe(0)
+  })
+
+  it('분배자는 나를 뺀 파티원 중에서 고른다', () => {
+    expect(getDistributorNames(makeParty(), OWN, '나메이플')).toEqual(['파티원A', '파티원B'])
+    expect(getDistributorNames(undefined, OWN, '나메이플')).toEqual([])
+  })
+
+  it('받았는지 체크를 바꿔도 받는 방향과 금액이 남고, 상태 글자는 미수령·수령 완료다', () => {
+    const list = buildReceivedDistributions('파티원A', {
+      receivedSendAmount: 100,
+      sellerRatio: 0.5
+    })
+    expect(distributionStatusLabel(list)).toBe('미수령')
+    const toggled = toggleDistributionSettled(list, '파티원A', '2026-12-14T00:00:00.000Z')
+    expect(toggled[0]).toMatchObject({ direction: 'receive', sendAmount: 100, settled: true })
+    expect(distributionStatusLabel(toggled)).toBe('수령 완료')
+    expect(markAllDistributionsSettled(toggled, false, '')[0].direction).toBe('receive')
+    expect(distributionStatusLabel([{ memberName: '파티원A', settled: false }])).toBe('미정산 1/1')
+  })
+
+  it('나눠 주는 기록과 받는 기록 사이에는 정산 체크를 이어 가지 않는다', () => {
+    const sent = [{ memberName: '파티원A', settled: true }]
+    const received = buildReceivedDistributions('파티원A', {
+      receivedSendAmount: 100,
+      sellerRatio: 0.5
+    })
+    expect(syncDistributionsWithSplit(sent, received)[0].settled).toBe(false)
+  })
+
+  it('보스 파티 집계에서 미수령은 미정산 인원에 세지 않는다', () => {
+    const record: DropRecord = {
+      id: 'r1',
+      characterId: 'char-me',
+      dropItemId: 'belt',
+      quantity: 1,
+      snapshotPrice: 300,
+      partySize: 3,
+      partyId: 'party-1',
+      recordedAt: '2026-12-14T00:00:00.000Z',
+      weekKey: '2026-12-10',
+      distributions: buildReceivedDistributions('파티원A', {
+        receivedSendAmount: 100,
+        sellerRatio: 1 / 3
+      })
+    }
+    const summary = summarizePartyDrops('party-1', [record], [], [], [])
+    expect(summary).toMatchObject({ pendingDistributionCount: 0, pendingReceiveCount: 1 })
   })
 })
