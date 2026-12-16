@@ -7,6 +7,7 @@ import { useApiKeyMissing } from '../../hooks/useApiKeyMissing'
 import { nexonApi } from '../../services/bridge'
 import { FilterTabs, cx, type FilterTabOption } from '../../design-system'
 import ApiKeyNotice from '../Common/ApiKeyNotice'
+import CharacterSelect from '../Common/CharacterSelect'
 import FormDialog, { FORM_FIELD_CLASS, FormField } from '../Common/FormDialog'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
 import NexonAttribution from '../Common/NexonAttribution'
@@ -144,6 +145,14 @@ export default function SymbolUpgradeModal({
   const selectedAutoCharacter = useMemo(
     () => characters.find((character) => character.id === autoCharacterId) ?? null,
     [characters, autoCharacterId]
+  )
+  // 고르는 목록에서만 연동하지 않은 캐릭터를 이름 옆에 표시한다
+  const autoCharacterChoices = useMemo(
+    () =>
+      characters.map((character) =>
+        character.ocid ? character : { ...character, name: `${character.name} (미연동)` }
+      ),
+    [characters]
   )
   const autoOuidMissingNotice = !selectedAutoCharacter || !selectedAutoCharacter.ocid
 
@@ -376,20 +385,17 @@ export default function SymbolUpgradeModal({
         <>
           <div className="grid grid-cols-2 gap-3">
             <FormField label="캐릭터">
-              <select
-                value={autoCharacterId}
-                onChange={(e) => setAutoCharacterId(e.target.value)}
-                className={FORM_FIELD_CLASS}
-                data-symbol-auto-character
-              >
-                {characters.length === 0 && <option value="">캐릭터 없음</option>}
-                {characters.map((character) => (
-                  <option key={character.id} value={character.id}>
-                    {character.name}
-                    {character.ocid ? '' : ' (미연동)'}
-                  </option>
-                ))}
-              </select>
+              <div data-symbol-auto-character>
+                <CharacterSelect
+                  characters={autoCharacterChoices}
+                  selectedId={autoCharacterId}
+                  onChange={setAutoCharacterId}
+                  size="sm"
+                  align="left"
+                  widthClassName="w-full"
+                  floating
+                />
+              </div>
             </FormField>
             <FormField label="날짜">
               <input
@@ -398,7 +404,7 @@ export default function SymbolUpgradeModal({
                 min={SYMBOL_HISTORY_FIRST_DATE}
                 max={todayKST()}
                 onChange={(e) => setAutoDate(e.target.value)}
-                className={FORM_FIELD_CLASS}
+                className={cx(FORM_FIELD_CLASS, 'h-[42px]')}
                 data-symbol-auto-date
               />
             </FormField>
@@ -518,22 +524,19 @@ export default function SymbolUpgradeModal({
                 type="date"
                 value={manualDate}
                 onChange={(e) => setManualDate(e.target.value)}
-                className={FORM_FIELD_CLASS}
+                className={cx(FORM_FIELD_CLASS, 'h-[42px]')}
               />
             </FormField>
             <FormField label="캐릭터">
-              <select
-                value={manualCharacterId}
-                onChange={(e) => setManualCharacterId(e.target.value)}
-                className={FORM_FIELD_CLASS}
-              >
-                {characters.length === 0 && <option value="">캐릭터 없음</option>}
-                {characters.map((character) => (
-                  <option key={character.id} value={character.id}>
-                    {character.name}
-                  </option>
-                ))}
-              </select>
+              <CharacterSelect
+                characters={characters}
+                selectedId={manualCharacterId}
+                onChange={setManualCharacterId}
+                size="sm"
+                align="left"
+                widthClassName="w-full"
+                floating
+              />
             </FormField>
           </div>
 

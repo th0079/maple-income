@@ -9,6 +9,7 @@ import {
 } from '../../design-system'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
 import { formatCharacterMeta } from '../../utils/characterMeta'
+import { placeFloatingPanel, type FloatingPanelPlacement } from '../../utils/floatingPanel'
 import WorldIcon from './WorldIcon'
 
 /** allOption 사용 시 "전체 캐릭터"를 나타내는 선택 값 */
@@ -95,6 +96,13 @@ interface SelectOption {
   action?: boolean
 }
 
+/** 목록 칸 크기: 폭 w-64, 높이 max-h-80 + 안쪽 여백·테두리 */
+const PANEL_WIDTH = 256
+const LIST_MAX_HEIGHT = 320
+const PANEL_FRAME = 10
+/** 한 항목이 차지하는 높이 (조금 넉넉하게) */
+const OPTION_HEIGHT = 52
+
 /** 이름으로 찾기 항목의 값 (캐릭터 id와 겹치지 않게) */
 const LOOKUP_ACTION_ID = '__lookup-action__'
 
@@ -125,9 +133,10 @@ export default function CharacterSelect({
   lookup,
   size = 'md',
   align = 'right',
-  widthClassName
+  widthClassName,
+  floating = false
 }: {
-  characters: Character[]
+  characters: readonly Character[]
   selectedId: string
   onChange: (id: string) => void
   allOption?: { label: string; description?: string }
@@ -146,8 +155,11 @@ export default function CharacterSelect({
   align?: 'left' | 'right'
   /** 트리거 폭을 직접 지정 (좁은 헤더에서 한 줄 유지용, 미지정 시 size 기본값) */
   widthClassName?: string
+  /** 팝업 안에서 쓸 때: 목록을 화면에 고정해 띄워 팝업에 잘리지 않게 하고, 아래가 좁으면 위로 편다 (lookup과는 같이 쓰지 않는다) */
+  floating?: boolean
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState<FloatingPanelPlacement | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const [query, setQuery] = useState('')
   const [lookingUp, setLookingUp] = useState(false)
@@ -155,6 +167,7 @@ export default function CharacterSelect({
   const [lookupError, setLookupError] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
   const sizing = SIZE[size]
 
   const trimmedQuery = lookup ? query.trim() : ''
@@ -220,13 +233,39 @@ export default function CharacterSelect({
     if (!open) return
     const handlePointerDown = (event: MouseEvent): void => {
       if (rootRef.current?.contains(event.target as Node)) return
+      // 팝업 바깥을 눌러도 목록만 닫고, 입력하던 팝업은 그대로 둔다
+      if (floating) event.stopPropagation()
       setOpen(false)
       setQuery('')
       setLookupError(null)
     }
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => document.removeEventListener('mousedown', handlePointerDown)
+    document.addEventListener('mousedown', handlePointerDown, floating)
+    return () => document.removeEventListener('mousedown', handlePointerDown, floating)
+  }, [open, floating])
+
+  // 고른 항목이 목록 아래쪽에 있으면 열 때 보이는 자리까지 목록만 스크롤한다
+  useEffect(() => {
+    const list = listRef.current
+    const item = open ? list?.querySelector<HTMLElement>('[aria-selected="true"]') : null
+    if (!list || !item) return
+    const overflow = item.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom
+    if (overflow > 0) list.scrollTop += overflow
   }, [open])
+
+  // 띄운 목록은 누르는 칸을 따라가지 않으므로, 바깥이 스크롤되거나 창 크기가 바뀌면 닫는다
+  useEffect(() => {
+    if (!open || !floating) return
+    const handleScroll = (event: Event): void => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const handleResize = (): void => setOpen(false)
+    window.addEventListener('scroll', handleScroll, true)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      window.removeEventListener('scroll', handleScroll, true)
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [open, floating])
 
   // 검색칸이 있으면 목록을 열 때 바로 입력할 수 있게 한다
   useEffect(() => {
@@ -234,6 +273,20 @@ export default function CharacterSelect({
   }, [open, lookup])
 
   function openList(): void {
+    if (floating && rootRef.current) {
+      setPlacement(
+        placeFloatingPanel(
+          rootRef.current.getBoundingClientRect(),
+          { width: window.innerWidth, height: window.innerHeight },
+          {
+            width: PANEL_WIDTH,
+            height:
+              Math.min(LIST_MAX_HEIGHT, Math.max(1, options.length) * OPTION_HEIGHT) + PANEL_FRAME
+          },
+          align
+        )
+      )
+    }
     setActiveIndex(
       Math.max(
         0,
@@ -274,6 +327,8 @@ export default function CharacterSelect({
 
   function handleKeyDown(event: React.KeyboardEvent): void {
     if (event.key === 'Escape') {
+      // 팝업 안에서 목록만 닫고 팝업은 그대로 둔다
+      if (open && floating) event.stopPropagation()
       closeList()
       return
     }
@@ -336,10 +391,18 @@ export default function CharacterSelect({
       {open && (
         <div
           className={cx(
-            'absolute top-full z-30 mt-1.5 w-64',
+            'z-30 w-64',
+            floating ? 'fixed' : 'absolute top-full mt-1.5',
             SELECT_PANEL_CLASS,
-            align === 'right' ? 'right-0' : 'left-0'
+            !floating && (align === 'right' ? 'right-0' : 'left-0')
           )}
+          // 목록을 눌러도 포커스는 누르는 칸에 남겨 Esc·Enter가 팝업으로 가지 않게 한다
+          onMouseDown={floating ? (event) => event.preventDefault() : undefined}
+          style={
+            floating && placement
+              ? { left: placement.left, top: placement.top, bottom: placement.bottom }
+              : undefined
+          }
         >
           {lookup && (
             <div className="group mb-1 flex items-center gap-1.5 border-b-2 border-gray-100 px-2 pb-1.5 pt-0.5 transition-colors focus-within:border-blue-400 dark:border-gray-700 dark:focus-within:border-blue-500">
@@ -368,7 +431,14 @@ export default function CharacterSelect({
               {lookupError}
             </p>
           )}
-          <ul role="listbox" className="max-h-80 overflow-y-auto">
+          <ul
+            ref={listRef}
+            role="listbox"
+            className="max-h-80 overflow-y-auto"
+            style={
+              floating && placement ? { maxHeight: placement.maxHeight - PANEL_FRAME } : undefined
+            }
+          >
             {options.length === 0 && (
               <li className="px-3 py-2 text-xs text-gray-400">등록된 캐릭터가 없습니다.</li>
             )}
@@ -392,6 +462,7 @@ export default function CharacterSelect({
                   )}
                   <button
                     type="button"
+                    data-character-option={option.id}
                     onClick={() => chooseOption(option)}
                     onMouseEnter={() => setActiveIndex(index)}
                     disabled={option.action && (lookingUp || lookup?.disabled)}

@@ -9,6 +9,7 @@ import { formatMesoInput, parseMesoInputOrNaN } from '../../utils/koreanNumber'
 import { fromDateWithRegisterTime, toDateInputValue } from '../../utils/dateInput'
 import { cx } from '../../design-system'
 import { getDropImage } from '../../utils/dropItemImage'
+import CharacterSelect from '../Common/CharacterSelect'
 import FormDialog, { FORM_FIELD_CLASS, FormField } from '../Common/FormDialog'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
 import { quantitySaleAmount } from './categories'
@@ -197,22 +198,19 @@ export default function ItemPurchaseModal({
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className={FORM_FIELD_CLASS}
+            className={cx(FORM_FIELD_CLASS, 'h-[42px]')}
           />
         </FormField>
         <FormField label="캐릭터">
-          <select
-            value={characterId}
-            onChange={(e) => setCharacterId(e.target.value)}
-            className={FORM_FIELD_CLASS}
-          >
-            {characters.length === 0 && <option value="">캐릭터 없음</option>}
-            {characters.map((character) => (
-              <option key={character.id} value={character.id}>
-                {character.name}
-              </option>
-            ))}
-          </select>
+          <CharacterSelect
+            characters={characters}
+            selectedId={characterId}
+            onChange={setCharacterId}
+            size="sm"
+            align="left"
+            widthClassName="w-full"
+            floating
+          />
         </FormField>
       </div>
 

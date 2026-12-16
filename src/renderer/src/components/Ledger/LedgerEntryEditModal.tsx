@@ -10,6 +10,7 @@ import { formatMesoInput, parseMesoInput } from '../../utils/koreanNumber'
 import { auctionNetProceeds } from '../../utils/partySplit'
 import { adjustAmountForSaleMode } from './saleAmountInput'
 import { FilterTabs } from '../../design-system'
+import CharacterSelect from '../Common/CharacterSelect'
 import FormDialog, { FORM_FIELD_CLASS, FormField } from '../Common/FormDialog'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
 import { SALE_FEE_OPTIONS, isAuctionSaleCategory, type SaleFeeOption } from './categories'
@@ -217,22 +218,21 @@ export default function LedgerEntryEditModal({
           />
         </FormField>
         <FormField label="캐릭터" className="col-span-2">
-          <select
-            value={characterId}
-            onChange={(event) => setCharacterId(event.target.value)}
-            className={FORM_FIELD_CLASS}
-          >
-            {/* 지운 캐릭터의 기록은 그대로 보여 줘, 고르지 않으면 바뀌지 않게 한다 */}
-            {characters.length === 0 && <option value="">등록된 캐릭터 없음</option>}
-            {characterId && !characters.some((c) => c.id === characterId) && (
-              <option value={characterId}>알 수 없는 캐릭터</option>
-            )}
-            {characters.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          {/* 지운 캐릭터의 기록은 그대로 보여 줘, 고르지 않으면 바뀌지 않게 한다 */}
+          <CharacterSelect
+            characters={characters}
+            selectedId={characterId}
+            onChange={setCharacterId}
+            extraOptions={
+              characterId && !characters.some((c) => c.id === characterId)
+                ? [{ id: characterId, label: '알 수 없는 캐릭터' }]
+                : undefined
+            }
+            size="sm"
+            align="left"
+            widthClassName="w-full"
+            floating
+          />
         </FormField>
         <FormField label="메모" className="col-span-2">
           <input
