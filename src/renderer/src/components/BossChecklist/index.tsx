@@ -39,7 +39,8 @@ function BossCard({
   entry,
   character,
   onRequestRemove,
-  onRequestCycleDifficulty
+  onRequestCycleDifficulty,
+  onRequestToggleLock
 }: {
   entry: CharacterBossEntry
   character: Character
@@ -49,6 +50,8 @@ function BossCard({
     nextBossKey: string,
     nextPartySize: number
   ) => void
+  /** 잠금·해제 확인 팝업을 띄운다 (확인하면 onConfirm) */
+  onRequestToggleLock: (bossKey: string, onConfirm: () => void) => void
 }): React.JSX.Element {
   const { toggleClear, toggleBossLock, setPartySize } = useCharacterStore(
     useShallow((state) => ({
@@ -269,14 +272,12 @@ function BossCard({
           type="button"
           onClick={(e) => {
             e.stopPropagation()
-            setPlayStampAnimation(true)
-            toggleBossLock(character.id, entry.bossKey)
+            onRequestToggleLock(entry.bossKey, () => {
+              setPlayStampAnimation(true)
+              toggleBossLock(character.id, entry.bossKey)
+            })
           }}
-          title={
-            isLocked
-              ? '월간 보스 잠금 해제 (수익 계산 포함)'
-              : '월간 보스 클리어 잠금 (수익 계산 제외)'
-          }
+          title={isLocked ? '월간 보스 잠금 해제' : '월간 보스 잠금'}
           className={`btn-tactile absolute top-1.5 left-1.5 z-30 flex h-6 w-6 items-center justify-center rounded-lg border transition-all ${
             isLocked
               ? 'bg-gradient-to-b from-amber-400 to-amber-600 border-amber-300 text-amber-950 shadow-md ring-2 ring-amber-400/50'
@@ -351,6 +352,20 @@ export default function BossChecklist({ character }: { character: Character }): 
     nextBossKey: string
     nextPartySize: number
   } | null>(null)
+  const [pendingLock, setPendingLock] = useState<{
+    bossKey: string
+    onConfirm: () => void
+  } | null>(null)
+  // 팝업이 떠 있는 동안 동기화로 상태가 바뀌어도 문구와 동작이 어긋나지 않게 지금 상태를 읽는다
+  const pendingLockEntry = pendingLock
+    ? character.bosses.find((entry) => entry.bossKey === pendingLock.bossKey)
+    : undefined
+  const pendingLockState = pendingLockEntry
+    ? getEntryClearState(pendingLockEntry, 'monthly')
+    : 'pending'
+  const isUnlocking = pendingLockState === 'locked'
+  // 잠그거나 해제하면 실제 처치 시각을 비운다 (수동 잠금은 원래 처치 시각이 없다)
+  const losesClearRecord = pendingLockState !== 'pending' && !!pendingLockEntry?.clearedAt
 
   function applyDifficultyChange(
     targetEntry: CharacterBossEntry,
@@ -426,6 +441,7 @@ export default function BossChecklist({ character }: { character: Character }): 
       character={character}
       onRequestRemove={setPendingRemove}
       onRequestCycleDifficulty={handleRequestCycleDifficulty}
+      onRequestToggleLock={(bossKey, onConfirm) => setPendingLock({ bossKey, onConfirm })}
     />
   )
 
@@ -516,6 +532,70 @@ export default function BossChecklist({ character }: { character: Character }): 
                 }}
               >
                 제거
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 월간 보스 잠금·해제 확인 모달 */}
+      {pendingLock && pendingLockEntry && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs"
+          onClick={() => setPendingLock(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="boss-lock-title"
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3
+              id="boss-lock-title"
+              className="text-base font-bold text-gray-900 dark:text-gray-100"
+            >
+              {isUnlocking ? '월간 보스 잠금 해제' : '월간 보스 잠금'}
+            </h3>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+              <span className="font-semibold text-gray-900 dark:text-gray-100">
+                {BOSS_MAP.get(pendingLock.bossKey)?.name ?? '월간 보스'}
+              </span>
+              {isUnlocking ? '의 잠금을 해제할까요?' : '를 잠글까요?'}
+            </p>
+            <Callout tone="warning" size="sm" icon={AlertTriangle} className="mt-3">
+              {isUnlocking
+                ? losesClearRecord
+                  ? '처치 기록이 지워지고 미처치 상태로 바뀝니다.'
+                  : '미처치 상태로 바뀝니다.'
+                : losesClearRecord
+                  ? '처치 기록이 지워져 이번 주 수익에서도 제외됩니다.'
+                  : '잡은 주 외에는 수익 계산에서 제외됩니다.'}
+            </Callout>
+            {!isUnlocking && (
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                처치한 보스는 주간 초기화 시 자동으로 잠깁니다.
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="lg"
+                weight="normal"
+                onClick={() => setPendingLock(null)}
+              >
+                취소
+              </Button>
+              <Button
+                tone="amber"
+                size="lg"
+                weight="medium"
+                onClick={() => {
+                  pendingLock.onConfirm()
+                  setPendingLock(null)
+                }}
+              >
+                {isUnlocking ? '잠금 해제' : '잠금'}
               </Button>
             </div>
           </div>

@@ -4,7 +4,10 @@ import type { SymbolEquipmentResponse, SymbolEquipment as SymbolEquipmentItem } 
 import { getBossImageUrl } from '../../registries/boss'
 import {
   calcSymbolNextLevelMeso,
+  calcSymbolRangeMeso,
   getSymbolMaxLevel,
+  getSymbolReachableLevel,
+  getSymbolRequiredGrowth,
   isArcaneSymbolName,
   isAuthenticSymbolName,
   isGrandAuthenticSymbolName,
@@ -14,11 +17,6 @@ import {
 interface Props {
   data: SymbolEquipmentResponse | null
 }
-
-const AUTHENTIC_REQ: number[] = [29, 76, 141, 224, 325, 444, 581, 736, 909, 1100, 4565]
-const ARCANE_REQ: number[] = [
-  12, 15, 20, 27, 36, 47, 60, 75, 92, 111, 132, 155, 180, 207, 236, 267, 300, 335, 372, 2679
-]
 
 const AUTHENTIC_BOSS_LIST: [string, string[]][] = [
   ['세르니움', ['선택받은 세렌']],
@@ -35,28 +33,16 @@ function getBossNames(symbolName: string): string[] {
   return AUTHENTIC_BOSS_LIST.find(([key]) => symbolName.includes(key))?.[1] ?? []
 }
 
-function getReqAtLevel(level: number, isAuthentic: boolean): number {
-  if (isAuthentic) return AUTHENTIC_REQ[level - 1] ?? 4565
-  return ARCANE_REQ[level - 1] ?? 2679
-}
-
-function canReachMaxLevel(
-  level: number,
-  growth: number,
-  maxLevel: number,
-  isAuthentic: boolean
-): boolean {
-  let remaining = growth
-  for (let lv = level; lv < maxLevel; lv += 1) {
-    const req = getReqAtLevel(lv, isAuthentic)
-    if (remaining < req) return false
-    remaining -= req
-  }
-  return true
-}
-
 function isGrandAuthentic(symbol: SymbolEquipmentItem): boolean {
   return isGrandAuthenticSymbolName(symbol.symbol_name)
+}
+
+/** 심볼을 from → to 레벨로 올리는 정가 메소 (비용표가 있는 아케인·어센틱 심볼만, 나머지는 0) */
+function symbolRangeCost(symbol: SymbolEquipmentItem, from: number, to: number): number {
+  const name = symbol.symbol_name
+  return isAuthenticSymbolName(name) || isArcaneSymbolName(name)
+    ? calcSymbolRangeMeso(name, from, to)
+    : 0
 }
 
 const CARD_CLASS =
@@ -73,10 +59,11 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
   const required =
     symbol.symbol_require_growth_count > 0
       ? symbol.symbol_require_growth_count
-      : getReqAtLevel(level, isAuthentic)
+      : getSymbolRequiredGrowth(level, symbol.symbol_name)
   const ratio = required > 0 ? Math.min(growth / required, 1) : 1
   const canGrow = !isMax && growth >= required
-  const canReachMax = !isMax && canReachMaxLevel(level, growth, maxLevel, isAuthentic)
+  const reachableLevel = getSymbolReachableLevel(symbol.symbol_name, level, growth)
+  const canReachMax = !isMax && reachableLevel >= maxLevel
 
   const levelColor = isAuthentic
     ? 'text-amber-600 dark:text-amber-400'
@@ -84,8 +71,13 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
   const barColor = isAuthentic ? 'bg-amber-400' : 'bg-violet-400'
 
   const bossNames = getBossNames(symbol.symbol_name)
+  const spentMeso = symbolRangeCost(symbol, 1, level)
+  const reachableMeso = symbolRangeCost(symbol, level, reachableLevel)
+  // 한 레벨만 올릴 수 있으면 달성 가능 금액과 같아 따로 적지 않는다
   const nextLevelMeso =
-    canGrow || canReachMax ? calcSymbolNextLevelMeso(level, symbol.symbol_name) : 0
+    reachableMeso > 0 && reachableLevel > level + 1
+      ? calcSymbolNextLevelMeso(level, symbol.symbol_name)
+      : 0
 
   const dropRate = symbol.symbol_drop_rate?.replace('%', '') ?? ''
   const mesoRate = symbol.symbol_meso_rate?.replace('%', '') ?? ''
@@ -134,14 +126,24 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
             ) : null}
           </p>
         </div>
-        {symbol.symbol_force ? (
-          <span className="shrink-0 text-right text-[11px] text-gray-400 dark:text-gray-500">
-            포스
-            <span className="ml-1 text-[13px] font-bold text-slate-700 tabular-nums dark:text-gray-200">
-              {symbol.symbol_force}
-            </span>
-          </span>
-        ) : null}
+        <div className="shrink-0 text-right text-[11px] text-gray-400 dark:text-gray-500">
+          {symbol.symbol_force ? (
+            <p>
+              포스
+              <span className="ml-1 text-[13px] font-bold text-slate-700 tabular-nums dark:text-gray-200">
+                {symbol.symbol_force}
+              </span>
+            </p>
+          ) : null}
+          {spentMeso > 0 ? (
+            <p>
+              세금
+              <span className="ml-1 font-semibold text-slate-600 tabular-nums dark:text-gray-300">
+                {formatMeso(spentMeso)}
+              </span>
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {effects.length > 0 ? (
@@ -171,13 +173,23 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
               style={{ width: `${Math.min(ratio * 100, 100)}%` }}
             />
           </div>
-          {nextLevelMeso > 0 ? (
-            <p className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
-              다음 레벨{' '}
-              <span className="font-semibold text-yellow-600 dark:text-yellow-400">
-                {formatMeso(nextLevelMeso)}
+          {reachableMeso > 0 ? (
+            <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[11px] text-gray-400 dark:text-gray-500">
+              {nextLevelMeso > 0 ? (
+                <span>
+                  다음 레벨{' '}
+                  <span className="font-semibold text-yellow-600 tabular-nums dark:text-yellow-400">
+                    {formatMeso(nextLevelMeso)}
+                  </span>
+                </span>
+              ) : null}
+              <span className="ml-auto">
+                Lv.{reachableLevel}까지{' '}
+                <span className="font-semibold text-yellow-600 tabular-nums dark:text-yellow-400">
+                  {formatMeso(reachableMeso)}
+                </span>
               </span>
-            </p>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -229,6 +241,8 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
   const arcaneForce = arcane.reduce((sum, s) => sum + (Number(s.symbol_force) || 0), 0)
   const authenticForce = authentic.reduce((sum, s) => sum + (Number(s.symbol_force) || 0), 0)
 
+  const totalCost = data.symbol.reduce((sum, s) => sum + symbolRangeCost(s, 1, s.symbol_level), 0)
+
   const totalStr = data.symbol.reduce((sum, s) => sum + (Number(s.symbol_str) || 0), 0)
   const totalDex = data.symbol.reduce((sum, s) => sum + (Number(s.symbol_dex) || 0), 0)
   const totalInt = data.symbol.reduce((sum, s) => sum + (Number(s.symbol_int) || 0), 0)
@@ -276,21 +290,28 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
           {[
             {
               label: '아케인포스',
-              value: arcaneForce,
+              value: arcaneForce.toLocaleString(),
               color: 'text-violet-600 dark:text-violet-400'
             },
             {
               label: '어센틱포스',
-              value: authenticForce,
+              value: authenticForce.toLocaleString(),
               color: 'text-amber-600 dark:text-amber-400'
+            },
+            {
+              label: '납부한 심볼 세금',
+              value: formatMeso(totalCost),
+              color: 'text-slate-900 dark:text-white'
             }
           ].map((force) => (
             <div key={force.label}>
-              <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
+              <p className="text-[11px] font-medium whitespace-nowrap text-gray-400 dark:text-gray-500">
                 {force.label}
               </p>
-              <p className={`mt-0.5 text-xl font-bold tabular-nums ${force.color}`}>
-                {force.value.toLocaleString()}
+              <p
+                className={`mt-0.5 text-xl font-bold whitespace-nowrap tabular-nums ${force.color}`}
+              >
+                {force.value}
               </p>
             </div>
           ))}
