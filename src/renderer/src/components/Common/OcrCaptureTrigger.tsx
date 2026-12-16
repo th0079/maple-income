@@ -49,7 +49,7 @@ export interface OcrBulkAction {
   label: string
   disabled: boolean
   onRun: () => void
-  /** 단추 왼쪽에 둘 등록 대상 선택 (파티 등) */
+  /** 단추 왼쪽에 둘 등록 대상 선택 (캐릭터·파티·수수료 등) */
   target?: ReactNode
   /** 여러 줄일 때 한 줄 단추를 숨기고 이 단추만 둔다 (한 줄 단추도 바로 저장하는 창이라 두 단추가 겹칠 때) */
   replacesApply?: boolean
@@ -540,7 +540,9 @@ export function OcrCaptureModal({
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 px-5 py-3 dark:border-gray-700">
           {showBulk && bulkAction?.target && (
-            <div className="mr-auto flex min-w-0 items-center gap-2">{bulkAction.target}</div>
+            <div className="mr-auto flex min-w-0 flex-wrap items-center gap-2">
+              {bulkAction.target}
+            </div>
           )}
           <Button type="button" variant="ghost" tone="neutral" size="lg" onClick={onClose}>
             취소

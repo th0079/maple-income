@@ -4008,6 +4008,22 @@ export default function DropManagementPanel({
                     </span>
                   )}
                   {renderDistributorSelect()}
+                  <label className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300">
+                    수수료
+                    <select
+                      value={saleFeeRate}
+                      onChange={(event) => setSaleFeeRate(event.target.value as FeeRateString)}
+                      aria-label="경매장 수수료"
+                      data-ocr-bulk-fee
+                      className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                    >
+                      {FEE_RATE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </>
               )
             }}

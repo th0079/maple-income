@@ -28,10 +28,21 @@ export function auctionRowLedgerKind(
   return { type, category }
 }
 
+/** 경매장 판매 수수료를 떼는 줄이 있는지 (있으면 스샷 창에서 수수료를 고르게 한다) */
+export function hasAuctionSaleRow(
+  rows: readonly ParsedAuctionRow[],
+  fallbackType: 'income' | 'expense'
+): boolean {
+  return rows.some((row) => {
+    const { type, category } = auctionRowLedgerKind(row, fallbackType)
+    return isAuctionSaleCategory(type, category)
+  })
+}
+
 export interface AuctionRowEntryContext {
   /** 거래 종류를 모를 때 쓰는 종류 (폼에서 고른 수입·지출) */
   fallbackType: 'income' | 'expense'
-  /** 경매장 판매 수수료 (폼에서 고른 값) */
+  /** 경매장 판매 수수료 (폼·스샷 창에서 고른 값) */
   saleFee: SaleFeeOption
   characterId?: string
   /** 줄에 날짜가 없을 때 쓰는 날짜 (폼 날짜, YYYY-MM-DD) */
