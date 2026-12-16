@@ -40,7 +40,9 @@ import {
 import { useBossMap } from '../../hooks/useBossMap'
 import { formatMeso, calcCrystalIncome } from '../../utils/incomeCalculator'
 import { getEntryClearState } from '../../utils/resetTracker'
+import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
+import WorldIcon from '../Common/WorldIcon'
 import ManualModeConfirmDialog from '../Common/ManualModeConfirmDialog'
 import { HeaderToolbar, HeaderToolButton } from '../Common/HeaderToolbar'
 import PresetView from './PresetView'
@@ -590,23 +592,24 @@ export default function BossConfigModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
       onClick={requestClose}
     >
+      {/* 높이 962px = 보스 12줄이 다 보이는 크기 (자동 모드 안내 줄 포함). 창이 작으면 창에 맞춘다 */}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="boss-config-title boss-config-kind"
-        className="flex h-[min(90vh,920px)] w-full max-w-[1080px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-[color-mix(in_oklab,var(--color-gray-900),var(--color-gray-800))]"
+        className="flex h-[962px] max-h-full w-full max-w-[1080px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-[color-mix(in_oklab,var(--color-gray-900),var(--color-gray-800))]"
         onClick={(e) => e.stopPropagation()}
       >
         <ModalHeader compact>
           <div className="flex min-w-0 items-center gap-3">
-            {/* 캐릭터 얼굴 확대 아바타 (DateDetailPanel·WeeklyScoreboard·DayCell과 동일 양식) */}
+            {/* 캐릭터 얼굴 확대 아바타 */}
             {liveCharacter.avatarUrl ? (
               <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-100 shadow-2xs dark:border-gray-700 dark:bg-gray-800">
                 <img
                   src={liveCharacter.avatarUrl}
                   alt={character.name}
                   draggable={false}
-                  className="pointer-events-none h-full w-full origin-center scale-[3.4] -translate-y-0.5 object-contain"
+                  className={`${CHARACTER_FACE_CLASS} pointer-events-none`}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none'
                   }}
@@ -629,6 +632,15 @@ export default function BossConfigModal({
                 className="flex min-w-0 items-center gap-2 text-[15px] leading-5 font-bold text-slate-900 dark:text-white"
               >
                 <span className="truncate">{character.name}</span>
+                {liveCharacter.worldName && (
+                  <>
+                    <span aria-hidden className={HEADER_DIVIDER_CLASS} />
+                    <span className="flex shrink-0 items-center gap-1">
+                      <WorldIcon worldName={liveCharacter.worldName} size={14} />
+                      {liveCharacter.worldName}
+                    </span>
+                  </>
+                )}
                 {liveCharacter.level ? (
                   <>
                     <span aria-hidden className={HEADER_DIVIDER_CLASS} />
@@ -851,7 +863,7 @@ export default function BossConfigModal({
 
             {/* 보스 목록 영역 */}
             <div
-              className={cx('min-h-0 flex-1 flex-col pb-3', showPresetPanel ? 'hidden' : 'flex')}
+              className={cx('min-h-0 flex-1 flex-col pb-2', showPresetPanel ? 'hidden' : 'flex')}
             >
               {/* 검색 · 선택만 보기 · 정렬 바 (보스가 3종 이상인 탭에서만 표시) */}
               {(sortedBossNames.length > 2 || hasActiveFilter) && (
@@ -920,7 +932,7 @@ export default function BossConfigModal({
 
               {/* 보스 줄 목록 (E2E bossConfig.cjs가 ul > li로 보스 행을 읽는다) */}
               {visibleBossNames.length > 0 ? (
-                <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+                <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
                   {visibleBossNames.map((name) => {
                     const difficulties = tabBosses.filter((b) => b.name === name)
                     const imageUrl = getBossImageUrl(name)
@@ -942,7 +954,7 @@ export default function BossConfigModal({
                         key={name}
                         data-selected-difficulty={selectedBoss?.difficulty}
                         className={cx(
-                          'relative grid grid-cols-[minmax(0,156px)_minmax(0,1fr)_82px_80px] items-center gap-3 overflow-hidden rounded-xl border px-3 py-2 transition',
+                          'relative grid grid-cols-[minmax(0,156px)_minmax(0,1fr)_82px_80px] items-center gap-3 overflow-hidden rounded-xl border px-3 py-1.5 transition',
                           selectedBoss
                             ? 'border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-800/75'
                             : 'border-gray-200 bg-gray-50/40 dark:border-gray-800 dark:bg-gray-900/40'

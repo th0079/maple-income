@@ -7,6 +7,8 @@ import {
   calcSymbolNextLevelMeso,
   calcSymbolRangeMeso,
   formatSymbolUpgradeMemo,
+  getSymbolReachableLevel,
+  getSymbolRequiredGrowth,
   isSymbolDraftRegistered,
   parseSymbolEquipmentResponse
 } from './symbolUpgradeCost'
@@ -53,6 +55,28 @@ describe('calcSymbolNextLevelMeso & calcSymbolRangeMeso', () => {
     expect(calcSymbolRangeMeso('아케인심볼 : 소멸의 여로', 20, 20)).toBe(0)
     expect(calcSymbolRangeMeso('어센틱심볼 : 세르니움', 11, 12)).toBe(0)
     expect(calcSymbolRangeMeso('아케인심볼 : 소멸의 여로', 0, 3)).toBe(1_690_000 + 2_130_000)
+  })
+})
+
+describe('getSymbolReachableLevel', () => {
+  const SERNIUM = '어센틱심볼 : 세르니움'
+  const JOURNEY = '아케인심볼 : 소멸의 여로'
+
+  it('모은 개수로 올릴 수 있는 가장 높은 레벨을 구한다', () => {
+    // 9→10 909개 + 10→11 1,100개
+    expect(getSymbolReachableLevel(SERNIUM, 9, 908)).toBe(9)
+    expect(getSymbolReachableLevel(SERNIUM, 9, 909)).toBe(10)
+    expect(getSymbolReachableLevel(SERNIUM, 9, 2008)).toBe(10)
+    expect(getSymbolReachableLevel(SERNIUM, 9, 2009)).toBe(11)
+    expect(getSymbolReachableLevel('그랜드 어센틱심볼 : 탈라하트', 5, 4095)).toBe(11)
+    expect(getSymbolReachableLevel(JOURNEY, 1, 12 + 15)).toBe(3)
+  })
+
+  it('만렙을 넘지 않는다', () => {
+    expect(getSymbolReachableLevel(SERNIUM, 11, 99_999)).toBe(11)
+    expect(getSymbolReachableLevel(JOURNEY, 1, 99_999)).toBe(20)
+    expect(getSymbolRequiredGrowth(11, SERNIUM)).toBe(0)
+    expect(getSymbolRequiredGrowth(20, JOURNEY)).toBe(0)
   })
 })
 

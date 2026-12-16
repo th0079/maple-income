@@ -80,7 +80,7 @@ export const DayCell: React.FC<DayCellProps> = ({ day, isSelected, onClick }) =>
       }`}
     >
       {/* ── Top: 날짜 숫자 & 해당 일자(요일) 총 수익 기재 ── */}
-      <div className="flex items-center justify-between w-full shrink-0 mb-1 gap-1">
+      <div className="flex items-center justify-between w-full shrink-0 mb-1 gap-0.5">
         <span
           className={`text-xs font-bold px-1.5 py-0.5 rounded-lg flex items-center justify-center min-w-[20px] leading-tight shrink-0 ${
             day.isToday
@@ -95,10 +95,10 @@ export const DayCell: React.FC<DayCellProps> = ({ day, isSelected, onClick }) =>
           {day.day}
         </span>
 
-        {/* 해당 일자의 총 수익 기재 */}
+        {/* 해당 일자의 총 수익 기재 — 말줄임 없이 다 보여 준다 (칸보다 길면 조·억 사이에서 줄바꿈) */}
         {day.totalIncome !== 0 ? (
           <span
-            className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-md truncate max-w-[66px] leading-tight ${
+            className={`-mr-1 min-w-0 text-right break-keep text-[10px] font-extrabold px-1 py-0.2 rounded-md leading-tight ${
               day.totalIncome > 0
                 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60'
                 : 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/60'

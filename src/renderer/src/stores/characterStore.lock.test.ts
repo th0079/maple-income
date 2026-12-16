@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Character, CharacterBossEntry, ResetTimestamps } from '@shared/types'
 import { collectWeekClears } from '@shared/crystalIncome'
 import { BOSS_MAP } from '@shared/bossRegistry'
+import { getEntryClearState } from '../utils/resetTracker'
 import { useCharacterStore } from './characterStore'
 
 const BLACK_MAGE_HARD = '검은 마법사__하드'
@@ -61,6 +62,33 @@ describe('월간 보스 수동 잠금', () => {
 
     useCharacterStore.getState().toggleBossLock('a', BLACK_MAGE_HARD)
     expect(entryOf()).toMatchObject({ manualLockMonth: null, clearState: 'pending' })
+  })
+
+  it('처치한 보스를 잠그면 처치 시각을 비우고, 풀면 미처치가 된다', () => {
+    setVirtualNow('2026-10-06T03:00:00.000Z')
+    const cleared = monthlyEntry({
+      isCleared: true,
+      clearedAt: '2026-10-05T03:00:00.000Z',
+      clearState: 'cleared'
+    })
+    useCharacterStore.setState({ characters: [character([cleared])], loaded: true })
+
+    useCharacterStore.getState().toggleBossLock('a', BLACK_MAGE_HARD)
+    expect(entryOf()).toMatchObject({ clearedAt: null, clearState: 'locked' })
+
+    useCharacterStore.getState().toggleBossLock('a', BLACK_MAGE_HARD)
+    expect(entryOf()).toMatchObject({ isCleared: false, clearedAt: null, clearState: 'pending' })
+  })
+
+  it('처치한 뒤 주간 초기화가 지나면 자동으로 잠긴 상태가 된다', () => {
+    const entry = monthlyEntry({ isCleared: true, clearedAt: '2026-10-06T03:00:00.000Z' })
+    // 목요일 0시(KST) 초기화 직전·직후
+    expect(getEntryClearState(entry, 'monthly', new Date('2026-10-07T14:59:00.000Z'))).toBe(
+      'cleared'
+    )
+    expect(getEntryClearState(entry, 'monthly', new Date('2026-10-07T15:01:00.000Z'))).toBe(
+      'locked'
+    )
   })
 
   it('불러올 때 예전 형식(#locked 접미사) 수동 잠금을 manualLockMonth로 바꾼다', async () => {

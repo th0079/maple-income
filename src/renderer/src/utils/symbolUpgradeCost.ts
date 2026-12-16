@@ -55,6 +55,12 @@ const MESO_SOYOL = [
   47_100_000, 52_930_000, 59_140_000
 ]
 
+/** 레벨 N → N+1에 필요한 심볼 개수 (N = 1부터) */
+const AUTHENTIC_GROWTH = [29, 76, 141, 224, 325, 444, 581, 736, 909, 1100]
+const ARCANE_GROWTH = [
+  12, 15, 20, 27, 36, 47, 60, 75, 92, 111, 132, 155, 180, 207, 236, 267, 300, 335, 372
+]
+
 export const SYMBOL_CATALOG: readonly SymbolCatalogItem[] = [
   { name: '아케인심볼 : 소멸의 여로', region: '소멸의 여로', kind: 'arcane', maxLevel: 20 },
   { name: '아케인심볼 : 츄츄 아일랜드', region: '츄츄 아일랜드', kind: 'arcane', maxLevel: 20 },
@@ -151,6 +157,26 @@ export function calcSymbolRangeMeso(
     total += calcSymbolNextLevelMeso(lv, symbolName)
   }
   return total
+}
+
+/** 현재 레벨에서 다음 레벨로 올리는 데 필요한 심볼 개수 (만렙이면 0) */
+export function getSymbolRequiredGrowth(level: number, symbolName: string): number {
+  const table = isAuthenticSymbolName(symbolName) ? AUTHENTIC_GROWTH : ARCANE_GROWTH
+  return table[level - 1] ?? 0
+}
+
+/** 지금 모은 심볼 개수(`growth`)로 올릴 수 있는 가장 높은 레벨 (못 올리면 현재 레벨) */
+export function getSymbolReachableLevel(symbolName: string, level: number, growth: number): number {
+  const maxLevel = getSymbolMaxLevel(symbolName)
+  let reachable = level
+  let remaining = growth
+  while (reachable < maxLevel) {
+    const required = getSymbolRequiredGrowth(reachable, symbolName)
+    if (required <= 0 || remaining < required) break
+    remaining -= required
+    reachable += 1
+  }
+  return reachable
 }
 
 export function formatSymbolUpgradeMemo(
