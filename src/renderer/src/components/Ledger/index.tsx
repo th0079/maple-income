@@ -18,7 +18,11 @@ import {
   type ParsedAuctionRow
 } from '../../utils/ocr/parseAuction'
 import { useLatestRequest } from '../../hooks/useLatestRequest'
-import { auctionRowLedgerKind, buildLedgerEntryFromAuctionRow } from './auctionRowEntry'
+import {
+  auctionRowLedgerKind,
+  buildLedgerEntryFromAuctionRow,
+  hasAuctionSaleRow
+} from './auctionRowEntry'
 import { runOcrOnBlob } from '../../utils/ocr/recognizeWithPreprocess'
 import { auctionNetProceeds } from '../../utils/partySplit'
 import {
@@ -1698,22 +1702,43 @@ export default function Ledger(): React.JSX.Element {
           label: `선택한 ${ledgerOcrCheckedCount}건 추가`,
           disabled: ledgerOcrCheckedCount === 0 || ocrBulkSaving,
           onRun: () => void registerLedgerOcrRows(),
-          target:
-            characters.length > 0 ? (
-              <select
-                value={selectedCharacterId}
-                onChange={(e) => setNewCharacterId(e.target.value)}
-                aria-label="추가할 캐릭터"
-                data-ocr-bulk-character
-                className="max-w-[200px] min-w-0 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-              >
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            ) : undefined
+          target: (
+            <>
+              {characters.length > 0 && (
+                <select
+                  value={selectedCharacterId}
+                  onChange={(e) => setNewCharacterId(e.target.value)}
+                  aria-label="추가할 캐릭터"
+                  data-ocr-bulk-character
+                  className="max-w-[200px] min-w-0 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                >
+                  {characters.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {ocrDraft && hasAuctionSaleRow(ocrDraft.rows, newType) && (
+                <label className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300">
+                  수수료
+                  <select
+                    value={newSaleFee}
+                    onChange={(e) => setNewSaleFee(e.target.value as SaleFeeOption)}
+                    aria-label="경매장 수수료"
+                    data-ocr-bulk-fee
+                    className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                  >
+                    {SALE_FEE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
+          )
         }}
         rawText={ocrDraft?.rawText}
         canApply={canApplyLedgerOcr}

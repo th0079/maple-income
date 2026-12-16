@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { ParsedAuctionRow } from '../../utils/ocr/parseAuction'
 import { fromDateWithRegisterTime } from '../../utils/dateInput'
 import { auctionNetProceeds } from '../../utils/partySplit'
-import { auctionRowLedgerKind, buildLedgerEntryFromAuctionRow } from './auctionRowEntry'
+import {
+  auctionRowLedgerKind,
+  buildLedgerEntryFromAuctionRow,
+  hasAuctionSaleRow
+} from './auctionRowEntry'
 
 function row(overrides: Partial<ParsedAuctionRow>): ParsedAuctionRow {
   return {
@@ -81,5 +85,26 @@ describe('경매장 정산 한 줄 → 가계부 항목 (스샷 여러 줄 한 �
   it('거래 종류를 모르면 폼 종류, 금액을 모르면 만들지 않는다', () => {
     expect(auctionRowLedgerKind(row({}), 'income').category).toBe('아이템 판매')
     expect(buildLedgerEntryFromAuctionRow(row({ tradeType: 'buy' }), context)).toBeNull()
+  })
+})
+
+describe('스샷 창 수수료 선택 표시 (hasAuctionSaleRow)', () => {
+  const sell = row({ tradeType: 'sell', totalPrice: 100 })
+  const buy = row({ tradeType: 'buy', totalPrice: 100 })
+  const unknown = row({ totalPrice: 100 })
+
+  it('판매 줄이 하나라도 있으면 고를 수 있다 (솔 에르다 조각 포함)', () => {
+    expect(hasAuctionSaleRow([buy, sell], 'expense')).toBe(true)
+    expect(hasAuctionSaleRow([row({ ...sell, itemName: '솔 에르다 조각' })], 'expense')).toBe(true)
+  })
+
+  it('구매 줄만 있으면 고르지 않는다', () => {
+    expect(hasAuctionSaleRow([buy], 'income')).toBe(false)
+    expect(hasAuctionSaleRow([], 'income')).toBe(false)
+  })
+
+  it('거래 종류를 모르는 줄은 폼의 수입·지출을 따른다', () => {
+    expect(hasAuctionSaleRow([unknown], 'income')).toBe(true)
+    expect(hasAuctionSaleRow([unknown], 'expense')).toBe(false)
   })
 })
