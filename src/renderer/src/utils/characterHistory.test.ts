@@ -162,6 +162,22 @@ describe('가로축 눈금·레벨 표시 고르기', () => {
     expect(buildHistoryDateTicks([], 6, true).ticks).toEqual([])
   })
 
+  it('해가 바뀐 날이 옆 눈금과 너무 가까우면 옮기지 않고 다음 눈금에 연도를 적는다', () => {
+    const keys = Array.from({ length: 90 }, (_, i) => {
+      const date = new Date('2025-12-18T00:00:00Z')
+      date.setUTCDate(date.getUTCDate() + i * 4)
+      return date.toISOString().slice(0, 10)
+    })
+    for (const maxTicks of [6, 10]) {
+      const { ticks, yearTicks } = buildHistoryDateTicks(keys, maxTicks, true)
+      const indexes = ticks.map((tick) => keys.indexOf(tick))
+      const gaps = indexes.slice(1).map((index, i) => index - indexes[i])
+      expect(ticks).toHaveLength(maxTicks)
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(89 / (maxTicks - 1) / 2)
+      expect([...yearTicks]).toEqual([ticks[0], ticks[1]])
+    }
+  })
+
   it('레벨이 바뀐 첫 기록 중 앞서 적은 점과 가까운 것은 건너뛴다', () => {
     const points = [true, false, true, false, false, true, true].map((levelStart, id) => ({
       id,
