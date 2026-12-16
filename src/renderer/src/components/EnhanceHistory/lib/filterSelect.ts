@@ -8,7 +8,9 @@ export interface HistoryFilterOption {
   label: string
   /** 이름 왼쪽 24px 칸에 들어갈 이미지 */
   image: React.ReactNode
-  /** 펼친 목록의 오른쪽에 덧붙일 정보 (캐릭터의 월드) */
+  /** 이름 바로 앞에 붙는 작은 아이콘 (캐릭터의 월드) */
+  mark?: React.ReactNode
+  /** 펼친 목록의 오른쪽에 덧붙일 정보 (캐릭터의 월드 이름) */
   detail?: React.ReactNode
 }
 
