@@ -299,6 +299,7 @@ export function shouldShowHistoryYear(dateKeys: readonly string[], today: string
 
 /**
  * 차트 가로축 눈금: 날짜를 고르게 maxTicks개까지 고르고, 해가 바뀐 첫 날은 가장 가까운 눈금 자리에 넣는다.
+ * 옮긴 눈금이 옆 눈금과 고른 간격의 절반보다 가까워지면 글자가 겹치므로 옮기지 않는다(연도는 다음 눈금에 적힌다).
  * showYear면 첫 눈금과 앞 눈금과 연도가 다른 눈금에 연도를 적는다(yearTicks).
  * 그리는 순서가 아니라 데이터로 정해 차트마다 같은 결과가 나온다
  */
@@ -316,6 +317,7 @@ export function buildHistoryDateTicks(
           Math.round((i * (dateKeys.length - 1)) / (count - 1))
         )
   const yearOf = (index: number): string => dateKeys[index].slice(0, 4)
+  const minGap = count > 1 ? (dateKeys.length - 1) / (count - 1) / 2 : 0
   for (let index = 1; index < dateKeys.length; index += 1) {
     if (yearOf(index) === yearOf(index - 1) || indexes.includes(index)) continue
     // 첫 눈금은 남기고 가장 가까운 눈금을 해가 바뀐 날로 옮긴다
@@ -323,7 +325,10 @@ export function buildHistoryDateTicks(
     for (let slot = 1; slot < indexes.length; slot += 1) {
       if (Math.abs(indexes[slot] - index) < Math.abs(indexes[nearest] - index)) nearest = slot
     }
-    if (indexes.length > 1) indexes[nearest] = index
+    const crowded = indexes.some(
+      (other, slot) => slot !== nearest && Math.abs(other - index) < minGap
+    )
+    if (indexes.length > 1 && !crowded) indexes[nearest] = index
   }
   const sorted = [...new Set(indexes)].sort((a, b) => a - b)
   const yearTicks = new Set<string>()
