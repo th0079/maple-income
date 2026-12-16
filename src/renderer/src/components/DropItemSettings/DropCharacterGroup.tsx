@@ -1,11 +1,12 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import CharacterFace from '../Common/CharacterFace'
+import { cx } from '../../design-system'
 import Collapsible from '../Common/Collapsible'
 import WorldIcon from '../Common/WorldIcon'
 
 /** 캐릭터 그룹을 펼쳤을 때 먼저 보여 줄 행 수 (나머지는 [더 보기]로 연다) */
-const GROUP_PREVIEW_COUNT = 5
+export const GROUP_PREVIEW_COUNT = 5
 
 interface DropCharacterGroupProps {
   characterName: string
@@ -20,9 +21,11 @@ interface DropCharacterGroupProps {
   onToggle: () => void
   showAll: boolean
   onToggleShowAll: () => void
+  /** 바탕색: sunken은 카드보다 어둡게(드롭 목록), card는 카드 바탕 그대로(가계부 날짜별 묶음과 같은 색) */
+  surface?: 'sunken' | 'card'
 }
 
-/** 드롭 목록의 캐릭터 묶음 한 칸 (수익 내역·획득 내역·정산 내역 공용) */
+/** 드롭 목록의 캐릭터 묶음 한 칸 (수익 내역·획득 내역·정산 내역·가계부 공용) */
 export default function DropCharacterGroup({
   characterName,
   avatarUrl,
@@ -33,15 +36,26 @@ export default function DropCharacterGroup({
   open,
   onToggle,
   showAll,
-  onToggleShowAll
+  onToggleShowAll,
+  surface = 'sunken'
 }: DropCharacterGroupProps): React.JSX.Element {
   return (
-    <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white/70 dark:border-gray-700 dark:bg-gray-900/30">
+    <section
+      className={cx(
+        'overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-700',
+        surface === 'sunken' && 'bg-white/70 dark:bg-gray-900/30'
+      )}
+    >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 bg-gray-50/80 px-3 py-2 text-left transition hover:bg-gray-100/80 dark:bg-gray-900/40 dark:hover:bg-gray-900/60"
+        className={cx(
+          'flex w-full items-center justify-between gap-3 bg-gray-50/80 px-3 py-2 text-left transition hover:bg-gray-100/80',
+          surface === 'sunken'
+            ? 'dark:bg-gray-900/40 dark:hover:bg-gray-900/60'
+            : 'dark:bg-gray-700/50 dark:hover:bg-gray-700/70'
+        )}
       >
         {/* 얼굴·이름을 아래 아이템 줄의 이미지·이름과 같은 크기와 자리에 맞춘다 */}
         <span className="flex min-w-0 items-center gap-3">

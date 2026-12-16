@@ -534,7 +534,10 @@ module.exports = async function dropOcrBulk(h) {
     remainingText
   )
   // 남은 줄이 1개라 한 번에 등록 단추는 없고 [입력란 채우기]으로 폼에 채운 뒤 3인 파티로 등록한다
-  h.check('B8k 남은 1줄은 한 번에 등록 단추 없이 [입력란 채우기]', (await bulkButtonText()) === null)
+  h.check(
+    'B8k 남은 1줄은 한 번에 등록 단추 없이 [입력란 채우기]',
+    (await bulkButtonText()) === null
+  )
   h.check('B8l [입력란 채우기] 클릭', await h.clickButtonExact('입력란 채우기', DIALOG))
   await h.waitFor('dialog closed 8', async () => !(await exists(DIALOG)))
   await h.evaluate(`(() => {
@@ -623,7 +626,7 @@ module.exports = async function dropOcrBulk(h) {
   await pasteScreenshot('B10a', ROWS.belt, ROWS.ether, ROWS.stone)
   h.check(
     'B10b 창 아래에 추가할 캐릭터 선택',
-    await exists(`${LEDGER_DIALOG} select[data-ocr-bulk-character]`)
+    await exists(`${LEDGER_DIALOG} [data-ocr-bulk-character] button[aria-haspopup="listbox"]`)
   )
   h.check('B10c 캐릭터 A 선택', await setBulkCharacter(charA.id))
   h.check(
@@ -663,15 +666,21 @@ module.exports = async function dropOcrBulk(h) {
     }))
   )
   async function setBulkCharacter(characterId) {
-    const ok = await h.evaluate(`(() => {
-      const select = document.querySelector('${LEDGER_DIALOG} select[data-ocr-bulk-character]')
-      if (!select) return false
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set
-      setter.call(select, ${JSON.stringify(characterId)})
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-      return select.value === ${JSON.stringify(characterId)}
+    const opened = await h.evaluate(`(() => {
+      const trigger = document.querySelector('${LEDGER_DIALOG} [data-ocr-bulk-character] button[aria-haspopup="listbox"]')
+      if (!trigger) return false
+      trigger.click()
+      return true
     })()`)
     await h.sleep(200)
-    return ok
+    const picked = await h.evaluate(`(() => {
+      const option = [...document.querySelectorAll('${LEDGER_DIALOG} [data-ocr-bulk-character] [data-character-option]')]
+        .find((button) => button.dataset.characterOption === ${JSON.stringify(characterId)})
+      if (!option) return false
+      option.click()
+      return true
+    })()`)
+    await h.sleep(200)
+    return opened && picked
   }
 }

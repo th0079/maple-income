@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLedgerStore } from '../../stores/ledgerStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -9,8 +9,11 @@ import { formatMeso } from '../../utils/incomeCalculator'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
 import RowActions from '../Common/RowActions'
 import CharacterWorldTag from '../Common/CharacterWorldTag'
+import Collapsible from '../Common/Collapsible'
+import DropCharacterGroup, { GROUP_PREVIEW_COUNT } from '../DropItemSettings/DropCharacterGroup'
+import { findGroupsToReveal, groupLedgerByCharacter } from './characterGroups'
 import { formatMesoInput, parseMesoInputOrNaN } from '../../utils/koreanNumber'
-import { OcrCaptureModal, OcrOpenButton, type OcrBannerField } from '../Common/OcrCaptureTrigger'
+import { OcrCaptureModal, type OcrBannerField } from '../Common/OcrCaptureTrigger'
 import { buildDropItemDictionary } from '../../utils/ocr/dictionary'
 import {
   isSolErdaFragmentRow,
@@ -26,6 +29,7 @@ import {
 import { runOcrOnBlob } from '../../utils/ocr/recognizeWithPreprocess'
 import { auctionNetProceeds } from '../../utils/partySplit'
 import {
+  formatDate,
   fromDateWithRegisterTime,
   getMonthKey,
   groupByDate,
@@ -51,8 +55,9 @@ import QuickLedgerModal from '../EnhanceHistory/components/QuickLedgerModal'
 import {
   BookOpen,
   Bookmark,
-  Plus,
+  Camera,
   ChevronDown,
+  Plus,
   ChevronLeft,
   ChevronRight,
   Sword,
@@ -75,7 +80,7 @@ import PageHeader from '../Common/PageHeader'
 import ResetInputsButton from '../Common/ResetInputsButton'
 import { notifySuccess, notifyUndoable, useNoticeStore } from '../../stores/noticeStore'
 import { reportPersistError } from '../../utils/errorReporting'
-import { Button, IconButton } from '../../design-system'
+import { Button, FilterTabs, IconButton, type FilterTabOption } from '../../design-system'
 import CharacterSelect, {
   ALL_CHARACTERS_ID,
   UNASSIGNED_CHARACTER_ID
@@ -152,6 +157,64 @@ function getCategoryIcon(
   return <Icon size={13} style={{ color: ledgerCategoryIconColor(type, cat, custom) }} />
 }
 
+/** 새 항목 추가 입력란 공통 모양. transition을 걸면 포커스 외곽선이 글자색(흰색)에서 시작해 번쩍인다 */
+const ENTRY_FIELD =
+  'w-full border text-gray-900 placeholder:text-gray-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/40 focus:outline-none dark:text-gray-100 dark:placeholder:text-gray-500'
+/** 윗줄 입력란: 캐릭터 선택 칸과 같은 곡률·바탕 */
+const ENTRY_TOP_FIELD = `${ENTRY_FIELD} h-[42px] rounded-xl border-gray-200 bg-white hover:border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-gray-600 text-sm`
+/** 금액 칸 안의 입력란 */
+const ENTRY_AMOUNT_FIELD = `${ENTRY_FIELD} h-12 rounded-lg border-gray-300 bg-white font-bold tabular-nums dark:border-gray-600 dark:bg-gray-700`
+
+/** 단추로 만든 라디오 묶음: Tab은 고른 단추에만 서고, 방향키로 옆 단추를 고른다 */
+function moveRadioByArrow(event: React.KeyboardEvent<HTMLDivElement>): void {
+  const step =
+    event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+        ? -1
+        : 0
+  if (step === 0) return
+  const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+  const index = radios.indexOf(document.activeElement as HTMLButtonElement)
+  if (index < 0) return
+  event.preventDefault()
+  const next = radios[(index + step + radios.length) % radios.length]
+  next.focus()
+  next.click()
+}
+
+/** 타임라인 내역을 캐릭터별로 묶을지, 날짜별로 묶을지 */
+type LedgerGrouping = 'character' | 'date'
+const GROUPING_STORAGE_KEY = 'ledgerList.grouping'
+const GROUPING_OPTIONS: FilterTabOption<LedgerGrouping>[] = [
+  { value: 'character', label: '캐릭터별' },
+  { value: 'date', label: '날짜별' }
+]
+
+/** 마지막으로 고른 묶기 방식 (기기별, 없으면 캐릭터별) */
+function readStoredGrouping(): LedgerGrouping {
+  try {
+    return localStorage.getItem(GROUPING_STORAGE_KEY) === 'date' ? 'date' : 'character'
+  } catch {
+    return 'character'
+  }
+}
+
+const CHARTS_OPEN_STORAGE_KEY = 'ledger.categoryChartsOpen'
+function readStoredChartsOpen(): boolean {
+  try {
+    return localStorage.getItem(CHARTS_OPEN_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function toggledSet(current: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  const next = new Set(current)
+  if (!next.delete(key)) next.add(key)
+  return next
+}
+
 export default function Ledger(): React.JSX.Element {
   const {
     entries: allEntries,
@@ -193,8 +256,6 @@ export default function Ledger(): React.JSX.Element {
   const [itemPurchaseOpen, setItemPurchaseOpen] = useState(false)
   const [symbolUpgradeOpen, setSymbolUpgradeOpen] = useState(false)
   const [presetModalOpen, setPresetModalOpen] = useState(false)
-  const [quickMenuOpen, setQuickMenuOpen] = useState(false)
-  const quickMenuRef = useRef<HTMLDivElement | null>(null)
   const dropItems = useDropStore((state) => state.items)
   const [ocrOpen, setOcrOpen] = useState(false)
   const [ocrBusy, setOcrBusy] = useState(false)
@@ -211,23 +272,6 @@ export default function Ledger(): React.JSX.Element {
   const ledgerPresets = useSettingsStore((state) => state.ledgerPresets)
   const replaceLedgerPresetCategory = useSettingsStore((state) => state.replaceLedgerPresetCategory)
 
-  useEffect(() => {
-    if (!quickMenuOpen) return
-    const onMouseDown = (event: MouseEvent): void => {
-      if (quickMenuRef.current && !quickMenuRef.current.contains(event.target as Node)) {
-        setQuickMenuOpen(false)
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setQuickMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onMouseDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [quickMenuOpen])
   const removeSession = usePotionSessionStore((s) => s.removeEntry)
   const [newType, setNewType] = useState<'income' | 'expense'>('income')
   const [newCategory, setNewCategory] = useState<LedgerCategory>('사냥')
@@ -379,6 +423,53 @@ export default function Ledger(): React.JSX.Element {
       )
     }))
   }, [filteredEntries])
+
+  // 내역 묶기: 캐릭터별(얼굴은 묶음 머리에 한 번) 또는 날짜별
+  const [grouping, setGrouping] = useState<LedgerGrouping>(readStoredGrouping)
+  /** 접은 캐릭터 묶음 · [더 보기]로 전부 펼친 묶음 (`달:캐릭터`) */
+  const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set())
+  const [fullListGroups, setFullListGroups] = useState<ReadonlySet<string>>(new Set())
+  const characterGroups = useMemo(() => groupLedgerByCharacter(filteredEntries), [filteredEntries])
+
+  // 새로 추가했거나 방금 고친 항목은 접은 묶음이나 [더 보기] 뒤에 가려지지 않게 그 묶음을 펼친다
+  const [editedEntryId, setEditedEntryId] = useState<string | null>(null)
+  useEffect(() => {
+    if (freshEntryIds.size === 0 && !editedEntryId) return
+    const ids = new Set(freshEntryIds)
+    if (editedEntryId) ids.add(editedEntryId)
+    const { open, full } = findGroupsToReveal(characterGroups, ids, GROUP_PREVIEW_COUNT)
+    const keyOf = (characterId: string): string => `${displayMonth}:${characterId}`
+    if (open.length > 0) {
+      const opened = new Set(open.map(keyOf))
+      setClosedGroups((current) => new Set([...current].filter((key) => !opened.has(key))))
+    }
+    if (full.length > 0) setFullListGroups((current) => new Set([...current, ...full.map(keyOf)]))
+    setEditedEntryId(null)
+    // 추가·편집한 순간에만 펼친다 (그 뒤 사용자가 다시 접을 수 있게 목록이 바뀔 때는 실행하지 않는다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshEntryIds, editedEntryId])
+
+  // 수익 카드 아래 카테고리 그래프를 펼쳤는지 (기기별 저장, 처음엔 접힘)
+  const [categoryChartsOpen, setCategoryChartsOpen] = useState(readStoredChartsOpen)
+
+  function toggleCategoryCharts(): void {
+    const next = !categoryChartsOpen
+    setCategoryChartsOpen(next)
+    try {
+      localStorage.setItem(CHARTS_OPEN_STORAGE_KEY, String(next))
+    } catch {
+      // 저장소를 못 쓰면 이번 실행에만 적용한다
+    }
+  }
+
+  function changeGrouping(next: LedgerGrouping): void {
+    setGrouping(next)
+    try {
+      localStorage.setItem(GROUPING_STORAGE_KEY, next)
+    } catch {
+      // 저장소를 못 쓰면 이번 실행에만 적용한다
+    }
+  }
 
   // 양방향 바 계산
   const grandTotal = totalIncome + totalExpense
@@ -755,6 +846,116 @@ export default function Ledger(): React.JSX.Element {
     void replaceLedgerPresetCategory(type, from, next)
   }
 
+  /** 가계부 항목 한 줄. 캐릭터별로 묶었으면 캐릭터 대신 날짜를 보여 준다 */
+  function renderEntryRow(entry: LedgerEntry, by: LedgerGrouping): React.JSX.Element {
+    const normalizedCat = normalizeCategory(entry.category, entry.type) as string
+    const character = allCharacters.find((c) => c.id === entry.characterId)
+    // 기록 당시 월드 (없으면 캐릭터의 지금 월드)
+    const entryWorld = resolve(entry.characterId, entry.worldName)
+    const isLinked = linkedLedgerEntryIds.has(entry.id)
+    const timeStr = toTimeInputValue(entry.date)
+
+    return (
+      <div
+        key={entry.id}
+        className={`px-4 py-3 flex items-center gap-3 hover:bg-gray-50/70 dark:hover:bg-gray-700/30 transition ${
+          freshEntryIds.has(entry.id) ? 'animate-row-enter' : ''
+        }`}
+      >
+        {/* 카테고리 아이콘 뱃지 */}
+        <div
+          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+            entry.type === 'income'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200/60 dark:border-emerald-800/40'
+              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200/60 dark:border-rose-800/40'
+          }`}
+        >
+          {getCategoryIcon(normalizedCat, entry.type, ledgerCategories)}
+        </div>
+
+        {/* 내용 & 메타 태그 */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 truncate">
+            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">
+              {entry.description || normalizedCat}
+            </p>
+            {isLinked && (
+              <span className="text-[9px] font-medium text-purple-600 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800/70 px-1.5 py-0.5 rounded shrink-0">
+                사냥 연동
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-xs text-gray-400 dark:text-gray-400">
+            <span className="tabular-nums text-[11px] text-gray-400">
+              {by === 'character' ? `${formatDate(entry.date)} ${timeStr}` : timeStr}
+            </span>
+            <span>·</span>
+            <span className="text-[10px] font-medium whitespace-nowrap px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+              {normalizedCat}
+            </span>
+            {entry.salePrice !== undefined && entry.feeRate !== undefined && (
+              <>
+                <span>·</span>
+                <span
+                  className="tabular-nums text-[11px] text-gray-500 dark:text-gray-400 shrink-0"
+                  title={`경매장 판매 ${entry.salePrice.toLocaleString()} 메소`}
+                >
+                  판매 {formatMeso(entry.salePrice)} · 수수료 {Math.round(entry.feeRate * 100)}%
+                </span>
+              </>
+            )}
+            {entry.quantity !== undefined && entry.unitPrice !== undefined && (
+              <>
+                <span>·</span>
+                <span
+                  data-ledger-quantity
+                  className="tabular-nums text-[11px] text-gray-500 dark:text-gray-400 shrink-0"
+                  title={`개당 ${entry.unitPrice.toLocaleString()} 메소`}
+                >
+                  {entry.quantity.toLocaleString()}개 × 개당 {formatMeso(entry.unitPrice)}
+                </span>
+              </>
+            )}
+            {by === 'date' && character && (
+              <CharacterWorldTag name={character.name} worldName={entryWorld} />
+            )}
+          </div>
+        </div>
+
+        {/* 금액 & 삭제 액션 */}
+        <div className="flex items-center gap-2 shrink-0 ml-2">
+          <div className="text-right shrink-0">
+            <p
+              className={`text-sm font-bold tabular-nums ${
+                entry.type === 'income'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {entry.type === 'income' ? '+' : '-'}
+              {formatMeso(entry.amount)}
+            </p>
+            <p className="text-[10px] text-gray-400 dark:text-gray-500 tabular-nums">
+              {entry.type === 'income' ? '+' : '-'}
+              {entry.amount.toLocaleString()} 메소
+            </p>
+          </div>
+
+          {/* 편집·삭제 (사냥 연동 항목도 같은 모양) */}
+          <RowActions
+            editLabel="내역 편집"
+            editTitle={isLinked ? '사냥 기록 편집 (가계부 항목도 함께 바뀝니다)' : '내역 편집'}
+            onEdit={() => startEdit(entry)}
+            confirmingDelete={deleteConfirmId === entry.id}
+            onRequestDelete={() => setDeleteConfirmId(entry.id)}
+            onConfirmDelete={() => void handleRemoveEntry(entry)}
+            onCancelDelete={() => setDeleteConfirmId(null)}
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="p-6 space-y-5">
       {/* 헤더 */}
@@ -765,8 +966,8 @@ export default function Ledger(): React.JSX.Element {
         description="월간 자산 흐름과 카테고리별 소비 패턴을 한 번에 확인하세요."
       />
 
-      {/* 요약 카드 (월 이동 + 순이익) */}
-      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-5 shadow-sm">
+      {/* 요약 카드 (월 이동 + 순이익). 아래 여백은 펼치기 단추·그래프가 갖는다 (겹치면 단추가 마우스를 못 받는다) */}
+      <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl px-5 pt-5 shadow-sm">
         <div className="relative flex items-center justify-between mb-4 min-h-[36px]">
           <IconButton
             icon={ChevronLeft}
@@ -877,375 +1078,312 @@ export default function Ledger(): React.JSX.Element {
             </div>
           </div>
         )}
-      </div>
 
-      {/* 카테고리 3D 원통형 도넛 차트 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* 수입 카테고리 */}
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <span>수입 카테고리</span>
-            </p>
-            {filterType === 'income' && filterCategory && (
-              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                {filterCategory} 선택됨
-              </span>
-            )}
-          </div>
-          {incomeByCategory.length > 0 ? (
-            <>
-              <Cylinder3DDonutChart
-                data={inCategoryOrder(incomeByCategory, 'income').map((d) => ({
-                  name: d.name,
-                  value: d.value,
-                  color: getCategoryColor(d.name, 'income', ledgerCategories)
-                }))}
-                total={totalIncome}
-                type="income"
-                selectedCategory={filterType === 'income' ? filterCategory : null}
-                onSelectCategory={(cat) => {
-                  if (filterType === 'income' && filterCategory === cat) {
-                    setFilterType(null)
-                    setFilterCategory(null)
-                  } else {
-                    setFilterType('income')
-                    setFilterCategory(cat)
-                  }
-                }}
-              />
-              <div className="space-y-1 mt-3 pt-2.5 border-t border-gray-100 dark:border-gray-700/60">
-                {incomeByCategory.map((item) => {
-                  const pct = totalIncome > 0 ? Math.round((item.value / totalIncome) * 100) : 0
-                  const isSelected = filterType === 'income' && filterCategory === item.name
+        {/* 카테고리 그래프 펼치기 */}
+        <button
+          type="button"
+          onClick={toggleCategoryCharts}
+          aria-expanded={categoryChartsOpen}
+          data-ledger-category-charts-toggle
+          className="-mx-5 mt-4 flex w-[calc(100%+2.5rem)] cursor-pointer items-center justify-center gap-1.5 rounded-b-2xl border-t border-gray-100 py-2.5 text-xs font-semibold text-gray-500 transition hover:bg-gray-50 hover:text-gray-800 focus-visible:bg-gray-50 focus-visible:outline-none dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-700/40 dark:hover:text-gray-100 dark:focus-visible:bg-gray-700/40"
+        >
+          카테고리별 수입 · 지출
+          <ChevronDown
+            size={14}
+            className={`transition-transform duration-200 ${categoryChartsOpen ? 'rotate-180' : ''}`}
+          />
+        </button>
 
-                  return (
-                    <div
-                      key={item.name}
-                      className={`flex items-center gap-2 cursor-pointer rounded-lg px-2.5 py-1.5 transition ${
-                        isSelected
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/70 shadow-2xs'
-                          : 'hover:bg-gray-50 dark:hover:bg-gray-700/40 border border-transparent'
-                      }`}
-                      onClick={() => {
-                        if (isSelected) {
-                          setFilterType(null)
-                          setFilterCategory(null)
-                        } else {
-                          setFilterType('income')
-                          setFilterCategory(item.name as LedgerCategory)
-                        }
-                      }}
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs"
-                        style={{
-                          background: getCategoryColor(item.name, 'income', ledgerCategories)
-                        }}
-                      />
-                      <span
-                        className={`text-xs flex-1 truncate ${
-                          isSelected
-                            ? 'font-bold text-emerald-800 dark:text-emerald-200'
-                            : 'text-gray-600 dark:text-gray-300'
-                        }`}
-                      >
-                        {item.name}
-                      </span>
-                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">
-                        {formatMeso(item.value)}
-                      </span>
-                      <span className="text-[10px] text-gray-400 shrink-0 w-8 text-right tabular-nums">
-                        {pct}%
-                      </span>
-                    </div>
-                  )
-                })}
+        {/* 카테고리 3D 원통형 도넛 차트 */}
+        <Collapsible open={categoryChartsOpen}>
+          <div className="grid grid-cols-1 gap-4 border-t border-gray-100 py-5 md:grid-cols-2 dark:border-gray-700">
+            {/* 수입 카테고리 */}
+            <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                  <span>수입 카테고리</span>
+                </p>
+                {filterType === 'income' && filterCategory && (
+                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                    {filterCategory} 선택됨
+                  </span>
+                )}
               </div>
-            </>
-          ) : (
-            <p className="text-xs text-gray-400 py-10 text-center">수입 기록이 없습니다.</p>
-          )}
-        </div>
+              {incomeByCategory.length > 0 ? (
+                <>
+                  <Cylinder3DDonutChart
+                    data={inCategoryOrder(incomeByCategory, 'income').map((d) => ({
+                      name: d.name,
+                      value: d.value,
+                      color: getCategoryColor(d.name, 'income', ledgerCategories)
+                    }))}
+                    total={totalIncome}
+                    type="income"
+                    selectedCategory={filterType === 'income' ? filterCategory : null}
+                    onSelectCategory={(cat) => {
+                      if (filterType === 'income' && filterCategory === cat) {
+                        setFilterType(null)
+                        setFilterCategory(null)
+                      } else {
+                        setFilterType('income')
+                        setFilterCategory(cat)
+                      }
+                    }}
+                  />
+                  <div className="space-y-1 mt-3 pt-2.5 border-t border-gray-100 dark:border-gray-700/60">
+                    {incomeByCategory.map((item) => {
+                      const pct = totalIncome > 0 ? Math.round((item.value / totalIncome) * 100) : 0
+                      const isSelected = filterType === 'income' && filterCategory === item.name
 
-        {/* 지출 카테고리 */}
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-sm font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-              <span>지출 카테고리</span>
-            </p>
-            {filterType === 'expense' && filterCategory && (
-              <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded-full">
-                {filterCategory} 선택됨
-              </span>
-            )}
-          </div>
-          {expenseByCategory.length > 0 ? (
-            <>
-              <Cylinder3DDonutChart
-                data={inCategoryOrder(expenseByCategory, 'expense').map((d) => ({
-                  name: d.name,
-                  value: d.value,
-                  color: getCategoryColor(d.name, 'expense', ledgerCategories)
-                }))}
-                total={totalExpense}
-                type="expense"
-                selectedCategory={filterType === 'expense' ? filterCategory : null}
-                onSelectCategory={(cat) => {
-                  if (filterType === 'expense' && filterCategory === cat) {
-                    setFilterType(null)
-                    setFilterCategory(null)
-                  } else {
-                    setFilterType('expense')
-                    setFilterCategory(cat)
-                  }
-                }}
-              />
-              <div className="space-y-1 mt-3 pt-2.5 border-t border-gray-100 dark:border-gray-700/60">
-                {expenseByCategory.map((item) => {
-                  const pct = totalExpense > 0 ? Math.round((item.value / totalExpense) * 100) : 0
-                  const isSelected = filterType === 'expense' && filterCategory === item.name
+                      return (
+                        <div
+                          key={item.name}
+                          className={`flex items-center gap-2 cursor-pointer rounded-lg px-2.5 py-1.5 transition ${
+                            isSelected
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/70 shadow-2xs'
+                              : 'hover:bg-gray-50 dark:hover:bg-gray-700/40 border border-transparent'
+                          }`}
+                          onClick={() => {
+                            if (isSelected) {
+                              setFilterType(null)
+                              setFilterCategory(null)
+                            } else {
+                              setFilterType('income')
+                              setFilterCategory(item.name as LedgerCategory)
+                            }
+                          }}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs"
+                            style={{
+                              background: getCategoryColor(item.name, 'income', ledgerCategories)
+                            }}
+                          />
+                          <span
+                            className={`text-xs flex-1 truncate ${
+                              isSelected
+                                ? 'font-bold text-emerald-800 dark:text-emerald-200'
+                                : 'text-gray-600 dark:text-gray-300'
+                            }`}
+                          >
+                            {item.name}
+                          </span>
+                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">
+                            {formatMeso(item.value)}
+                          </span>
+                          <span className="text-[10px] text-gray-400 shrink-0 w-8 text-right tabular-nums">
+                            {pct}%
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-gray-400 py-10 text-center">수입 기록이 없습니다.</p>
+              )}
+            </div>
 
-                  return (
-                    <div
-                      key={item.name}
-                      className={`flex items-center gap-2 cursor-pointer rounded-lg px-2.5 py-1.5 transition ${
-                        isSelected
-                          ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700/70 shadow-2xs'
-                          : 'hover:bg-gray-50 dark:hover:bg-gray-700/40 border border-transparent'
-                      }`}
-                      onClick={() => {
-                        if (isSelected) {
-                          setFilterType(null)
-                          setFilterCategory(null)
-                        } else {
-                          setFilterType('expense')
-                          setFilterCategory(item.name as LedgerCategory)
-                        }
-                      }}
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs"
-                        style={{
-                          background: getCategoryColor(item.name, 'expense', ledgerCategories)
-                        }}
-                      />
-                      <span
-                        className={`text-xs flex-1 truncate ${
-                          isSelected
-                            ? 'font-bold text-rose-800 dark:text-rose-200'
-                            : 'text-gray-600 dark:text-gray-300'
-                        }`}
-                      >
-                        {item.name}
-                      </span>
-                      <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 shrink-0 tabular-nums">
-                        {formatMeso(item.value)}
-                      </span>
-                      <span className="text-[10px] text-gray-400 shrink-0 w-8 text-right tabular-nums">
-                        {pct}%
-                      </span>
-                    </div>
-                  )
-                })}
+            {/* 지출 카테고리 */}
+            <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                  <span>지출 카테고리</span>
+                </p>
+                {filterType === 'expense' && filterCategory && (
+                  <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded-full">
+                    {filterCategory} 선택됨
+                  </span>
+                )}
               </div>
-            </>
-          ) : (
-            <p className="text-xs text-gray-400 py-10 text-center">지출 기록이 없습니다.</p>
-          )}
-        </div>
+              {expenseByCategory.length > 0 ? (
+                <>
+                  <Cylinder3DDonutChart
+                    data={inCategoryOrder(expenseByCategory, 'expense').map((d) => ({
+                      name: d.name,
+                      value: d.value,
+                      color: getCategoryColor(d.name, 'expense', ledgerCategories)
+                    }))}
+                    total={totalExpense}
+                    type="expense"
+                    selectedCategory={filterType === 'expense' ? filterCategory : null}
+                    onSelectCategory={(cat) => {
+                      if (filterType === 'expense' && filterCategory === cat) {
+                        setFilterType(null)
+                        setFilterCategory(null)
+                      } else {
+                        setFilterType('expense')
+                        setFilterCategory(cat)
+                      }
+                    }}
+                  />
+                  <div className="space-y-1 mt-3 pt-2.5 border-t border-gray-100 dark:border-gray-700/60">
+                    {expenseByCategory.map((item) => {
+                      const pct =
+                        totalExpense > 0 ? Math.round((item.value / totalExpense) * 100) : 0
+                      const isSelected = filterType === 'expense' && filterCategory === item.name
+
+                      return (
+                        <div
+                          key={item.name}
+                          className={`flex items-center gap-2 cursor-pointer rounded-lg px-2.5 py-1.5 transition ${
+                            isSelected
+                              ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700/70 shadow-2xs'
+                              : 'hover:bg-gray-50 dark:hover:bg-gray-700/40 border border-transparent'
+                          }`}
+                          onClick={() => {
+                            if (isSelected) {
+                              setFilterType(null)
+                              setFilterCategory(null)
+                            } else {
+                              setFilterType('expense')
+                              setFilterCategory(item.name as LedgerCategory)
+                            }
+                          }}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs"
+                            style={{
+                              background: getCategoryColor(item.name, 'expense', ledgerCategories)
+                            }}
+                          />
+                          <span
+                            className={`text-xs flex-1 truncate ${
+                              isSelected
+                                ? 'font-bold text-rose-800 dark:text-rose-200'
+                                : 'text-gray-600 dark:text-gray-300'
+                            }`}
+                          >
+                            {item.name}
+                          </span>
+                          <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 shrink-0 tabular-nums">
+                            {formatMeso(item.value)}
+                          </span>
+                          <span className="text-[10px] text-gray-400 shrink-0 w-8 text-right tabular-nums">
+                            {pct}%
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-gray-400 py-10 text-center">지출 기록이 없습니다.</p>
+              )}
+            </div>
+          </div>
+        </Collapsible>
       </div>
 
       {/* 새 항목 추가 */}
       <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold">+ 새 항목 추가</p>
           <div className="flex flex-wrap items-center gap-2">
             <ResetInputsButton onClick={resetNewEntryInputs} />
-            <OcrOpenButton
-              label="스샷 입력"
-              size="sm"
-              onClick={() => {
-                resetLedgerOcr()
-                setOcrOpen(true)
-              }}
-            />
-            <Button
-              variant="outline"
-              weight="bold"
-              icon={Tag}
-              onClick={() => setCategoryManagerOpen(true)}
-              data-ledger-category-manage
+            {/* 직접 넣는 대신 다른 방법으로 등록 (한 묶음) */}
+            <div
+              role="group"
+              aria-label="빠른 등록"
+              data-quick-register
+              className="flex h-8 divide-x divide-gray-200 overflow-hidden rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700"
             >
-              카테고리 관리
-            </Button>
-            <div ref={quickMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setQuickMenuOpen((prev) => !prev)}
-                aria-expanded={quickMenuOpen}
-                aria-haspopup="menu"
-                data-quick-register-trigger
-                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:border-blue-500/50 dark:hover:bg-blue-500/20"
-              >
-                <Plus size={13} />
-                빠른 등록
-                <ChevronDown
-                  size={13}
-                  className={`transition-transform duration-150 ${quickMenuOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-              {quickMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="빠른 등록"
-                  data-quick-register-menu
-                  className="absolute right-0 top-full z-30 mt-1.5 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-800"
-                >
-                  {[
-                    {
-                      label: '프리셋',
-                      icon: Bookmark,
-                      iconClassName: 'text-blue-500',
-                      count: ledgerPresets.length,
-                      attr: { 'data-ledger-preset-open': '' },
-                      open: () => setPresetModalOpen(true)
-                    },
-                    {
-                      label: '드롭 아이템 구매',
-                      icon: ShoppingBag,
-                      iconClassName: 'text-rose-500',
-                      attr: { 'data-item-purchase-open': '' },
-                      open: () => setItemPurchaseOpen(true)
-                    },
-                    {
-                      label: '심볼 빠른 등록',
-                      icon: TrendingUp,
-                      iconClassName: 'text-emerald-500',
-                      attr: { 'data-symbol-upgrade-open': '' },
-                      open: () => setSymbolUpgradeOpen(true)
-                    },
-                    {
-                      label: '강화 기록 빠른 등록',
-                      icon: Star,
-                      iconClassName: 'text-amber-500',
-                      attr: { 'data-quick-ledger-open': '' },
-                      open: () => setQuickLedgerOpen(true)
-                    }
-                  ].map((item) => {
-                    const MenuIcon = item.icon
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        role="menuitem"
-                        {...item.attr}
-                        onClick={() => {
-                          setQuickMenuOpen(false)
-                          item.open()
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-semibold text-gray-700 transition hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700/60"
-                      >
-                        <MenuIcon size={14} className={`shrink-0 ${item.iconClassName}`} />
-                        <span className="flex-1">{item.label}</span>
-                        {item.count !== undefined && item.count > 0 && (
-                          <span className="rounded-full bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-bold text-blue-600 tabular-nums dark:text-blue-300">
-                            {item.count}
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
+              {[
+                {
+                  label: '스샷 입력',
+                  icon: Camera,
+                  iconClassName: 'text-indigo-500 dark:text-indigo-400',
+                  attr: { 'data-ledger-ocr-open': '' },
+                  open: () => {
+                    resetLedgerOcr()
+                    setOcrOpen(true)
+                  }
+                },
+                {
+                  label: '프리셋',
+                  icon: Bookmark,
+                  iconClassName: 'text-blue-500 dark:text-blue-400',
+                  count: ledgerPresets.length,
+                  attr: { 'data-ledger-preset-open': '' },
+                  open: () => setPresetModalOpen(true)
+                },
+                {
+                  label: '드롭 아이템 구매',
+                  icon: ShoppingBag,
+                  iconClassName: 'text-rose-500 dark:text-rose-400',
+                  attr: { 'data-item-purchase-open': '' },
+                  open: () => setItemPurchaseOpen(true)
+                },
+                {
+                  label: '심볼',
+                  icon: TrendingUp,
+                  iconClassName: 'text-emerald-500 dark:text-emerald-400',
+                  attr: { 'data-symbol-upgrade-open': '' },
+                  open: () => setSymbolUpgradeOpen(true)
+                },
+                {
+                  label: '강화 기록',
+                  icon: Star,
+                  iconClassName: 'text-amber-500 dark:text-amber-400',
+                  attr: { 'data-quick-ledger-open': '' },
+                  open: () => setQuickLedgerOpen(true)
+                }
+              ].map((item) => {
+                const ItemIcon = item.icon
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    {...item.attr}
+                    aria-haspopup="dialog"
+                    onClick={item.open}
+                    className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus-visible:bg-gray-100 focus-visible:outline-none dark:text-gray-300 dark:hover:bg-gray-700/70 dark:hover:text-white dark:focus-visible:bg-gray-700/70"
+                  >
+                    <ItemIcon size={13} className={`shrink-0 ${item.iconClassName}`} />
+                    {item.label}
+                    {item.count !== undefined && item.count > 0 && (
+                      <span className="text-[11px] font-bold text-blue-600 tabular-nums dark:text-blue-300">
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-x-2 gap-y-5 items-end">
-          {/* 날짜 */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">날짜</label>
-            <input
-              type="date"
-              value={newDate}
-              onChange={(e) => setNewDate(e.target.value)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm w-36 dark:bg-gray-700 dark:text-gray-100"
-            />
-          </div>
-
-          {/* 구분 */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">구분</label>
-            <select
-              value={newType}
-              onChange={(e) => handleTypeChange(e.target.value as 'income' | 'expense')}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm dark:bg-gray-700 dark:text-gray-100"
-            >
-              <option value="income">수입</option>
-              <option value="expense">지출</option>
-            </select>
-          </div>
-
-          {/* 카테고리 (수입/지출별 분리, 만든 카테고리 포함) */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">카테고리</label>
-            <select
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value as LedgerCategory)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm dark:bg-gray-700 dark:text-gray-100"
-            >
-              {currentCategories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* 캐릭터 (수입 + 지출 모두) */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500">캐릭터</label>
-            <select
-              value={selectedCharacterId}
-              onChange={(e) => setNewCharacterId(e.target.value)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm min-w-[7rem] dark:bg-gray-700 dark:text-gray-100"
-            >
-              {characters.length === 0 && <option value="">캐릭터 없음</option>}
-              {characters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* 솔 에르다 조각 판매 · 구매: 개수로 넣을지 총액으로 넣을지 */}
-          {isFragmentCategory && (
+        {/* 윗줄은 구분 · 날짜 | 캐릭터 · 메모, 아랫줄은 카테고리 | 금액 — 좌우 경계를 맞춘다 */}
+        <div className="grid grid-cols-[minmax(0,4fr)_minmax(0,5fr)] gap-4">
+          <div className="grid grid-cols-2 gap-2">
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-gray-500">입력 방식</label>
+              <span className="text-xs text-gray-500 dark:text-gray-400">구분</span>
               <div
                 role="radiogroup"
-                aria-label="입력 방식"
-                className="flex rounded-lg border border-gray-300 p-0.5 dark:border-gray-600"
+                aria-label="구분"
+                onKeyDown={moveRadioByArrow}
+                className="flex h-[42px] rounded-xl bg-gray-100 p-1 dark:bg-gray-900/60"
               >
                 {(
                   [
-                    ['quantity', '개수'],
-                    ['total', '총액']
+                    ['income', '수입', 'bg-emerald-600 text-white shadow-sm'],
+                    ['expense', '지출', 'bg-rose-600 text-white shadow-sm']
                   ] as const
-                ).map(([mode, label]) => (
+                ).map(([type, label, activeClassName]) => (
                   <button
-                    key={mode}
+                    key={type}
                     type="button"
                     role="radio"
-                    aria-checked={newSaleMode === mode}
-                    data-sale-mode={mode}
-                    onClick={() => setNewSaleMode(mode)}
-                    className={`rounded-md px-2.5 py-1 text-sm transition ${
-                      newSaleMode === mode
-                        ? 'bg-blue-600 font-semibold text-white'
-                        : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
+                    aria-checked={newType === type}
+                    tabIndex={newType === type ? 0 : -1}
+                    data-ledger-type={type}
+                    onClick={() => {
+                      if (newType !== type) handleTypeChange(type)
+                    }}
+                    className={`flex-1 cursor-pointer rounded-lg px-2 text-sm font-bold transition ${
+                      newType === type
+                        ? activeClassName
+                        : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100'
                     }`}
                   >
                     {label}
@@ -1253,143 +1391,271 @@ export default function Ledger(): React.JSX.Element {
                 ))}
               </div>
             </div>
-          )}
+            <label className="flex min-w-0 flex-col gap-1 text-xs text-gray-500 dark:text-gray-400">
+              날짜
+              <input
+                type="date"
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                className={`${ENTRY_TOP_FIELD} px-2.5`}
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-xs text-gray-500 dark:text-gray-400">캐릭터</span>
+              <CharacterSelect
+                characters={characters}
+                selectedId={selectedCharacterId}
+                onChange={setNewCharacterId}
+                size="sm"
+                align="left"
+                widthClassName="w-full"
+              />
+            </div>
+            <label className="flex min-w-0 flex-col gap-1 text-xs text-gray-500 dark:text-gray-400">
+              메모
+              <input
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                className={`${ENTRY_TOP_FIELD} px-3`}
+                placeholder="메모 (선택)"
+              />
+            </label>
+          </div>
 
-          {isQuantityEntry ? (
-            // 개수 × 개당 가격, 그 오른쪽에 개당 가격을 사냥 기록 시세로 등록할지 체크
-            <div className="relative flex items-end gap-2">
-              <div className="flex flex-col gap-1">
-                <label className="text-xs text-gray-500">개수</label>
-                <div className="relative w-24">
+          {/* 카테고리 (수입/지출별 분리, 만든 카테고리 포함) */}
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+              카테고리
+              <button
+                type="button"
+                onClick={() => setCategoryManagerOpen(true)}
+                aria-haspopup="dialog"
+                data-ledger-category-manage
+                className="inline-flex cursor-pointer items-center gap-1 rounded transition hover:text-gray-900 dark:hover:text-white"
+              >
+                <Tag size={11} />
+                카테고리 관리
+              </button>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="카테고리"
+              onKeyDown={moveRadioByArrow}
+              className="flex flex-wrap gap-1.5"
+            >
+              {currentCategories.map((category) => {
+                const active = newCategory === category
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={active ? 0 : -1}
+                    data-ledger-category={category}
+                    onClick={() => setNewCategory(category as LedgerCategory)}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition ${
+                      active
+                        ? newType === 'income'
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-500/70 dark:bg-emerald-500/15 dark:text-emerald-200'
+                          : 'border-rose-500 bg-rose-50 text-rose-700 dark:border-rose-500/70 dark:bg-rose-500/15 dark:text-rose-200'
+                        : 'border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:border-gray-600 dark:hover:bg-gray-700/50'
+                    }`}
+                  >
+                    {getCategoryIcon(category, newType, ledgerCategories)}
+                    {category}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* 금액 · 추가 */}
+          <div
+            className={`flex min-h-[166px] flex-col rounded-xl border p-3 transition-colors ${
+              newType === 'income'
+                ? 'border-emerald-200/80 bg-emerald-50/50 dark:border-emerald-800/50 dark:bg-emerald-950/20'
+                : 'border-rose-200/80 bg-rose-50/50 dark:border-rose-800/50 dark:bg-rose-950/20'
+            }`}
+          >
+            <div className="flex min-h-7 items-center gap-2">
+              <span className="whitespace-nowrap text-xs font-semibold text-gray-600 dark:text-gray-300">
+                {isAuctionSale ? '판매 금액' : '금액'}
+              </span>
+              {isQuantityEntry && saleFeeRate !== undefined && enteredAmount > 0 && (
+                <span
+                  data-sale-total
+                  className="truncate text-xs text-gray-500 tabular-nums dark:text-gray-400"
+                >
+                  {formatMeso(enteredAmount)}
+                </span>
+              )}
+              {/* 솔 에르다 조각 판매 · 구매: 개수로 넣을지 총액으로 넣을지 */}
+              {isFragmentCategory && (
+                <div className="ml-auto flex shrink-0 items-center gap-2.5">
+                  {isQuantityEntry && (
+                    <label className="flex cursor-pointer items-center gap-1 whitespace-nowrap text-[11px] text-gray-500 dark:text-gray-400">
+                      <input
+                        type="checkbox"
+                        data-register-sol-erda-price
+                        checked={newRegisterPrice}
+                        onChange={(e) => setNewRegisterPrice(e.target.checked)}
+                        className="h-3 w-3 accent-blue-600"
+                      />
+                      사냥 기록 시세로 등록
+                    </label>
+                  )}
+                  <div
+                    role="radiogroup"
+                    aria-label="입력 방식"
+                    onKeyDown={moveRadioByArrow}
+                    className="flex rounded-lg bg-gray-200/70 p-0.5 dark:bg-gray-900/60"
+                  >
+                    {(
+                      [
+                        ['quantity', '개수'],
+                        ['total', '총액']
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={newSaleMode === mode}
+                        tabIndex={newSaleMode === mode ? 0 : -1}
+                        data-sale-mode={mode}
+                        onClick={() => setNewSaleMode(mode)}
+                        className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                          newSaleMode === mode
+                            ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-600 dark:text-white'
+                            : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {isQuantityEntry ? (
+              // 개수 × 개당 가격
+              <div className="mt-1.5 flex items-center gap-2">
+                <div className="relative w-28 shrink-0">
                   <input
                     data-sale-quantity
+                    aria-label="개수"
                     value={newQuantity}
                     onChange={(e) => setNewQuantity(formatMesoInput(e.target.value))}
                     inputMode="numeric"
-                    className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 pr-7 text-sm w-24 dark:bg-gray-700 dark:text-gray-100"
+                    className={`${ENTRY_AMOUNT_FIELD} pl-3 pr-8 text-lg`}
                     placeholder="0"
                   />
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
                     개
                   </span>
                 </div>
-              </div>
-              <span className="pb-2 text-sm text-gray-400">×</span>
-              <div className="flex flex-col gap-1">
-                <label className="text-xs text-gray-500">개당 가격</label>
-                <div className="relative w-36">
+                <span className="text-sm text-gray-400">×</span>
+                <div className="relative min-w-0 flex-1">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                    개당
+                  </span>
                   <input
                     data-sale-unit-price
+                    aria-label="개당 가격"
                     value={newUnitPrice}
                     onChange={(e) => setNewUnitPrice(formatMesoInput(e.target.value))}
                     inputMode="numeric"
-                    className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 pr-10 text-sm w-36 dark:bg-gray-700 dark:text-gray-100"
+                    className={`${ENTRY_AMOUNT_FIELD} pl-11 pr-11 text-right text-lg`}
                     placeholder="0"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
                     메소
                   </span>
                   <KoreanAmountHint value={newUnitPrice} />
                 </div>
               </div>
-              <label className="flex cursor-pointer items-center gap-1 whitespace-nowrap pb-2 text-[11px] text-gray-500 dark:text-gray-400">
+            ) : (
+              <div className="relative mt-1.5">
+                <span
+                  className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold ${
+                    newType === 'income'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {newType === 'income' ? '+' : '-'}
+                </span>
                 <input
-                  type="checkbox"
-                  data-register-sol-erda-price
-                  checked={newRegisterPrice}
-                  onChange={(e) => setNewRegisterPrice(e.target.checked)}
-                  className="h-3 w-3 accent-blue-600"
-                />
-                사냥 기록 시세로 등록
-              </label>
-            </div>
-          ) : (
-            /* 금액 — 천억까지 잘리지 않게 넉넉하게 */
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-gray-500">
-                {saleFeeRate === undefined ? '금액' : '판매 금액'}
-              </label>
-              <div className="relative w-44">
-                <input
+                  aria-label={isAuctionSale ? '판매 금액' : '금액'}
                   value={newAmount}
                   onChange={(e) => setNewAmount(formatMesoInput(e.target.value))}
                   inputMode="numeric"
-                  className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 pr-10 text-sm w-44 dark:bg-gray-700 dark:text-gray-100"
+                  className={`${ENTRY_AMOUNT_FIELD} pl-10 pr-14 text-right text-xl`}
                   placeholder="0"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">
+                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-gray-400">
                   메소
                 </span>
                 <KoreanAmountHint value={newAmount} />
               </div>
-            </div>
-          )}
-        </div>
+            )}
 
-        <div className="flex gap-x-2 items-end mt-5">
-          {/* 메모 */}
-          <div className="flex flex-col gap-1 w-2/3 min-w-40">
-            <label className="text-xs text-gray-500">메모</label>
-            <input
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm dark:bg-gray-700 dark:text-gray-100"
-              placeholder="메모 (선택)"
-            />
-          </div>
-
-          {/* 경매장 수수료 (아이템 판매·솔 에르다 조각 판매 수입) */}
-          {isAuctionSale && (
-            <div className="flex flex-col gap-1 shrink-0">
-              <label className="text-xs text-gray-500">경매장 수수료</label>
-              <select
-                value={newSaleFee}
-                onChange={(e) => setNewSaleFee(e.target.value as SaleFeeOption)}
-                className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1.5 text-sm dark:bg-gray-700 dark:text-gray-100"
-              >
-                {SALE_FEE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* 기록될 금액: 수수료를 떼면 실수령액, 개수 단위 입력은 수수료 없이도 합계를 보여 준다 */}
-          {(saleFeeRate !== undefined || isQuantityEntry) && (
-            <div className="flex flex-col gap-1 flex-1 min-w-32">
-              <label className="flex items-baseline gap-1.5 text-xs text-gray-500">
-                {saleFeeRate === undefined ? '합계' : '실수령액'}
-                {isQuantityEntry && saleFeeRate !== undefined && enteredAmount > 0 && (
-                  <span data-sale-total className="text-[11px] text-gray-400 tabular-nums">
-                    판매 {formatMeso(enteredAmount)}
+            {/* 경매장 수수료 · 기록될 금액 (수수료를 떼면 실수령액, 개수 입력은 수수료 없이도 합계) */}
+            <div className="mt-auto flex items-center gap-3 pt-5">
+              {isAuctionSale && (
+                <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
+                  수수료
+                  <select
+                    aria-label="경매장 수수료"
+                    value={newSaleFee}
+                    onChange={(e) => setNewSaleFee(e.target.value as SaleFeeOption)}
+                    className="h-8 cursor-pointer rounded-lg border border-gray-300 bg-white px-1.5 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                  >
+                    {SALE_FEE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {(saleFeeRate !== undefined || isQuantityEntry) && (
+                <p className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
+                    {saleFeeRate === undefined ? '합계' : '실수령액'}
                   </span>
-                )}
-              </label>
-              <p
-                data-sale-net
-                className={`border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 text-sm font-semibold tabular-nums truncate bg-gray-50 dark:bg-gray-700/50 ${
-                  newType === 'income'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-                }`}
-                title={recordedAmount > 0 ? `${recordedAmount.toLocaleString()} 메소` : undefined}
-              >
-                {recordedAmount > 0 ? formatMeso(recordedAmount) : '-'}
-              </p>
+                  <span
+                    data-sale-net
+                    className={`truncate text-base font-bold tabular-nums ${
+                      newType === 'income'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                    title={
+                      recordedAmount > 0 ? `${recordedAmount.toLocaleString()} 메소` : undefined
+                    }
+                  >
+                    {recordedAmount > 0 ? formatMeso(recordedAmount) : '-'}
+                  </span>
+                </p>
+              )}
+              <div className="ml-auto shrink-0">
+                <Button
+                  size="lg"
+                  weight="bold"
+                  icon={Plus}
+                  onClick={handleAdd}
+                  disabled={isQuantityEntry ? !(recordedAmount > 0) : !newAmount}
+                >
+                  추가
+                </Button>
+              </div>
             </div>
-          )}
-
-          <Button
-            weight="medium"
-            icon={Plus}
-            onClick={handleAdd}
-            disabled={isQuantityEntry ? !(recordedAmount > 0) : !newAmount}
-            className="ml-auto shrink-0 whitespace-nowrap"
-          >
-            추가
-          </Button>
+          </div>
         </div>
       </div>
 
@@ -1418,7 +1684,14 @@ export default function Ledger(): React.JSX.Element {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <FilterTabs
+              size="sm"
+              options={GROUPING_OPTIONS}
+              value={grouping}
+              onChange={changeGrouping}
+              aria-label="가계부 내역 묶기"
+            />
             <CharacterSelect
               characters={characters}
               selectedId={filterCharacterId}
@@ -1451,6 +1724,54 @@ export default function Ledger(): React.JSX.Element {
             <BookOpen size={28} className="mx-auto mb-2 opacity-50" />
             <p className="text-sm">해당 조건의 기록이 없습니다.</p>
           </div>
+        ) : grouping === 'character' ? (
+          <div className="space-y-3" data-ledger-character-groups>
+            {characterGroups.map((group) => {
+              const character = allCharacters.find((c) => c.id === group.characterId)
+              const groupKey = `${displayMonth}:${group.characterId}`
+              const open = !closedGroups.has(groupKey)
+              const showAll = fullListGroups.has(groupKey)
+              return (
+                <DropCharacterGroup
+                  key={groupKey}
+                  surface="card"
+                  characterName={
+                    character?.name ?? (group.characterId ? '알 수 없는 캐릭터' : '캐릭터 미지정')
+                  }
+                  avatarUrl={character?.avatarUrl}
+                  worldName={
+                    group.characterId
+                      ? resolve(group.characterId, group.entries[0].worldName)
+                      : undefined
+                  }
+                  summary={
+                    <span
+                      className={`truncate text-sm font-bold tabular-nums ${
+                        group.net >= 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {group.net >= 0 ? '+' : '-'}
+                      {formatMeso(Math.abs(group.net))}
+                    </span>
+                  }
+                  rowCount={group.entries.length}
+                  renderRows={(limit) =>
+                    group.entries
+                      .slice(0, limit)
+                      .map((entry) => <li key={entry.id}>{renderEntryRow(entry, 'character')}</li>)
+                  }
+                  open={open}
+                  onToggle={() => setClosedGroups((current) => toggledSet(current, groupKey))}
+                  showAll={showAll}
+                  onToggleShowAll={() =>
+                    setFullListGroups((current) => toggledSet(current, groupKey))
+                  }
+                />
+              )
+            })}
+          </div>
         ) : (
           <div className="space-y-3">
             {groupedTimeline.map((group) => (
@@ -1480,122 +1801,7 @@ export default function Ledger(): React.JSX.Element {
 
                 {/* 내역 리스트 */}
                 <div className="divide-y divide-gray-100 dark:divide-gray-700">
-                  {group.entries.map((entry) => {
-                    const normalizedCat = normalizeCategory(entry.category, entry.type) as string
-                    const characterName = allCharacters.find(
-                      (c) => c.id === entry.characterId
-                    )?.name
-                    // 기록 당시 월드 (없으면 캐릭터의 지금 월드)
-                    const entryWorld = resolve(entry.characterId, entry.worldName)
-                    const isLinked = linkedLedgerEntryIds.has(entry.id)
-                    const timeStr = toTimeInputValue(entry.date)
-
-                    return (
-                      <div
-                        key={entry.id}
-                        className={`px-4 py-3 flex items-center gap-3 hover:bg-gray-50/70 dark:hover:bg-gray-700/30 transition ${
-                          freshEntryIds.has(entry.id) ? 'animate-row-enter' : ''
-                        }`}
-                      >
-                        {/* 카테고리 아이콘 뱃지 */}
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
-                            entry.type === 'income'
-                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200/60 dark:border-emerald-800/40'
-                              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200/60 dark:border-rose-800/40'
-                          }`}
-                        >
-                          {getCategoryIcon(normalizedCat, entry.type, ledgerCategories)}
-                        </div>
-
-                        {/* 내용 & 메타 태그 */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5 truncate">
-                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">
-                              {entry.description || normalizedCat}
-                            </p>
-                            {isLinked && (
-                              <span className="text-[9px] font-medium text-purple-600 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800/70 px-1.5 py-0.5 rounded shrink-0">
-                                사냥 연동
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 text-xs text-gray-400 dark:text-gray-400">
-                            <span className="tabular-nums text-[11px] text-gray-400">
-                              {timeStr}
-                            </span>
-                            <span>·</span>
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
-                              {normalizedCat}
-                            </span>
-                            {entry.salePrice !== undefined && entry.feeRate !== undefined && (
-                              <>
-                                <span>·</span>
-                                <span
-                                  className="tabular-nums text-[11px] text-gray-500 dark:text-gray-400 shrink-0"
-                                  title={`경매장 판매 ${entry.salePrice.toLocaleString()} 메소`}
-                                >
-                                  판매 {formatMeso(entry.salePrice)} · 수수료{' '}
-                                  {Math.round(entry.feeRate * 100)}%
-                                </span>
-                              </>
-                            )}
-                            {entry.quantity !== undefined && entry.unitPrice !== undefined && (
-                              <>
-                                <span>·</span>
-                                <span
-                                  data-ledger-quantity
-                                  className="tabular-nums text-[11px] text-gray-500 dark:text-gray-400 shrink-0"
-                                  title={`개당 ${entry.unitPrice.toLocaleString()} 메소`}
-                                >
-                                  {entry.quantity.toLocaleString()}개 × 개당{' '}
-                                  {formatMeso(entry.unitPrice)}
-                                </span>
-                              </>
-                            )}
-                            {characterName && (
-                              <CharacterWorldTag name={characterName} worldName={entryWorld} />
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 금액 & 삭제 액션 */}
-                        <div className="flex items-center gap-2 shrink-0 ml-2">
-                          <div className="text-right shrink-0">
-                            <p
-                              className={`text-sm font-bold tabular-nums ${
-                                entry.type === 'income'
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {entry.type === 'income' ? '+' : '-'}
-                              {formatMeso(entry.amount)}
-                            </p>
-                            <p className="text-[10px] text-gray-400 dark:text-gray-500 tabular-nums">
-                              {entry.type === 'income' ? '+' : '-'}
-                              {entry.amount.toLocaleString()} 메소
-                            </p>
-                          </div>
-
-                          {/* 편집·삭제 (사냥 연동 항목도 같은 모양) */}
-                          <RowActions
-                            editLabel="내역 편집"
-                            editTitle={
-                              isLinked
-                                ? '사냥 기록 편집 (가계부 항목도 함께 바뀝니다)'
-                                : '내역 편집'
-                            }
-                            onEdit={() => startEdit(entry)}
-                            confirmingDelete={deleteConfirmId === entry.id}
-                            onRequestDelete={() => setDeleteConfirmId(entry.id)}
-                            onConfirmDelete={() => void handleRemoveEntry(entry)}
-                            onCancelDelete={() => setDeleteConfirmId(null)}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })}
+                  {group.entries.map((entry) => renderEntryRow(entry, 'date'))}
                 </div>
               </div>
             ))}
@@ -1607,14 +1813,20 @@ export default function Ledger(): React.JSX.Element {
         <LedgerEntryEditModal
           entry={editingEntry}
           characters={allCharacters}
-          onClose={() => setEditingEntry(null)}
+          onClose={() => {
+            setEditedEntryId(editingEntry.id)
+            setEditingEntry(null)
+          }}
         />
       )}
       {editingSession && (
         <PotionSessionEditModal
           entry={editingSession}
           characters={allCharacters}
-          onClose={() => setEditingSession(null)}
+          onClose={() => {
+            setEditedEntryId(editingSession.ledgerEntryId ?? null)
+            setEditingSession(null)
+          }}
         />
       )}
       {presetModalOpen && (
@@ -1705,19 +1917,17 @@ export default function Ledger(): React.JSX.Element {
           target: (
             <>
               {characters.length > 0 && (
-                <select
-                  value={selectedCharacterId}
-                  onChange={(e) => setNewCharacterId(e.target.value)}
-                  aria-label="추가할 캐릭터"
-                  data-ocr-bulk-character
-                  className="max-w-[200px] min-w-0 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-800 focus:ring-2 focus:ring-blue-400 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-                >
-                  {characters.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <div role="group" aria-label="추가할 캐릭터" data-ocr-bulk-character>
+                  <CharacterSelect
+                    characters={characters}
+                    selectedId={selectedCharacterId}
+                    onChange={setNewCharacterId}
+                    size="sm"
+                    align="left"
+                    widthClassName="w-48"
+                    floating
+                  />
+                </div>
               )}
               {ocrDraft && hasAuctionSaleRow(ocrDraft.rows, newType) && (
                 <label className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300">

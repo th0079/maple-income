@@ -1754,11 +1754,11 @@ async function runCapture() {
     // ════════════════════════════════════════════════════════════════
     await clickNav('가계부')
     await sleep(600)
+    await js(`document.querySelector('[data-ledger-category-charts-toggle][aria-expanded="false"]')?.click()`)
+    await sleep(400)
     await shotFit('p04-ledger-main', { maxSnapHeight: 1020 })
 
     // 04-1. 강화 기록 불러오기 모달 (API 연동 지출 자동 합산)
-    await js(`document.querySelector('[data-quick-register-trigger]')?.click()`)
-    await sleep(250)
     await js(`document.querySelector('[data-quick-ledger-open]')?.click()`)
     await sleep(1200)
     await shotFit('p04-ledger-quick-enhance', { modal: true })

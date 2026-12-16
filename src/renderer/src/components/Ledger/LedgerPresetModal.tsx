@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Bookmark, Check, Minus, Plus, X } from 'lucide-react'
 import type { Character, LedgerCategory, LedgerPreset } from '@shared/types'
+import CharacterFace from '../Common/CharacterFace'
+import CharacterSelect from '../Common/CharacterSelect'
 import { useLedgerStore } from '../../stores/ledgerStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { notifySuccess } from '../../stores/noticeStore'
@@ -38,7 +40,7 @@ const INPUT_CLASS =
   'w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100'
 
 /**
- * 가계부 자주 쓰는 내역 프리셋 모달 (`[빠른 등록 ▾] > 프리셋`).
+ * 가계부 자주 쓰는 내역 프리셋 모달 (새 항목 추가 칸의 [프리셋]).
  * 프리셋 저장·수정·삭제와 원클릭(금액 현장 수정 가능) 가계부 등록을 한 창에서 처리한다.
  */
 export default function LedgerPresetModal({
@@ -86,8 +88,8 @@ export default function LedgerPresetModal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [deletingId, formMode, onClose])
 
-  const characterNameById = useMemo(
-    () => new Map(characters.map((character) => [character.id, character.name])),
+  const characterById = useMemo(
+    () => new Map(characters.map((character) => [character.id, character])),
     [characters]
   )
 
@@ -204,7 +206,7 @@ export default function LedgerPresetModal({
     const totalAmount = quantity !== null ? resolveLedgerPresetTotalAmount(unitAmount, quantity) : 0
     if (busy || quantity === null || totalAmount <= 0 || !entryDate) return
     const resolvedCharacterId =
-      preset.characterId && characterNameById.has(preset.characterId)
+      preset.characterId && characterById.has(preset.characterId)
         ? preset.characterId
         : entryCharacterId || undefined
     const saleFee = quantity > 1 ? { quantity, unitPrice: unitAmount } : undefined
@@ -305,7 +307,7 @@ export default function LedgerPresetModal({
                 type="date"
                 value={entryDate}
                 onChange={(e) => setEntryDate(e.target.value)}
-                className={INPUT_CLASS}
+                className={cx(INPUT_CLASS, 'h-[42px]')}
                 data-ledger-preset-date
               />
             </div>
@@ -313,19 +315,18 @@ export default function LedgerPresetModal({
               <label className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
                 등록 캐릭터
               </label>
-              <select
-                value={entryCharacterId}
-                onChange={(e) => setEntryCharacterId(e.target.value)}
-                className={INPUT_CLASS}
-                data-ledger-preset-character
-              >
-                <option value="">캐릭터 미선택</option>
-                {characters.map((character) => (
-                  <option key={character.id} value={character.id}>
-                    {character.name}
-                  </option>
-                ))}
-              </select>
+              <div data-ledger-preset-character>
+                <CharacterSelect
+                  characters={characters}
+                  selectedId={entryCharacterId}
+                  onChange={setEntryCharacterId}
+                  extraOptions={[{ id: '', label: '캐릭터 미선택' }]}
+                  size="sm"
+                  align="left"
+                  widthClassName="w-full"
+                  floating
+                />
+              </div>
             </div>
           </div>
 
@@ -372,7 +373,7 @@ export default function LedgerPresetModal({
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value as LedgerCategory)}
-                    className={INPUT_CLASS}
+                    className={cx(INPUT_CLASS, 'h-[42px]')}
                     data-ledger-preset-form-category
                   >
                     {formTypeCategories.map((category) => (
@@ -393,7 +394,7 @@ export default function LedgerPresetModal({
                       onChange={(e) => setFormAmount(formatMesoInput(e.target.value))}
                       inputMode="numeric"
                       placeholder="0"
-                      className={cx(INPUT_CLASS, 'pr-11')}
+                      className={cx(INPUT_CLASS, 'h-[42px] pr-11')}
                       data-ledger-preset-form-amount
                     />
                     <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-gray-400">
@@ -407,19 +408,18 @@ export default function LedgerPresetModal({
                   <label className="text-[11px] text-gray-500 dark:text-gray-400">
                     고정 캐릭터 (선택)
                   </label>
-                  <select
-                    value={formCharacterId}
-                    onChange={(e) => setFormCharacterId(e.target.value)}
-                    className={INPUT_CLASS}
-                    data-ledger-preset-form-character
-                  >
-                    <option value="">등록 시 선택한 캐릭터</option>
-                    {characters.map((character) => (
-                      <option key={character.id} value={character.id}>
-                        {character.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div data-ledger-preset-form-character>
+                    <CharacterSelect
+                      characters={characters}
+                      selectedId={formCharacterId}
+                      onChange={setFormCharacterId}
+                      extraOptions={[{ id: '', label: '등록 시 선택한 캐릭터' }]}
+                      size="sm"
+                      align="left"
+                      widthClassName="w-full"
+                      floating
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -468,8 +468,8 @@ export default function LedgerPresetModal({
                   parsedQuantity !== null
                     ? resolveLedgerPresetTotalAmount(unitAmount, parsedQuantity)
                     : 0
-                const presetCharName = preset.characterId
-                  ? characterNameById.get(preset.characterId)
+                const presetCharacter = preset.characterId
+                  ? characterById.get(preset.characterId)
                   : undefined
                 const dotColor = ledgerCategoryColor(preset.type, preset.category, customCategories)
 
@@ -535,11 +535,23 @@ export default function LedgerPresetModal({
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
-                            {preset.category}
-                            {presetCharName ? ` · ${presetCharName}` : ''}
-                            {preset.description ? ` · ${preset.description}` : ''}
-                          </p>
+                          <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+                            <span className="shrink-0">{preset.category}</span>
+                            {presetCharacter && (
+                              <>
+                                <span>·</span>
+                                <CharacterFace
+                                  avatarUrl={presetCharacter.avatarUrl}
+                                  iconSize={11}
+                                  className="h-5 w-5 rounded-md"
+                                />
+                                <span className="max-w-32 truncate">{presetCharacter.name}</span>
+                              </>
+                            )}
+                            {preset.description && (
+                              <span className="min-w-0 truncate">· {preset.description}</span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="relative w-40 shrink-0">
