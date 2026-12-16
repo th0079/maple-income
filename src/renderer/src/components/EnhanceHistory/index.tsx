@@ -405,12 +405,10 @@ export default function EnhanceHistory(): React.JSX.Element {
           value: name,
           label: name,
           image: <HistoryCharacterFace characterName={name} />,
-          detail: worldName && (
-            <>
-              <WorldIcon worldName={worldName} size={12} />
-              {worldName}
-            </>
-          )
+          mark: worldName && (
+            <WorldIcon worldName={worldName} size={13} className="mr-1 inline-block align-[-2px]" />
+          ),
+          detail: worldName
         }
       })
     ]
@@ -746,7 +744,7 @@ export default function EnhanceHistory(): React.JSX.Element {
                 options={characterFilterOptions}
                 value={selectedCharacter}
                 onChange={setSelectedCharacter}
-                widthClassName="w-40"
+                widthClassName="w-44"
               />
               <HistoryFilterSelect
                 label="아이템"

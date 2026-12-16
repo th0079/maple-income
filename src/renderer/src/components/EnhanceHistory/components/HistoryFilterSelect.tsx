@@ -131,7 +131,10 @@ export default function HistoryFilterSelect({
         )}
       >
         <OptionImage>{selected.image}</OptionImage>
-        <span className="min-w-0 flex-1 truncate text-left font-semibold">{selected.label}</span>
+        <span className="min-w-0 flex-1 truncate text-left font-semibold">
+          {selected.mark}
+          {selected.label}
+        </span>
         <ChevronDown
           size={14}
           className={cx('shrink-0 text-gray-400 transition-transform', open && 'rotate-180')}
@@ -198,7 +201,10 @@ export default function HistoryFilterSelect({
                   )}
                 >
                   <OptionImage>{option.image}</OptionImage>
-                  <span className="min-w-0 flex-1 truncate font-semibold">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold">
+                    {option.mark}
+                    {option.label}
+                  </span>
                   {option.detail && (
                     <span className="flex shrink-0 items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
                       {option.detail}
