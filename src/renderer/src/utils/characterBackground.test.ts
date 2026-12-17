@@ -1,31 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatCssUrl,
+  CHARACTER_BODIES,
   getCharacterBackgroundImageUrl,
+  getCharacterBackgroundStyle,
   normalizeJobName
 } from './characterBackground'
 
 describe('characterBackground', () => {
-  describe('formatCssUrl', () => {
-    it('기본 URL을 url("...") 형식으로 감싼다', () => {
-      expect(formatCssUrl('/assets/hero.webp')).toBe('url("/assets/hero.webp")')
-    })
-
-    it('괄호 및 한글이 포함된 아크메이지 불독/썬콜 URL도 안전하게 감싼다', () => {
-      expect(formatCssUrl('/assets/캐릭터배경/아크메이지(불,독).webp')).toBe(
-        'url("/assets/캐릭터배경/아크메이지(불,독).webp")'
-      )
-      expect(formatCssUrl('/assets/캐릭터배경/아크메이지(썬,콜).webp')).toBe(
-        'url("/assets/캐릭터배경/아크메이지(썬,콜).webp")'
-      )
-    })
-
-    it('큰따옴표나 역슬래시가 포함된 경우 이스케이프한다', () => {
-      expect(formatCssUrl('/assets/test"image.webp')).toBe('url("/assets/test\\"image.webp")')
-      expect(formatCssUrl('/assets/test\\image.webp')).toBe('url("/assets/test\\\\image.webp")')
-    })
-  })
-
   describe('normalizeJobName', () => {
     it('공백을 제거하고 소문자로 변환한다', () => {
       expect(normalizeJobName('아크메이지(불, 독)')).toBe('아크메이지(불,독)')
@@ -155,6 +136,51 @@ describe('characterBackground', () => {
       expect(cm).toBeTruthy()
       expect(cs).toBeTruthy()
       expect(cm).toBe(cs)
+    })
+  })
+
+  describe('getCharacterBackgroundStyle', () => {
+    it('등록된 모든 그림에 몸 위치가 있고, 없는 그림의 몸 위치는 남아 있지 않다', () => {
+      const files = Object.keys(import.meta.glob('../assets/캐릭터배경/*.webp')).map((path) =>
+        path
+          .split('/')
+          .pop()!
+          .replace(/\.webp$/, '')
+      )
+      expect(Object.keys(CHARACTER_BODIES).sort()).toEqual(files.sort())
+    })
+
+    it('모든 직업의 얼굴 가로 위치와 머리끝·발끝이 같은 자리에 온다', () => {
+      for (const [name, body] of Object.entries(CHARACTER_BODIES)) {
+        const style = getCharacterBackgroundStyle(name)
+        expect([style.left, style.top]).toEqual(['70%', '4%'])
+        expect(style.transform).toBe(`translate(-${body.x}%, -${body.top}%)`)
+        // 발끝 = 머리끝 + 그림 높이 × 몸 비율
+        const feet = 4 + (parseFloat(style.height) * (body.bottom - body.top)) / 100
+        expect(feet).toBeCloseTo(97, 0)
+      }
+    })
+
+    it('몸 위치 값이 그림 안에 있고, 그림이 없는 직업은 기본 위치를 쓴다', () => {
+      for (const { x, top, bottom } of Object.values(CHARACTER_BODIES)) {
+        expect(x).toBeGreaterThan(0)
+        expect(x).toBeLessThan(100)
+        expect(top).toBeGreaterThanOrEqual(0)
+        expect(bottom).toBeLessThanOrEqual(100)
+        expect(bottom - top).toBeGreaterThan(50)
+      }
+      expect(getCharacterBackgroundStyle('존재하지않는직업')).toEqual(
+        getCharacterBackgroundStyle(null)
+      )
+    })
+
+    it('API 직업명·별칭도 파일명의 몸 위치를 쓴다', () => {
+      expect(getCharacterBackgroundStyle('캐논마스터')).toEqual(
+        getCharacterBackgroundStyle('캐논슈터')
+      )
+      expect(getCharacterBackgroundStyle('데몬슬레이어')).toEqual(
+        getCharacterBackgroundStyle('데몬 슬레이어')
+      )
     })
   })
 })
