@@ -87,9 +87,25 @@ describe('업적 정의', () => {
     const extremeAll = findAchievement('boss-extreme-all')!
     expect(extremeAll.goal).toEqual({
       kind: 'count',
-      stat: 'extremeBossKinds',
-      target: ALL_BOSSES.filter((boss) => boss.difficulty === '익스트림').length
+      stat: 'regularExtremeBossKinds',
+      target: ALL_BOSSES.filter(
+        (boss) => boss.difficulty === '익스트림' && boss.resetType !== 'seasonal'
+      ).length
     })
+  })
+
+  it('시즌 보스 익스트림은 익스트림 처치에는 세고 완전 정복에는 세지 않는다', () => {
+    const stats = collectAchievementStats({
+      ...EMPTY_SOURCES,
+      incomeHistory: [
+        {
+          crystalIncome: 0,
+          dropIncome: 0,
+          bossIncomes: [bossIncome('스우__익스트림', 1), bossIncome('힐데__익스트림', 1)]
+        }
+      ]
+    })
+    expect(stats).toMatchObject({ extremeBossKinds: 2, regularExtremeBossKinds: 1 })
   })
 
   it('모든 숫자 기록에 단위가 있고, 수집 세트 목표는 세트 크기를 넘지 않는다', () => {

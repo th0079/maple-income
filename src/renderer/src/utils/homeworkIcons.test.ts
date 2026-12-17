@@ -63,6 +63,7 @@ describe('숙제 그림', () => {
   it('일일 퀘스트는 지역 심볼, 모르는 숙제는 그림이 없다', () => {
     expect(iconOf('[일일 퀘스트] 세르니움 조사', true)).toContain('symbol-cernium')
     expect(iconOf('[일일 퀘스트] 리멘 조사', true)).toContain('symbol-arcane')
+    expect(iconOf('[일일 퀘스트] 울티마 폴리스 에르다 포착', true)).toContain('symbol-ultima-polis')
     expect(iconOf('[일일 퀘스트] 새 지역 조사', true)).toBeNull()
     expect(iconOf('새 콘텐츠', false)).toBeNull()
   })
@@ -74,6 +75,7 @@ describe('숙제 그림', () => {
     }
     expect(symbolIcon('소멸의 여로')).toContain('symbol-vanishing-journey')
     expect(symbolIcon('그랜드 어센틱심볼 : 기어드락')).toContain('symbol-geardrock')
+    expect(symbolIcon('프라임 어센틱심볼 : 울티마 폴리스')).toContain('symbol-ultima-polis')
     expect(symbolIcon('알 수 없는 심볼')).toBeNull()
   })
 })

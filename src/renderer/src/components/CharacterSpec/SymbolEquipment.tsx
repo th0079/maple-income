@@ -3,6 +3,7 @@ import { formatMeso } from '../../utils/incomeCalculator'
 import type { SymbolEquipmentResponse, SymbolEquipment as SymbolEquipmentItem } from '@shared/types'
 import { getBossImageUrl } from '../../registries/boss'
 import {
+  authenticSpectrumEffects,
   calcSymbolNextLevelMeso,
   calcSymbolRangeMeso,
   getSymbolMaxLevel,
@@ -11,6 +12,7 @@ import {
   isArcaneSymbolName,
   isAuthenticSymbolName,
   isGrandAuthenticSymbolName,
+  isPrimeAuthenticSymbolName,
   symbolRegionName
 } from '../../utils/symbolUpgradeCost'
 
@@ -55,13 +57,14 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
   const growth = symbol.symbol_growth_count
   const isMax = level >= maxLevel
   const isGrand = isGrandAuthentic(symbol)
+  const isPrime = isPrimeAuthenticSymbolName(symbol.symbol_name)
 
   const required =
     symbol.symbol_require_growth_count > 0
       ? symbol.symbol_require_growth_count
       : getSymbolRequiredGrowth(level, symbol.symbol_name)
-  const ratio = required > 0 ? Math.min(growth / required, 1) : 1
-  const canGrow = !isMax && growth >= required
+  const ratio = required > 0 ? Math.min(growth / required, 1) : isPrime ? 0 : 1
+  const canGrow = !isMax && required > 0 && growth >= required
   const reachableLevel = getSymbolReachableLevel(symbol.symbol_name, level, growth)
   const canReachMax = !isMax && reachableLevel >= maxLevel
 
@@ -89,11 +92,12 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
     Number(symbol.symbol_int) ? `INT +${Number(symbol.symbol_int).toLocaleString()}` : null,
     Number(symbol.symbol_luk) ? `LUK +${Number(symbol.symbol_luk).toLocaleString()}` : null,
     Number(symbol.symbol_hp) ? `HP +${Number(symbol.symbol_hp).toLocaleString()}` : null,
-    level >= 11 && isAuthentic ? '경험치 +10%' : null,
+    level >= 11 && isAuthentic && !isPrime ? '경험치 +10%' : null,
     isGrand && expRate !== '' && expRate !== '0' ? `경험치 +${expRate}%` : null,
     isGrand && dropRate !== '' && dropRate !== '0' ? `드롭률 +${dropRate}%` : null,
     isGrand && mesoRate !== '' && mesoRate !== '0' ? `메소 획득량 +${mesoRate}%` : null
   ].filter(Boolean) as string[]
+  const spectrumEffects = authenticSpectrumEffects([symbol])
 
   return (
     <div
@@ -124,6 +128,11 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
                 GRAND
               </span>
             ) : null}
+            {isPrime ? (
+              <span className="rounded bg-rose-100 px-1 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                PRIME
+              </span>
+            ) : null}
           </p>
         </div>
         <div className="shrink-0 text-right text-[11px] text-gray-400 dark:text-gray-500">
@@ -149,7 +158,22 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
       {effects.length > 0 ? (
         <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">{effects.join(' · ')}</p>
       ) : null}
-      {level >= 11 && isAuthentic && bossNames.length > 0 ? (
+      {spectrumEffects.length > 0 ? (
+        <div className="mt-2 rounded-lg border border-rose-100 bg-rose-50/60 px-2.5 py-1.5 text-[11px] dark:border-rose-500/20 dark:bg-rose-500/10">
+          <p className="mb-0.5 font-bold text-rose-600 dark:text-rose-400">어센틱 스펙트럼</p>
+          <dl className="divide-y divide-rose-100 dark:divide-rose-500/15">
+            {spectrumEffects.map((effect) => (
+              <div key={effect.name} className="flex items-center justify-between gap-2 py-0.5">
+                <dt className="text-gray-500 dark:text-gray-400">{effect.name}</dt>
+                <dd className="font-semibold text-slate-700 tabular-nums dark:text-gray-200">
+                  {effect.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+      {level >= 11 && isAuthentic && !isPrime && bossNames.length > 0 ? (
         <p className="mt-0.5 truncate text-[11px] text-amber-600 dark:text-amber-400">
           {bossNames.join(', ')} 데미지 +20%
         </p>
@@ -159,7 +183,8 @@ function SymbolCard({ symbol }: { symbol: SymbolEquipmentItem }): React.JSX.Elem
         <div className="mt-2">
           <div className="mb-1 flex items-center justify-between text-[11px] text-gray-400">
             <span className="tabular-nums">
-              {growth.toLocaleString()} / {required.toLocaleString()}
+              {growth.toLocaleString()}
+              {required > 0 ? ` / ${required.toLocaleString()}` : null}
             </span>
             {canReachMax ? (
               <span className="font-bold text-emerald-600 dark:text-emerald-400">만렙 가능</span>
@@ -233,13 +258,20 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
   }
 
   const arcane = data.symbol.filter((s) => isArcaneSymbolName(s.symbol_name))
-  const authentic = data.symbol.filter((s) => isAuthenticSymbolName(s.symbol_name))
+  const prime = data.symbol.filter((s) => isPrimeAuthenticSymbolName(s.symbol_name))
+  const authentic = data.symbol.filter(
+    (s) => isAuthenticSymbolName(s.symbol_name) && !isPrimeAuthenticSymbolName(s.symbol_name)
+  )
   const others = data.symbol.filter(
     (s) => !isArcaneSymbolName(s.symbol_name) && !isAuthenticSymbolName(s.symbol_name)
   )
 
   const arcaneForce = arcane.reduce((sum, s) => sum + (Number(s.symbol_force) || 0), 0)
-  const authenticForce = authentic.reduce((sum, s) => sum + (Number(s.symbol_force) || 0), 0)
+  // 프라임 어센틱심볼의 포스도 같은 어센틱포스다 (최종 능력치의 어센틱포스에 포함)
+  const authenticForce = [...authentic, ...prime].reduce(
+    (sum, s) => sum + (Number(s.symbol_force) || 0),
+    0
+  )
 
   const totalCost = data.symbol.reduce((sum, s) => sum + symbolRangeCost(s, 1, s.symbol_level), 0)
 
@@ -271,6 +303,7 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
     return acc
   }, {})
   const bossTargets = Object.keys(bossDamageByBoss)
+  const spectrumTotals = authenticSpectrumEffects(data.symbol)
 
   const effectBadges = [
     totalStr > 0 ? `STR +${totalStr.toLocaleString()}` : null,
@@ -363,11 +396,31 @@ export default function SymbolEquipment({ data }: Props): React.JSX.Element {
             <p className="text-[13px] text-gray-400">-</p>
           )}
         </div>
+        {spectrumTotals.length > 0 ? (
+          <div className="border-t border-gray-100 pt-3 md:col-span-3 dark:border-gray-700">
+            <p className="mb-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+              어센틱 스펙트럼
+            </p>
+            <dl className="grid grid-cols-3 gap-x-4 gap-y-2 md:grid-cols-6">
+              {spectrumTotals.map((effect) => (
+                <div key={effect.name}>
+                  <dt className="text-[11px] font-medium whitespace-nowrap text-gray-400 dark:text-gray-500">
+                    {effect.name}
+                  </dt>
+                  <dd className="text-[15px] font-bold text-slate-700 tabular-nums dark:text-gray-200">
+                    {effect.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ) : null}
       </div>
 
       <div className={`${CARD_CLASS} space-y-4 p-5`}>
         <SymbolGroup title="아케인심볼" dot="bg-violet-500" symbols={arcane} />
         <SymbolGroup title="어센틱심볼" dot="bg-amber-500" symbols={authentic} />
+        <SymbolGroup title="프라임 어센틱심볼" dot="bg-rose-500" symbols={prime} />
         <SymbolGroup title="기타" dot="bg-slate-400" symbols={others} />
       </div>
     </div>

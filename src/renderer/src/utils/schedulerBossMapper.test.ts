@@ -68,6 +68,8 @@ describe('schedulerBossMapper', () => {
       expect(normalizeSchedulerBossName('시즌 보스 카이')).toBe('카이')
       expect(normalizeSchedulerBossName('시즌보스 카이')).toBe('카이')
       expect(normalizeSchedulerBossName('시간의 방랑자 카이')).toBe('카이')
+      expect(normalizeSchedulerBossName('시즌 보스 힐데')).toBe('힐데')
+      expect(normalizeSchedulerBossName('단절의 집행자 힐데')).toBe('힐데')
     })
 
     it('난이도 영문 및 한글 표기를 정규화한다', () => {
@@ -81,6 +83,32 @@ describe('schedulerBossMapper', () => {
   })
 
   describe('mapSchedulerBossesToEntries', () => {
+    it('메이린과 힐데가 함께 와도 등록한 힐데 난이도만 반영한다 (2026-12-17 실제 응답 형식)', () => {
+      const season = (
+        name: string,
+        difficulty: string,
+        order: number,
+        registered = false
+      ): SchedulerBossContent => ({
+        content_name: name,
+        difficulty,
+        cycle: 'bossWeekly',
+        list_order_no: order,
+        registration_flag: String(registered),
+        complete_flag: String(registered)
+      })
+      const entries = mapSchedulerBossesToEntries([
+        season('시즌 보스 메이린', 'normal', 80),
+        season('시즌 보스 메이린', 'hard', 81),
+        season('시즌 보스 힐데', 'normal', 87),
+        season('시즌 보스 힐데', 'hard', 88),
+        season('시즌 보스 힐데', 'extreme', 89, true)
+      ])
+      expect(entries.map((entry) => [entry.bossKey, entry.clearState])).toEqual([
+        ['힐데__익스트림', 'cleared']
+      ])
+    })
+
     it('등록된 보스(registration_flag: true)만 엔트리로 변환하고 정렬한다', () => {
       const schedulerBosses: SchedulerBossContent[] = [
         {

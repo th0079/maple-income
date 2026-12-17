@@ -44,7 +44,7 @@ interface Props {
 const HISTORY_AXIS_WIDTH = 76
 /** 차트는 감싼 칸(h-[...])을 꽉 채운다 — ResponsiveContainer는 첫 렌더에 크기 -1 경고를 띄운다 */
 const CHART_SIZE = { width: '100%', height: '100%' }
-const MAX_CHARACTER_LEVEL = 300
+const MAX_CHARACTER_LEVEL = 350
 const EXP_TICKS = [0, 25, 50, 75, 100]
 
 /** 지표별 색 (경험치는 레벨이 바뀔 때마다 두 색을 번갈아 쓴다) */
@@ -206,12 +206,12 @@ export default function CharacterHistoryCharts({
   const prediction = useMemo(() => buildCharacterHistoryPrediction(points), [points])
   const [showCombatGrowth, setShowCombatGrowth] = useState(false)
 
-  // 레벨은 만렙 300을 넘지 않게, 1·5·10·50·100 단위 눈금
+  // 레벨은 만렙 350을 넘지 않게, 1·5·10·50·100 단위 눈금
   const levelAxis = useMemo(
     () =>
       buildHistoryAxis(
         points.map((item) => item.level),
-        { minStep: 1, fallback: [0, 300], ceiling: MAX_CHARACTER_LEVEL }
+        { minStep: 1, fallback: [0, MAX_CHARACTER_LEVEL], ceiling: MAX_CHARACTER_LEVEL }
       ),
     [points]
   )

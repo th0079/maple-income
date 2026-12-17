@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { DropItem } from '@shared/types'
 import { useDropStore } from './dropStore'
 import {
+  findItemIdByName,
   getCatalogItemIconUrl,
+  getCatalogItemLevel,
   loadItemCatalog
 } from '../components/EnhanceHistory/lib/itemCatalog'
 
@@ -24,6 +26,19 @@ describe('아이템 이름으로 넥슨 아이콘 주소 찾기', () => {
     expect(getCatalogItemIconUrl('아스트라 아워글라스')).toBe(NEXON_ICON + 'KEIAIAOB')
     expect(getCatalogItemIconUrl('에테르넬 나이트헬름')).toBe(NEXON_ICON + 'KEPCOOGB')
     expect(getCatalogItemIconUrl('없는 아이템')).toBeNull()
+  })
+
+  it('패치로 이름이 바뀐 아이템은 옛 이름과 새 이름 모두 찾는다', async () => {
+    await loadItemCatalog()
+    for (const [oldName, newName] of [
+      ['아스트라 세이크리드 이지스', '아스트라 세이크리드 이지스 (히어로)'],
+      ['아스트라 아케인 실드', '아스트라 아케인 실드 (아크메이지(썬,콜))'],
+      ['아스트라 포스실드', '아스트라 루인 포스실드 (데몬 어벤져)']
+    ]) {
+      expect(findItemIdByName(oldName), oldName).toBe(findItemIdByName(newName))
+      expect(getCatalogItemLevel(oldName), oldName).toBe(200)
+    }
+    expect(getCatalogItemLevel('러브리스 엑셔큐서너스')).toBe(135)
   })
 })
 

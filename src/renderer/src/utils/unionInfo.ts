@@ -398,7 +398,8 @@ export function groupUnionEffects(effects: string[]): GroupedUnionEffect[] {
 export function isArtifactCrystalActive(
   crystal: Pick<UnionArtifactCrystal, 'validity_flag' | 'date_expire'>
 ): boolean {
-  return String(crystal.validity_flag) === '0' && crystal.date_expire !== 'expired'
+  // 2026-12-17 패치로 유효 기간이 영구가 되어 두 항목이 null로 온다 — 값이 없으면 활성으로 본다
+  return String(crystal.validity_flag ?? '0') === '0' && crystal.date_expire !== 'expired'
 }
 
 /** 크리스탈 유효 기간을 'YYYY-MM-DD'로 (없거나 만료 표기면 null) */

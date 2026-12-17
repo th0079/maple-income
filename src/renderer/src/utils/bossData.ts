@@ -94,6 +94,7 @@ const BOSS_FILE_MAP: Record<string, string> = {
   '검은 마법사': '검은마법사1',
   메이린: '메이린1',
   카이: '카이1',
+  힐데: '힐데1',
   // 예전 단일 시즌 보스 기록의 이미지 fallback
   '시즌 보스': '메이린1'
 }
@@ -119,7 +120,8 @@ export const BOSS_MAX_PARTY: Record<string, number> = {
   벨로나: 3,
   스우__익스트림: 2,
   메이린: 1,
-  카이: 1
+  카이: 1,
+  힐데: 1
 }
 
 export function getMaxPartySize(bossName: string, difficulty: string): number {
@@ -184,7 +186,10 @@ export const BOSS_ENTRY_LEVEL: Record<string, number> = {
   메이린__노멀: 270,
   메이린__하드: 280,
   카이__노멀: 270,
-  카이__하드: 280
+  카이__하드: 280,
+  힐데__노멀: 270,
+  힐데__하드: 280,
+  힐데__익스트림: 285
 }
 
 /** 보스·난이도의 입장 레벨 (모르면 null) */

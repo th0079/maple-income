@@ -188,6 +188,11 @@ describe('아티팩트 크리스탈 유효 여부', () => {
     expect(isArtifactCrystalActive({ validity_flag: '0', date_expire: 'expired' })).toBe(false)
   })
 
+  it('유효 여부·기간이 응답에 없으면(2026-12-17 패치 뒤) 활성으로 본다', () => {
+    expect(isArtifactCrystalActive({})).toBe(true)
+    expect(isArtifactCrystalActive({ validity_flag: null, date_expire: null })).toBe(true)
+  })
+
   it('유효 기간을 날짜만 잘라 보여준다', () => {
     expect(formatCrystalExpireDate('2026-10-27T15:50+09:00')).toBe('2026-10-27')
     expect(formatCrystalExpireDate('expired')).toBeNull()

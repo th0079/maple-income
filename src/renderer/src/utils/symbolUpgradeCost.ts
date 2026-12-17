@@ -8,7 +8,7 @@ import { formatKstDate } from './kstDate'
 
 export const SYMBOL_UPGRADE_CATEGORY: ExpenseCategory = '심볼 업그레이드'
 
-export type SymbolKind = 'arcane' | 'authentic' | 'grand-authentic'
+export type SymbolKind = 'arcane' | 'authentic' | 'grand-authentic' | 'prime-authentic'
 
 export interface SymbolCatalogItem {
   name: string
@@ -86,12 +86,44 @@ export const SYMBOL_CATALOG: readonly SymbolCatalogItem[] = [
     kind: 'grand-authentic',
     maxLevel: 11
   }
+  // 프라임 어센틱심볼은 업그레이드 메소 비용 확인 전까지 빠른 등록 카탈로그에 넣지 않는다
 ]
 
 export function isGrandAuthenticSymbolName(name: string): boolean {
   return name.includes('탈라하트') || name.includes('기어드락')
 }
 
+export function isPrimeAuthenticSymbolName(name: string): boolean {
+  return name.includes('프라임') && name.includes('어센틱')
+}
+
+/** 어센틱 스펙트럼에서 %로 오르는 능력치 (공격력·마력·주스탯은 고정 수치) */
+const SPECTRUM_PERCENT_STATS = new Set([
+  '크리티컬 데미지',
+  '보스 몬스터 데미지',
+  '방어율 무시',
+  '데미지'
+])
+
+/**
+ * 강화한 어센틱 스펙트럼 능력치 이름과 수치 (0레벨은 뺀다, 예: `보스 몬스터 데미지`, `+0.25%`).
+ * 심볼을 여러 개 주면 같은 능력치끼리 더한다.
+ */
+export function authenticSpectrumEffects(
+  symbols: readonly Pick<SymbolEquipment, 'symbol_authentic_spectrum'>[]
+): { name: string; value: string }[] {
+  const totals = new Map<string, number>()
+  for (const stat of symbols.flatMap((symbol) => symbol.symbol_authentic_spectrum ?? [])) {
+    if (stat.stat_level <= 0) continue
+    totals.set(stat.stat_name, (totals.get(stat.stat_name) ?? 0) + (Number(stat.stat_value) || 0))
+  }
+  return [...totals].map(([name, total]) => ({
+    name,
+    value: SPECTRUM_PERCENT_STATS.has(name) ? `+${total.toFixed(2)}%` : `+${total.toLocaleString()}`
+  }))
+}
+
+/** 어센틱 계열 전체(어센틱·그랜드 어센틱·프라임 어센틱) */
 export function isAuthenticSymbolName(name: string): boolean {
   return name.includes('어센틱') || isGrandAuthenticSymbolName(name)
 }
@@ -132,6 +164,8 @@ function getAuthMesoTable(symbolName: string): number[] {
 export function calcSymbolNextLevelMeso(level: number, symbolName: string): number {
   const maxLevel = getSymbolMaxLevel(symbolName)
   if (!Number.isInteger(level) || level < 1 || level >= maxLevel) return 0
+  // 프라임 어센틱심볼은 업그레이드 메소 비용이 확인되지 않아 임의 테이블로 계산하지 않는다
+  if (isPrimeAuthenticSymbolName(symbolName)) return 0
   const idx = level - 1
   if (isAuthenticSymbolName(symbolName)) {
     const table = getAuthMesoTable(symbolName)
@@ -161,6 +195,8 @@ export function calcSymbolRangeMeso(
 
 /** 현재 레벨에서 다음 레벨로 올리는 데 필요한 심볼 개수 (만렙이면 0) */
 export function getSymbolRequiredGrowth(level: number, symbolName: string): number {
+  // 프라임 어센틱심볼은 레벨별 필요 개수가 확인되지 않아 어센틱 표로 계산하지 않는다
+  if (isPrimeAuthenticSymbolName(symbolName)) return 0
   const table = isAuthenticSymbolName(symbolName) ? AUTHENTIC_GROWTH : ARCANE_GROWTH
   return table[level - 1] ?? 0
 }

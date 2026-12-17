@@ -123,7 +123,8 @@ export const CATEGORY_KEYWORDS: Record<UpdateCategory, string[]> = {
     '아르테리아',
     '카르시온',
     '탈라하트',
-    '기어드락'
+    '기어드락',
+    '울티마 폴리스'
   ],
   union_spec: [
     '최대 레벨',

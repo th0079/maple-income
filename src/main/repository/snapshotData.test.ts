@@ -197,8 +197,9 @@ describe('applySnapshotData (구버전 시즌 보스 백업 복원)', () => {
     expect(replaced.settings.apiKey).toBe('live_local_key')
     expect(replaced.settings.seasonBossPrices).toEqual({
       byBoss: {
-        카이: { normal: 0, hard: 0 },
-        메이린: { normal: 400_000_000, hard: 1_200_000_000 }
+        카이: { normal: 0, hard: 0, extreme: 0 },
+        메이린: { normal: 400_000_000, hard: 1_200_000_000, extreme: 0 },
+        힐데: { normal: 0, hard: 0, extreme: 0 }
       }
     })
     expect(replaced.characters[0].bosses).toEqual([
