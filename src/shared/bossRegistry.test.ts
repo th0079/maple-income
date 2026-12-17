@@ -3,6 +3,7 @@ import {
   BOSS_MAP,
   bossKey,
   buildBossMap,
+  countSeasonBossPriceOverrides,
   normalizeSeasonBossPrices,
   staleBossPriceOverrideKeys
 } from './bossRegistry'
@@ -33,7 +34,7 @@ describe('buildBossMap', () => {
     expect(map.get(JIN_HILLA_HARD)).toBe(BOSS_MAP.get(JIN_HILLA_HARD))
   })
 
-  it('예전 단일 형식({ normal, hard })은 메이린 가격으로 호환하고 카이는 기본값(0)으로 둔다', () => {
+  it('예전 단일 형식({ normal, hard })은 메이린 가격으로 호환하고 카이는 앱 기본 가격으로 둔다', () => {
     const map = buildBossMap({ normal: 100_000_000, hard: 300_000_000 })
     expect(map.get(MEILIN_NORMAL)!.price).toBe(100_000_000)
     expect(map.get(MEILIN_HARD)!.price).toBe(300_000_000)
@@ -49,18 +50,50 @@ describe('buildBossMap', () => {
     })
   })
 
-  it('힐데는 노멀·하드·익스트림 3단계이며 익스트림 가격을 따로 반영한다', () => {
-    for (const difficulty of ['노멀', '하드', '익스트림']) {
-      expect(BOSS_MAP.get(bossKey('힐데', difficulty))).toMatchObject({
-        price: 0,
-        resetType: 'seasonal'
-      })
+  it('시즌 보스는 앱 기본 가격이 있고, 저장된 가격이 없거나 0이면 기본 가격을 쓴다', () => {
+    const defaults = {
+      카이__노멀: 3_0000_0000,
+      카이__하드: 6_0000_0000,
+      메이린__노멀: 3_0000_0000,
+      메이린__하드: 6_0000_0000,
+      힐데__노멀: 2_0000_0000,
+      힐데__하드: 4_5000_0000,
+      힐데__익스트림: 7_5000_0000
     }
+    // 예전 버전은 입력하지 않은 시즌 보스 가격을 모두 0으로 저장했다
+    const savedZeros = buildBossMap(normalizeSeasonBossPrices())
+    for (const [key, price] of Object.entries(defaults)) {
+      expect(BOSS_MAP.get(key), key).toMatchObject({ price, resetType: 'seasonal' })
+      expect(buildBossMap().get(key)?.price, key).toBe(price)
+      expect(savedZeros.get(key)?.price, key).toBe(price)
+    }
+
+    // 하나만 직접 넣으면 그 난이도만 바뀐다
+    const custom = buildBossMap({ byBoss: { 힐데: { normal: 0, hard: 5_0000_0000, extreme: 0 } } })
+    expect(custom.get('힐데__노멀')?.price).toBe(defaults['힐데__노멀'])
+    expect(custom.get('힐데__하드')?.price).toBe(5_0000_0000)
+    expect(custom.get('힐데__익스트림')?.price).toBe(defaults['힐데__익스트림'])
+  })
+
+  it('앱 기본 가격과 다르게 넣은 시즌 보스 가격만 센다', () => {
+    expect(countSeasonBossPriceOverrides(undefined)).toBe(0)
+    expect(countSeasonBossPriceOverrides(normalizeSeasonBossPrices())).toBe(0)
+    expect(
+      countSeasonBossPriceOverrides({
+        byBoss: {
+          메이린: { normal: 3_0000_0000, hard: 5_0000_0000 },
+          힐데: { normal: 0, hard: 5_0000_0000, extreme: 0 }
+        }
+      })
+    ).toBe(2)
+  })
+
+  it('힐데는 노멀·하드·익스트림 3단계이며 익스트림 가격을 따로 반영한다', () => {
     const prices = { byBoss: { 힐데: { normal: 1, hard: 2, extreme: 3 } } }
     const map = buildBossMap(prices)
     expect(map.get(bossKey('힐데', '익스트림'))?.price).toBe(3)
     expect(map.get(bossKey('힐데', '하드'))?.price).toBe(2)
-    // 예전 {normal, hard} 저장 데이터는 메이린에만 적용되고 힐데 익스트림은 0
+    // 예전 {normal, hard} 저장 데이터는 메이린에만 적용되고 힐데는 0(입력 안 함)
     const legacy = normalizeSeasonBossPrices({ normal: 5, hard: 6 })
     expect(legacy.byBoss['메이린']).toEqual({ normal: 5, hard: 6, extreme: 0 })
     expect(legacy.byBoss['힐데']).toEqual({ normal: 0, hard: 0, extreme: 0 })

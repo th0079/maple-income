@@ -6,6 +6,7 @@ import {
   SEASONAL_BOSS_NAMES,
   bossKey,
   buildBossMap,
+  countSeasonBossPriceOverrides,
   normalizeSeasonBossPrices,
   resolveSeasonBossPrice,
   type NormalizedSeasonBossPrices,
@@ -13,13 +14,14 @@ import {
 } from '@shared/bossRegistry'
 
 // 보스 템플릿은 공용 레지스트리(@shared/bossRegistry)를 그대로 쓴다. 이 파일은 이미지·파티 인원 등 화면용 정보만 둔다
-// BOSS_MAP의 시즌 보스 가격은 0이다. 가격이 필요한 계산에는 getPricedBossMap(설정 가격) 또는 useBossMap()을 쓴다
+// BOSS_MAP에는 앱 기본 가격만 있다. 가격이 필요한 계산에는 getPricedBossMap(설정 가격) 또는 useBossMap()을 쓴다
 export {
   ALL_BOSSES,
   BOSS_MAP,
   CHARACTER_WEEKLY_BOSS_LIMIT,
   SEASONAL_BOSS_NAMES,
   bossKey,
+  countSeasonBossPriceOverrides,
   normalizeSeasonBossPrices,
   resolveSeasonBossPrice,
   type NormalizedSeasonBossPrices,

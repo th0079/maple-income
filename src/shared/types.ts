@@ -94,7 +94,7 @@ export interface SeasonBossDifficultyPrices {
 }
 
 /**
- * 시즌 보스 결정 가격 설정.
+ * 사용자가 직접 넣은 시즌 보스 가격 (0이면 앱 기본 가격을 쓴다).
  * - `byBoss`: 보스 이름별 가격 (`{ 메이린: { normal, hard }, 힐데: { normal, hard, extreme } }`)
  * - `normal` / `hard`: 예전 단일 '시즌 보스' 형식 호환용 (`byBoss['메이린']`이 없을 때 메이린 가격으로 읽음)
  */

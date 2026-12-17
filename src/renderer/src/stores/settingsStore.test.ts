@@ -179,6 +179,30 @@ describe('직접 넣은 보스 결정 가격', () => {
     expect(useSettingsStore.getState().bossPriceOverrides).toEqual({})
   })
 
+  it('모두 앱 가격으로 되돌리면 시즌 보스 가격까지 한 번에 지우고, 넣은 가격이 없으면 저장하지 않는다', async () => {
+    stubLoad({})
+    await useSettingsStore.getState().load()
+    const before = apiCalls.length
+    await useSettingsStore.getState().clearBossPriceOverrides()
+    expect(apiCalls.length).toBe(before)
+
+    // 시즌 보스 가격만 넣었을 때도 되돌린다
+    await useSettingsStore.getState().setSeasonBossPrices({ byBoss: { 힐데: { hard: 5 } } })
+    await useSettingsStore.getState().setBossPriceOverride(key, 5)
+    await useSettingsStore.getState().clearBossPriceOverrides()
+    const empty = { normal: 0, hard: 0, extreme: 0 }
+    const cleared = {
+      bossPriceOverrides: {},
+      seasonBossPrices: { byBoss: { 카이: empty, 메이린: empty, 힐데: empty } }
+    }
+    expect(useSettingsStore.getState()).toMatchObject(cleared)
+    expect(apiCalls.at(-1)?.args[0]).toEqual(cleared)
+
+    await useSettingsStore.getState().setSeasonBossPrices({ byBoss: { 힐데: { hard: 5 } } })
+    await useSettingsStore.getState().clearBossPriceOverrides()
+    expect(apiCalls.at(-1)?.args[0]).toEqual(cleared)
+  })
+
   it('불러올 때 앱 기본 가격이 바뀐 것은 지우고 저장한다', async () => {
     const { BOSS_MAP } = await import('@shared/bossRegistry')
     const base = BOSS_MAP.get(key)!.price
