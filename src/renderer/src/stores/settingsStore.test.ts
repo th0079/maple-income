@@ -273,6 +273,35 @@ describe('메이플 ID 이름', () => {
   })
 })
 
+describe('주간 결정 제한 줄 이름', () => {
+  it('같은 메이플 ID라도 줄마다 따로 저장하고, 비우면 그 줄만 지운다', async () => {
+    useSettingsStore.setState({ crystalLimitNames: {} })
+    const { setCrystalLimitName } = useSettingsStore.getState()
+    await setCrystalLimitName('maple:m:main', ' 엘리 ')
+    await setCrystalLimitName('maple:m:main|world:챌린저스2', '챌섭')
+    await setCrystalLimitName('maple:m:main|world:챌린저스2', '챌섭')
+    expect(apiCalls.map((call) => call.args[0])).toEqual([
+      { crystalLimitNames: { 'maple:m:main': '엘리' } },
+      { crystalLimitNames: { 'maple:m:main': '엘리', 'maple:m:main|world:챌린저스2': '챌섭' } }
+    ])
+    await setCrystalLimitName('maple:m:main', ' ')
+    expect(useSettingsStore.getState().crystalLimitNames).toEqual({
+      'maple:m:main|world:챌린저스2': '챌섭'
+    })
+  })
+
+  it('저장한 이름을 불러오고 잘못된 값은 버린다', async () => {
+    stubApi('getUserProfile', () => ({ nickname: '', avatar: '' }))
+    stubApi('getSettings', () => ({
+      hasApiKey: false,
+      apiKeyHint: '',
+      crystalLimitNames: { 'maple:m:main': '엘리', 'world:스카니아': 3 }
+    }))
+    await useSettingsStore.getState().load()
+    expect(useSettingsStore.getState().crystalLimitNames).toEqual({ 'maple:m:main': '엘리' })
+  })
+})
+
 describe('만든 가계부 카테고리', () => {
   beforeEach(() => {
     useSettingsStore.setState({ ledgerCategories: { income: [], expense: [] } })

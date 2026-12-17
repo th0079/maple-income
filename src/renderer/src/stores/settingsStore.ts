@@ -100,6 +100,8 @@ interface SettingsState {
   bossPriceOverrides: BossPriceOverrides
   /** 사용자가 붙인 메이플 ID 이름 (메이플 ID 묶음 키 → 이름) */
   mapleIdNames: Record<string, string>
+  /** 사용자가 붙인 대시보드 주간 결정 제한 줄 이름 (crystalLimitKey → 이름) */
+  crystalLimitNames: Record<string, string>
   /** 사용자가 만든 가계부 카테고리 (수입·지출별) */
   ledgerCategories: LedgerCategoryLists
   /** 가계부 자주 쓰는 내역 프리셋 */
@@ -125,6 +127,8 @@ interface SettingsState {
   clearBossPriceOverrides: () => Promise<void>
   /** 메이플 ID 이름을 정한다. 비우면 지워 대표 캐릭터 이름으로 돌아간다 (앞뒤 공백 제거, MAPLE_ID_NAME_MAX_LENGTH자까지) */
   setMapleIdName: (mapleIdGroup: string, name: string | null) => Promise<void>
+  /** 주간 결정 제한 줄 이름을 저장한다 (비우면 원래 이름으로 돌아간다) */
+  setCrystalLimitName: (limitKey: string, name: string) => Promise<void>
   /**
    * 만든 가계부 카테고리 목록을 바꾼다 (더하기·이름 바꾸기·빼기). 쓸 수 없는 이름이면 바꾸지 않고 false.
    * 기록의 카테고리는 바꾸지 않는다 — 이름 바꾸기·지우기는 가계부 스토어 replaceCategory와 함께 쓴다
@@ -159,8 +163,8 @@ interface SettingsState {
 /** 메이플 ID 이름 최대 글자 수 (사이드바 단추·게이지 줄에 들어가게) */
 export const MAPLE_ID_NAME_MAX_LENGTH = 12
 
-/** 저장된 메이플 ID 이름에서 문자열이 아니거나 빈 값을 뺀다 */
-function normalizeMapleIdNames(value: unknown): Record<string, string> {
+/** 저장된 이름 목록(메이플 ID·주간 결정 제한 줄)에서 문자열이 아니거나 빈 값을 뺀다 */
+function normalizeNames(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
@@ -209,6 +213,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     solErdaFragmentPriceHistory: [],
     bossPriceOverrides: {},
     mapleIdNames: {},
+    crystalLimitNames: {},
     ledgerCategories: EMPTY_LEDGER_CATEGORIES,
     ledgerPresets: [],
     eventNotices: EMPTY_EVENT_NOTICE_STATE,
@@ -240,7 +245,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
           settings.solErdaFragmentPriceHistory
         ),
         bossPriceOverrides: activeOverrides,
-        mapleIdNames: normalizeMapleIdNames(settings.mapleIdNames),
+        mapleIdNames: normalizeNames(settings.mapleIdNames),
+        crystalLimitNames: normalizeNames(settings.crystalLimitNames),
         ledgerCategories: normalizeLedgerCategories(settings.ledgerCategories),
         ledgerPresets: normalizeLedgerPresets(settings.ledgerPresets),
         eventNotices: normalizeEventNoticeState(settings.eventNotices),
@@ -316,6 +322,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       else delete next[group]
       await storeApi.patchSettings({ mapleIdNames: next })
       set({ mapleIdNames: next })
+    },
+
+    setCrystalLimitName: async (limitKey: string, name: string) => {
+      const trimmed = name.trim().slice(0, MAPLE_ID_NAME_MAX_LENGTH)
+      const current = get().crystalLimitNames
+      if ((current[limitKey] ?? '') === trimmed) return
+      const next = { ...current }
+      if (trimmed) next[limitKey] = trimmed
+      else delete next[limitKey]
+      await storeApi.patchSettings({ crystalLimitNames: next })
+      set({ crystalLimitNames: next })
     },
 
     addLedgerCategory: (type, name) =>

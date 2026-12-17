@@ -107,6 +107,7 @@ import BossChecklist from '../BossChecklist'
 import BossConfigModal from '../BossConfigModal'
 import NexonAttribution from '../Common/NexonAttribution'
 import AddCharacterModal from '../AddCharacterModal'
+import CrystalLimitNameForm from './CrystalLimitNameForm'
 import ManualModeConfirmDialog from '../Common/ManualModeConfirmDialog'
 import type {
   Character,
@@ -1181,6 +1182,7 @@ const GoalProgressBar = React.memo(function GoalProgressBar({
 /**
  * 주간 결정 제한 — 판매 한도 90개는 묶음(메이플 ID, 그 전 주차·모르면 월드) 기준이라 묶음마다 따로 보여 준다.
  * 메이플 ID는 화면에 쓸 수 없어 대표 캐릭터(레벨이 가장 높은 캐릭터)로 부르고(`dknice 외 4`), 묶음의 월드 아이콘을 붙인다.
+ * 이름을 누르면 줄마다 이름을 바꿀 수 있다 (설정 crystalLimitNames).
  * 묶음이 하나면 이름 없이 한 줄, 여럿이면 두 칸 격자로 줄여 카드가 너무 길어지지 않게 한다.
  * 월드 보기에서는 한도가 묶음 전체로 차므로 게이지를 이 월드 몫(진하게)과 같은 묶음의 다른 월드 몫(옅게)으로 나눠 칠한다
  */
@@ -1197,12 +1199,15 @@ function CrystalLimitGroupBars({
   const compact = rows.length > 1
   // 사용자가 붙인 메이플 ID 이름 (없으면 대표 캐릭터 이름)
   const mapleIdNames = useSettingsStore((state) => state.mapleIdNames)
+  // 줄마다 붙인 이름 (메이플 ID 이름보다 먼저)
+  const limitNames = useSettingsStore((state) => state.crystalLimitNames)
+  const [editingKey, setEditingKey] = useState<string | null>(null)
   return (
     <div className={compact ? 'grid grid-cols-2 gap-x-3 gap-y-1.5' : ''}>
       {rows.map((group) => {
         const over = group.crystalCount > WORLD_CRYSTAL_LIMIT
         const excludedCount = group.crystalCount - WORLD_CRYSTAL_LIMIT
-        const label = crystalLimitGroupDisplayName(group, mapleIdNames) || '캐릭터 없음'
+        const label = crystalLimitGroupDisplayName(group, mapleIdNames, limitNames) || '캐릭터 없음'
         const members = group.members
           .map((member) => `${member.name} ${member.crystalCount}`)
           .join(' · ')
@@ -1226,24 +1231,52 @@ ${WORLD_CRYSTAL_LIMIT}개를 넘은 ${excludedCount}개는 가격이 낮은 결�
                 : ''
             }`}
           >
-            <div
-              className={`flex items-center justify-between gap-2 font-semibold mb-1 ${compact ? 'text-[11px]' : 'text-xs'} ${over ? 'text-orange-300' : ''}`}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                {compact &&
-                  group.worldNames
-                    .filter((worldName) => worldName)
-                    .map((worldName) => (
-                      <WorldIcon key={worldName} worldName={worldName} size={13} />
-                    ))}
-                <span className="truncate opacity-90">{compact ? label : '주간 결정 제한'}</span>
-              </span>
-              <span className="shrink-0 tabular-nums">
-                {group.crystalCount} / {WORLD_CRYSTAL_LIMIT}
-                {over &&
-                  (compact ? ` · ${excludedCount}개 제외` : ` · 한도 초과 ${excludedCount}개 제외`)}
-              </span>
-            </div>
+            {compact && editingKey === group.key ? (
+              <CrystalLimitNameForm
+                limitKey={group.key}
+                name={limitNames[group.key] ?? ''}
+                defaultName={crystalLimitGroupDisplayName(group, mapleIdNames)}
+                // 저장하는 사이 다른 줄을 열었으면 그 입력란은 닫지 않는다
+                onClose={() => setEditingKey((key) => (key === group.key ? null : key))}
+              />
+            ) : (
+              <div
+                className={`flex items-center justify-between gap-2 font-semibold mb-1 ${compact ? 'text-[11px]' : 'text-xs'} ${over ? 'text-orange-300' : ''}`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {compact &&
+                    group.worldNames
+                      .filter((worldName) => worldName)
+                      .map((worldName) => (
+                        <WorldIcon key={worldName} worldName={worldName} size={13} />
+                      ))}
+                  {compact ? (
+                    <button
+                      type="button"
+                      data-crystal-limit-name
+                      onClick={() => setEditingKey(group.key)}
+                      aria-label={`${label} 이름 바꾸기`}
+                      className="group flex min-w-0 items-center gap-1 cursor-pointer"
+                    >
+                      <span className="truncate opacity-90 group-hover:opacity-100">{label}</span>
+                      <Pencil
+                        size={10}
+                        className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                      />
+                    </button>
+                  ) : (
+                    <span className="truncate opacity-90">주간 결정 제한</span>
+                  )}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {group.crystalCount} / {WORLD_CRYSTAL_LIMIT}
+                  {over &&
+                    (compact
+                      ? ` · ${excludedCount}개 제외`
+                      : ` · 한도 초과 ${excludedCount}개 제외`)}
+                </span>
+              </div>
+            )}
             {split ? (
               <>
                 <div className="flex h-3 overflow-hidden rounded-full bg-black/20">

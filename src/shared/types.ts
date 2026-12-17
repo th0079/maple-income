@@ -129,6 +129,11 @@ export interface AppSettings {
    * 키는 account_id 원문이 아니라 Main이 해시한 묶음 키다
    */
   mapleIdNames?: Record<string, string>
+  /**
+   * 사용자가 붙인 대시보드 주간 결정 제한 줄 이름 (crystalLimitKey → 이름).
+   * 챌린저스·스페셜 월드는 메이플 ID가 같아도 줄이 나뉘므로 줄마다 따로 저장한다
+   */
+  crystalLimitNames?: Record<string, string>
   /** 사용자가 만든 가계부 카테고리 (수입·지출별, 만든 순서). 지우면 그 카테고리 기록은 '기타'로 옮긴다 */
   ledgerCategories?: { income?: string[]; expense?: string[] }
   /** 가계부 자주 쓰는 내역 프리셋 */
