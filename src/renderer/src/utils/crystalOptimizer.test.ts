@@ -528,7 +528,22 @@ describe('주간 결정 제한 줄 이름 — 사용자가 붙인 메이플 ID �
       crystalLimitGroupDisplayName({ key: 'maple:m:main|world:챌린저스2', members }, names)
     ).toBe('본계정 · 챌린저스2')
     expect(crystalLimitGroupDisplayName({ key: 'maple:m:side', members }, names)).toBe('대표 외 1')
-    // 월드 묶음(메이플 ID를 모르거나 바뀌기 전 주차)에는 이름을 붙이지 않는다
+    // 줄에 붙인 이름이 먼저고, 같은 메이플 ID의 다른 줄에는 번지지 않는다
+    const limitNames = { 'maple:m:main|world:챌린저스2': '챌섭', 'world:스카니아': '스카' }
+    expect(
+      crystalLimitGroupDisplayName(
+        { key: 'maple:m:main|world:챌린저스2', members },
+        names,
+        limitNames
+      )
+    ).toBe('챌섭')
+    expect(crystalLimitGroupDisplayName({ key: 'maple:m:main', members }, names, limitNames)).toBe(
+      '본계정'
+    )
+    expect(
+      crystalLimitGroupDisplayName({ key: 'world:스카니아', members }, names, limitNames)
+    ).toBe('스카')
+    // 월드 묶음(메이플 ID를 모르거나 바뀌기 전 주차)에는 메이플 ID 이름을 붙이지 않는다
     expect(crystalLimitGroupDisplayName({ key: 'world:스카니아', members }, names)).toBe(
       '대표 외 1'
     )

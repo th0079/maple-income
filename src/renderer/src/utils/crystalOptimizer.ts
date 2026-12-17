@@ -112,13 +112,17 @@ export function crystalLimitGroupLabel(group: Pick<CrystalLimitGroupCount, 'memb
 }
 
 /**
- * 주간 결정 제한 줄 이름: 사용자가 붙인 메이플 ID 이름이 있으면 그 이름(챌린저스·스페셜처럼 같은 ID라도 따로 세는 줄은
- * `이름 · 월드`), 없으면 대표 캐릭터 이름 `외 N` (crystalLimitGroupLabel)
+ * 주간 결정 제한 줄 이름. 앞에서부터 있는 것을 쓴다.
+ * 1. 줄에 붙인 이름 (limitNames, 묶음 키 → 이름)
+ * 2. 메이플 ID 이름 (챌린저스·스페셜처럼 같은 ID라도 따로 세는 줄은 `이름 · 월드`)
+ * 3. 대표 캐릭터 이름 `외 N` (crystalLimitGroupLabel)
  */
 export function crystalLimitGroupDisplayName(
   group: Pick<CrystalLimitGroupCount, 'key' | 'members'>,
-  mapleIdNames: Readonly<Record<string, string>>
+  mapleIdNames: Readonly<Record<string, string>>,
+  limitNames: Readonly<Record<string, string>> = {}
 ): string {
+  if (limitNames[group.key]) return limitNames[group.key]
   const parsed = parseCrystalLimitKey(group.key)
   const custom = parsed ? mapleIdNames[parsed.mapleIdGroup] : undefined
   if (!custom) return crystalLimitGroupLabel(group)
