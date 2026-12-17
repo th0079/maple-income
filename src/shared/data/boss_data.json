@@ -87,13 +87,13 @@
       { "name": "검은 마법사", "difficulty": "익스트림", "price": 5680000000, "multiplier": 12.22 }
     ],
     "seasonal": [
-      { "name": "카이", "difficulty": "노멀", "price": 0, "multiplier": 1.0 },
-      { "name": "카이", "difficulty": "하드", "price": 0, "multiplier": 1.0 },
-      { "name": "메이린", "difficulty": "노멀", "price": 0, "multiplier": 1.0 },
-      { "name": "메이린", "difficulty": "하드", "price": 0, "multiplier": 1.0 },
-      { "name": "힐데", "difficulty": "노멀", "price": 0, "multiplier": 1.0 },
-      { "name": "힐데", "difficulty": "하드", "price": 0, "multiplier": 1.0 },
-      { "name": "힐데", "difficulty": "익스트림", "price": 0, "multiplier": 1.0 }
+      { "name": "카이", "difficulty": "노멀", "price": 300000000, "multiplier": 1.0 },
+      { "name": "카이", "difficulty": "하드", "price": 600000000, "multiplier": 1.0 },
+      { "name": "메이린", "difficulty": "노멀", "price": 300000000, "multiplier": 1.0 },
+      { "name": "메이린", "difficulty": "하드", "price": 600000000, "multiplier": 1.0 },
+      { "name": "힐데", "difficulty": "노멀", "price": 200000000, "multiplier": 1.0 },
+      { "name": "힐데", "difficulty": "하드", "price": 450000000, "multiplier": 1.0 },
+      { "name": "힐데", "difficulty": "익스트림", "price": 750000000, "multiplier": 1.0 }
     ]
   }
 }

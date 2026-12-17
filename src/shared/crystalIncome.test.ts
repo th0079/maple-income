@@ -141,6 +141,8 @@ describe('summarizeCrystalIncome', () => {
   })
 
   it('결산 형식의 캐릭터 수익은 주간+시즌을 주간 보스 수익으로 묶고, 수익이 0인 캐릭터는 뺀다', () => {
+    const freeSeasonMap = new Map(BOSS_MAP)
+    freeSeasonMap.set(SEASON_HARD, { ...BOSS_MAP.get(SEASON_HARD)!, price: 0 })
     const summary = summarizeCrystalIncome(
       collectWeekClears(
         [
@@ -151,7 +153,7 @@ describe('summarizeCrystalIncome', () => {
           // 가격이 0인 시즌 보스만 잡은 캐릭터
           makeCharacter('b', [bossEntry(SEASON_HARD, IN_WEEK)])
         ],
-        BOSS_MAP,
+        freeSeasonMap,
         WEEK_KEY
       )
     )

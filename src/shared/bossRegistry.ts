@@ -67,13 +67,14 @@ export interface NormalizedSeasonBossPrices {
   byBoss: Record<string, { normal: number; hard: number; extreme: number }>
 }
 
+/** 0은 입력하지 않은 값이다 (앱 기본 가격을 쓴다) */
 function toValidSeasonPrice(value: unknown): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) return undefined
   return Math.floor(value)
 }
 
 /**
- * 설정의 시즌 보스 가격에서 특정 보스·난이도의 가격을 꺼낸다.
+ * 설정의 시즌 보스 가격에서 사용자가 직접 넣은 특정 보스·난이도의 가격을 꺼낸다 (없거나 0이면 undefined → 앱 기본 가격).
  * `byBoss[bossName]`을 우선 쓰고, 없으면 예전 단일 '시즌 보스' 형식(`normal`/`hard`)을 현재 시즌 보스(메이린)로 호환한다.
  */
 export function resolveSeasonBossPrice(
@@ -107,7 +108,7 @@ export function resolveSeasonBossPrice(
 
 /**
  * 시즌 보스 가격 설정을 보스별 정규화 형태(`{ byBoss }`)로 맞춘다.
- * 등록된 시즌 보스는 모두 포함(기본 0)하고, 예전 `{ normal, hard }` 형식은 현재 시즌 보스(메이린)로 옮긴다.
+ * 등록된 시즌 보스는 모두 포함(입력하지 않았으면 0)하고, 예전 `{ normal, hard }` 형식은 현재 시즌 보스(메이린)로 옮긴다.
  */
 export function normalizeSeasonBossPrices(
   seasonPrices?: SeasonBossPrices
@@ -136,6 +137,15 @@ export function normalizeSeasonBossPrices(
   }
 
   return { byBoss }
+}
+
+/** 앱 기본 가격과 다르게 직접 넣은 시즌 보스 가격 개수 */
+export function countSeasonBossPriceOverrides(seasonPrices: SeasonBossPrices | undefined): number {
+  return ALL_BOSSES.filter((boss) => {
+    if (boss.resetType !== 'seasonal') return false
+    const price = resolveSeasonBossPrice(seasonPrices, boss.name, boss.difficulty)
+    return price !== undefined && price !== boss.price
+  }).length
 }
 
 /**

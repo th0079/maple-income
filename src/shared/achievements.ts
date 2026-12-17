@@ -441,7 +441,7 @@ const REGULAR_EXTREME_BOSS_KEYS: ReadonlySet<string> = new Set(
 
 /**
  * 보스 도감 업적 경험치 — 결정 가격이 비쌀수록(잡기 어려울수록) 많이 준다.
- * 가격이 없는 시즌 보스는 20
+ * 가격이 없는 보스는 20
  */
 function bossDexXp(price: number): number {
   if (price <= 0) return 20

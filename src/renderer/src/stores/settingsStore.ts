@@ -17,6 +17,7 @@ import {
 } from '../utils/solErdaPriceHistory'
 import {
   BOSS_MAP,
+  countSeasonBossPriceOverrides,
   normalizeSeasonBossPrices,
   staleBossPriceOverrideKeys,
   type NormalizedSeasonBossPrices,
@@ -384,9 +385,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
 
     clearBossPriceOverrides: async () => {
-      if (Object.keys(get().bossPriceOverrides).length === 0) return
-      await storeApi.patchSettings({ bossPriceOverrides: {} })
-      set({ bossPriceOverrides: {} })
+      const { bossPriceOverrides, seasonBossPrices } = get()
+      if (
+        Object.keys(bossPriceOverrides).length === 0 &&
+        countSeasonBossPriceOverrides(seasonBossPrices) === 0
+      ) {
+        return
+      }
+      const cleared = { bossPriceOverrides: {}, seasonBossPrices: normalizeSeasonBossPrices() }
+      await storeApi.patchSettings(cleared)
+      set(cleared)
     },
 
     setSeasonBossPrices: async (prices: SeasonBossPrices) => {

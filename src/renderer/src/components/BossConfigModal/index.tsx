@@ -10,8 +10,10 @@ import {
   BOSS_MAP,
   bossKey,
   CHARACTER_WEEKLY_BOSS_LIMIT,
+  countSeasonBossPriceOverrides,
   getBossEntryLevel,
   normalizeSeasonBossPrices,
+  resolveSeasonBossPrice,
   sortBossNames,
   type BossListSort,
   type NormalizedSeasonBossPrices
@@ -19,7 +21,7 @@ import {
 import { getBossImageUrl, getBossMaxPartySize } from '../../registries/boss'
 import { applySavedPreset, mergeEditedBosses, toggleBossSelection } from '../../utils/bossEntryEdit'
 import { migrateCharacterBossEntries } from '@shared/seasonBossMigration'
-import type { Character, CharacterBossEntry, ResetType } from '@shared/types'
+import type { Character, CharacterBossEntry, Difficulty, ResetType } from '@shared/types'
 import {
   Settings,
   X,
@@ -123,8 +125,8 @@ function PriceEditField({
   /** 화면 낭독기용 이름 (예: 유피테르 노멀) */
   label: string
   difficulty: string
-  /** 앱 기본 가격 (시즌 보스는 앱 가격이 없어 생략) */
-  basePrice?: number
+  /** 앱 기본 가격 */
+  basePrice: number
   /** 지금 쓰는 가격 (직접 넣었으면 그 가격) */
   price: number
   overridden: boolean
@@ -138,7 +140,7 @@ function PriceEditField({
       onCommit(next)
       return
     }
-    setDraft(basePrice ? formatMesoInput(String(basePrice)) : '')
+    setDraft(formatMesoInput(String(basePrice)))
     onCommit(null)
   }
 
@@ -163,8 +165,7 @@ function PriceEditField({
             if (e.key === 'Enter') e.currentTarget.blur()
           }}
           aria-label={`${label} 결정 가격`}
-          placeholder={basePrice === undefined ? '결정 가격 입력' : undefined}
-          title={basePrice === undefined ? undefined : `앱 가격 ${formatMeso(basePrice)}`}
+          title={`앱 가격 ${formatMeso(basePrice)}`}
           className={`w-28 rounded-md border px-2 py-1 text-xs font-semibold tabular-nums focus:ring-1 focus:ring-blue-500 focus:outline-none ${
             overridden
               ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-500/70 dark:bg-amber-950/40 dark:text-amber-200'
@@ -173,7 +174,7 @@ function PriceEditField({
         />
         <KoreanAmountHint value={draft} />
       </div>
-      {overridden && basePrice !== undefined && (
+      {overridden && (
         <IconButton
           icon={RotateCcw}
           tone="muted"
@@ -291,7 +292,6 @@ export default function BossConfigModal({
   const pricedBossMap = useBossMap()
   /** 결정 가격 직접 수정 모드 (패치가 아직 앱에 반영되지 않았을 때) */
   const [editingPrices, setEditingPrices] = useState(false)
-  const overrideCount = Object.keys(bossPriceOverrides).length
   const [tab, setTab] = useState<ResetType>('weekly')
   /** 보스 목록 정렬: 기본 순(최신 보스가 위) → 기본 역순 → 결정 가격 높은 순 → 낮은 순 */
   const [bossSort, setBossSort] = useState<BossListSort>('default')
@@ -313,6 +313,8 @@ export default function BossConfigModal({
   const [seasonPrices, setSeasonPrices] = useState<NormalizedSeasonBossPrices>(() =>
     normalizeSeasonBossPrices(seasonBossPrices)
   )
+  const overrideCount =
+    Object.keys(bossPriceOverrides).length + countSeasonBossPriceOverrides(seasonPrices)
 
   const isDirty = useMemo(
     () => serializeSelection(entries) !== serializeSelection(liveCharacter.bosses),
@@ -392,6 +394,12 @@ export default function BossConfigModal({
     }
     setSeasonPrices(next)
     setSeasonBossPrices(next)
+  }
+
+  /** 직접 넣은 가격을 시즌 보스까지 모두 앱 가격으로 되돌린다 */
+  async function resetAllPrices(): Promise<void> {
+    await clearBossPriceOverrides()
+    setSeasonPrices(normalizeSeasonBossPrices(useSettingsStore.getState().seasonBossPrices))
   }
 
   function getEntry(key: string): CharacterBossEntry | undefined {
@@ -546,10 +554,10 @@ export default function BossConfigModal({
       const key = bossKey(boss.name, boss.difficulty)
       const resetType = boss.resetType ?? BOSS_MAP.get(key)?.resetType
       if (resetType === 'seasonal') {
-        const bossPrices = seasonPrices.byBoss[boss.name]
-        if (boss.difficulty === '노멀') return bossPrices?.normal ?? 0
-        if (boss.difficulty === '익스트림') return bossPrices?.extreme ?? 0
-        return bossPrices?.hard ?? 0
+        return (
+          resolveSeasonBossPrice(seasonPrices, boss.name, boss.difficulty as Difficulty) ??
+          boss.price
+        )
       }
       return pricedBossMap.get(key)?.price ?? boss.price
     },
@@ -818,8 +826,8 @@ export default function BossConfigModal({
             {/* 시즌 보스 결정 가격 안내 (가격 수정을 켜기 전) */}
             {!showPresetPanel && !editingPrices && tab === 'seasonal' && (
               <Callout tone="info" icon={Info} size="sm" className="mb-2.5">
-                <strong>시즌 보스 결정 가격</strong> · 상단 [가격 수정]에서 입력 · 1인 기준 · 주간
-                12마리 한도 제외 · 1종 선택
+                <strong>시즌 보스 가격</strong> · 상단 [가격 수정]에서 변경 · 1인 기준 · 주간 12마리
+                한도 제외 · 1종 선택
               </Callout>
             )}
 
@@ -830,13 +838,13 @@ export default function BossConfigModal({
                   <span>
                     <strong>결정 가격 직접 수정</strong> · 입력 후 칸을 벗어나면 저장
                   </span>
-                  {tab !== 'seasonal' && overrideCount > 0 && (
+                  {overrideCount > 0 && (
                     <Button
                       variant="ghost"
                       tone="neutral"
                       size="sm"
                       icon={RotateCcw}
-                      onClick={() => void clearBossPriceOverrides()}
+                      onClick={() => void resetAllPrices()}
                     >
                       모두 앱 가격으로
                     </Button>
@@ -1024,7 +1032,9 @@ export default function BossConfigModal({
                           {difficulties.map((boss) => {
                             const key = bossKey(boss.name, boss.difficulty)
                             const overridden =
-                              boss.resetType !== 'seasonal' && key in bossPriceOverrides
+                              boss.resetType === 'seasonal'
+                                ? effectivePrice(boss) !== boss.price
+                                : key in bossPriceOverrides
                             if (editingPrices && boss.resetType === 'seasonal') {
                               const price = effectivePrice(boss)
                               return (
@@ -1032,8 +1042,9 @@ export default function BossConfigModal({
                                   key={`${key}:${price}`}
                                   label={`${boss.name} ${boss.difficulty}`}
                                   difficulty={boss.difficulty}
+                                  basePrice={boss.price}
                                   price={price}
-                                  overridden={false}
+                                  overridden={overridden}
                                   onCommit={(next) =>
                                     setSeasonPrice(
                                       boss.name,
@@ -1042,7 +1053,7 @@ export default function BossConfigModal({
                                         : boss.difficulty === '익스트림'
                                           ? 'extreme'
                                           : 'hard',
-                                      next ?? 0
+                                      next === boss.price ? 0 : (next ?? 0)
                                     )
                                   }
                                 />

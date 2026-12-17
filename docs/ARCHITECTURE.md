@@ -54,7 +54,7 @@
 | 용어 / 규칙        | 코드상 정의                                                                                                                                    | 위치                                                      |
 | :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------- |
 | 보스 키            | `` `${name}__${difficulty}` `` (예: `검은 마법사__하드`)                                                                                       | `bossKey()` in `src/shared/bossRegistry.ts`               |
-| 보스 데이터        | 일간 24 · 주간 54 · 월간 2 · 시즌 4 템플릿(카이·메이린 노멀/하드, 1인 전용). 시즌 보스 가격은 0이며 사용자가 보스별로 설정(수익 계산에는 `buildBossMap(설정 가격)`으로 만든 맵을 넘긴다) | `src/shared/data/boss_data.json`                          |
+| 보스 데이터        | 일간 24 · 주간 54 · 월간 2 · 시즌 7 템플릿(카이·메이린 노멀/하드, 힐데 노멀/하드/익스트림, 1인 전용). 시즌 보스도 앱 기본 가격이 있고 사용자가 보스별로 바꿀 수 있다(수익 계산에는 `buildBossMap(설정 가격)`으로 만든 맵을 넘긴다) | `src/shared/data/boss_data.json`                          |
 | 결정 1개 수익      | `Math.floor(price / max(1, partySize))` (파티원 수로 나눈 1인 몫, 내림)                                                                        | `calcCrystalIncome()` in `src/shared/incomeCalculator.ts` |
 | 캐릭터 한도        | 주간 보스 결정은 캐릭터당 **비싼 순 상위 12개**만 판매                                                                                         | `CHARACTER_CRYSTAL_LIMIT = 12`                            |
 | 계정 한도          | 주간(캐릭터별 상위 12) + 월간 + 일간 결정을 한 풀에 모아 **비싼 순 상위 90개**만 판매                                                          | `ACCOUNT_CRYSTAL_LIMIT = 90`                              |
@@ -502,7 +502,7 @@ Renderer에는 `RENDERER_APPLIES_WEEKLY_RESET = false`(`characterStore.ts:115`) 
 
 > 규칙을 바꿀 때는 `shared/crystalIncome.ts` 하나만 고친다. 예상 수익은 규칙이 달라(클리어 여부 무관) `crystalOptimizer.ts`에 두되 90개 선택은 `applyAccountCrystalLimit()`을 같이 쓴다.
 
-**시즌 보스 가격**: 시즌 보스(`메이린`·`카이`, 각 노멀/하드, 1인 전용, 캐릭터당 1종 선택) 가격은 보스별 설정값(`seasonBossPrices.byBoss`, 예전 단일 `{ normal, hard }` 형식은 `메이린`으로 호환)이다. 공용 `BOSS_MAP`(템플릿은 얼려 있음)의 시즌 보스 가격은 0이고, 가격이 필요한 계산에는 `buildBossMap(설정 가격)`으로 만든 새 맵을 넘긴다. Main 결산은 설정을 읽어 직접 만들고, Renderer는 `getPricedBossMap()`(가격별 메모이즈)과 `useBossMap()` 훅으로 수익 계산·보스 레지스트리·달력·대시보드·수익 현황·결산 화면에 전달한다. 가격을 바꾸면 `incomeStore`가 다시 계산한다.
+**시즌 보스 가격**: 시즌 보스(`메이린`·`카이` 노멀/하드, `힐데` 노멀/하드/익스트림, 1인 전용, 캐릭터당 1종 선택) 가격은 사용자가 직접 넣은 보스별 설정값(`seasonBossPrices.byBoss`, 예전 단일 `{ normal, hard }` 형식은 `메이린`으로 호환)이고, 설정값이 없거나 0이면 앱 기본 가격(`boss_data.json`)이다. 공용 `BOSS_MAP`(템플릿은 얼려 있음)에는 앱 기본 가격만 있고, 가격이 필요한 계산에는 `buildBossMap(설정 가격)`으로 만든 새 맵을 넘긴다. Main 결산은 설정을 읽어 직접 만들고, Renderer는 `getPricedBossMap()`(가격별 메모이즈)과 `useBossMap()` 훅으로 수익 계산·보스 레지스트리·달력·대시보드·수익 현황·결산 화면에 전달한다. 가격을 바꾸면 `incomeStore`가 다시 계산한다.
 
 ### 4.3 드롭 & 주간 결산 원장
 

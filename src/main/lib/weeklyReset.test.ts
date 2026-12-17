@@ -385,7 +385,11 @@ describe('isEmptyWeeklyRecord', () => {
         { id: 'l', type: 'expense', category: '기타 지출', amount: 1_000, date: IN_WEEK }
       ]
     })
-    const zeroPriceSeason = runSnapshot([makeCharacter('a', [bossEntry(SEASON_HARD, IN_WEEK)])])
+    const freeSeasonMap = new Map(BOSS_MAP)
+    freeSeasonMap.set(SEASON_HARD, { ...BOSS_MAP.get(SEASON_HARD)!, price: 0 })
+    const zeroPriceSeason = runSnapshot([makeCharacter('a', [bossEntry(SEASON_HARD, IN_WEEK)])], {
+      bossMap: freeSeasonMap
+    })
 
     expect(isEmptyWeeklyRecord(ledgerOnly.record)).toBe(false)
     expect(zeroPriceSeason.record.crystalIncome).toBe(0)
