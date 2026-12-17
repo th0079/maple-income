@@ -9,7 +9,10 @@ import type {
   UnionArtifactResponse,
   UnionResponse
 } from '@shared/types'
-import { formatCssUrl, getCharacterBackgroundImageUrl } from '../../utils/characterBackground'
+import {
+  getCharacterBackgroundImageUrl,
+  getCharacterBackgroundStyle
+} from '../../utils/characterBackground'
 import WorldIcon from '../Common/WorldIcon'
 import { combatPowerTier } from '../../utils/combatPowerTier'
 import { COOLDOWN_SKIP_STAT, restoreCooldownSkipDecimal } from '../../utils/cooldownSkipStat'
@@ -312,15 +315,22 @@ export default function StatOverview({
 
   return (
     <div className="space-y-4">
-      {/* 캐릭터 머리 카드: 배경 그림 위 흰 글자라 늘 어둡게 — 테마의 가장 어두운 회색(gray-900)·강조색 빛이라
-          팔레트 테마에서도 그 테마 색을 띤다 */}
-      <div className="relative overflow-hidden rounded-[28px] border border-slate-700/80 bg-gray-900 px-7 py-5 shadow-[0_24px_60px_rgba(7,12,20,0.24)]">
-        <div
-          className="absolute inset-y-0 right-[-2%] z-0 w-[62%] bg-right bg-[length:auto_138%] bg-no-repeat opacity-100"
-          style={backgroundUrl ? { backgroundImage: formatCssUrl(backgroundUrl) } : undefined}
-        />
-        <div className="absolute inset-y-0 right-0 z-0 w-[55%] bg-[linear-gradient(to_right,_var(--color-gray-900)_0%,_var(--color-gray-900)_18%,_color-mix(in_oklab,_var(--color-gray-900)_78%,_transparent)_50%,_transparent_100%)]" />
-        <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_right_center,_color-mix(in_oklab,_var(--color-blue-600)_26%,_transparent),_transparent_40%),linear-gradient(180deg,_rgba(255,255,255,0.02),_transparent_48%)]" />
+      {/* 캐릭터 머리 카드: 배경 그림 위 흰 글자라 늘 어둡게 — 테마 강조색(blue 계열)을 깊고 선명하게 만든 바탕
+          (--card-base)과 빛(--card-glow)이라 테마마다 그 테마 색을 띤다. 회색을 섞으면 탁해진다 */}
+      <div className="relative overflow-hidden rounded-[28px] border border-blue-400/20 bg-(--card-base) px-7 py-5 [--card-base:oklch(from_var(--color-blue-950)_0.25_min(c*1.2,0.072)_h)] [--card-glow:oklch(from_var(--color-blue-600)_0.48_min(c*1.1,0.145)_h)]">
+        {/* 캐릭터 뒤의 빛: 어두운 옷·머리의 캐릭터도 윤곽이 보이게 한다 */}
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-0 w-[55%] overflow-hidden bg-[radial-gradient(ellipse_at_78%_40%,_var(--card-glow),_transparent_72%)]">
+          {backgroundUrl && (
+            <img
+              src={backgroundUrl}
+              alt=""
+              className="absolute w-auto max-w-none"
+              style={getCharacterBackgroundStyle(className)}
+            />
+          )}
+        </div>
+        {/* 캐릭터 덮개: 왼쪽은 배경에 묻히고, 전투력 숫자 뒤는 어둡게 */}
+        <div className="absolute inset-y-0 right-0 z-0 w-[55%] bg-[radial-gradient(ellipse_48%_46%_at_40%_80%,_color-mix(in_oklab,_var(--card-base)_88%,_transparent)_0%,_color-mix(in_oklab,_var(--card-base)_74%,_transparent)_50%,_transparent_100%),linear-gradient(to_right,_var(--card-base)_0%,_color-mix(in_oklab,_var(--card-base)_80%,_transparent)_26%,_color-mix(in_oklab,_var(--card-base)_26%,_transparent)_54%,_transparent_72%)]" />
 
         <div className="relative z-10 ml-3 flex min-h-[104px] items-start gap-5">
           <div className="flex w-[72px] shrink-0 items-start justify-center pt-1">
@@ -340,13 +350,13 @@ export default function StatOverview({
           <div className="min-w-0 max-w-[80%] flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               {character?.worldName ? (
-                <span className="flex items-center gap-1.5 rounded-full bg-violet-800 py-1 pr-3 pl-2 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+                <span className="flex items-center gap-1.5 rounded-lg border border-blue-300/30 bg-blue-400/15 py-1 pr-2.5 pl-2 text-xs font-semibold text-blue-100">
                   <WorldIcon worldName={character.worldName} size={14} />
                   {character.worldName}
                 </span>
               ) : null}
               {className ? (
-                <span className="rounded-full bg-emerald-900 px-3 py-1 text-xs font-semibold text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                <span className="rounded-lg border border-blue-300/30 bg-blue-400/15 px-2.5 py-1 text-xs font-semibold text-blue-100">
                   {className}
                 </span>
               ) : null}
