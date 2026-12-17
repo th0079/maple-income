@@ -64,7 +64,7 @@ export const SEASONAL_BOSS_NAMES: readonly string[] = [
 export const CHARACTER_WEEKLY_BOSS_LIMIT = 12
 
 export interface NormalizedSeasonBossPrices {
-  byBoss: Record<string, { normal: number; hard: number }>
+  byBoss: Record<string, { normal: number; hard: number; extreme: number }>
 }
 
 function toValidSeasonPrice(value: unknown): number | undefined {
@@ -82,7 +82,14 @@ export function resolveSeasonBossPrice(
   difficulty: Difficulty
 ): number | undefined {
   if (!seasonPrices) return undefined
-  const field = difficulty === '노멀' ? 'normal' : difficulty === '하드' ? 'hard' : null
+  const field =
+    difficulty === '노멀'
+      ? 'normal'
+      : difficulty === '하드'
+        ? 'hard'
+        : difficulty === '익스트림'
+          ? 'extreme'
+          : null
   if (!field) return undefined
 
   const perBoss = toValidSeasonPrice(seasonPrices.byBoss?.[bossName]?.[field])
@@ -91,7 +98,7 @@ export function resolveSeasonBossPrice(
   if (bossName === CURRENT_SEASON_BOSS_NAME) {
     const legacyByBoss = toValidSeasonPrice(seasonPrices.byBoss?.[LEGACY_SEASON_BOSS_NAME]?.[field])
     if (legacyByBoss !== undefined) return legacyByBoss
-    const legacy = toValidSeasonPrice(seasonPrices[field])
+    const legacy = field === 'extreme' ? undefined : toValidSeasonPrice(seasonPrices[field])
     if (legacy !== undefined) return legacy
   }
 
@@ -105,12 +112,13 @@ export function resolveSeasonBossPrice(
 export function normalizeSeasonBossPrices(
   seasonPrices?: SeasonBossPrices
 ): NormalizedSeasonBossPrices {
-  const byBoss: Record<string, { normal: number; hard: number }> = {}
+  const byBoss: NormalizedSeasonBossPrices['byBoss'] = {}
 
   for (const name of SEASONAL_BOSS_NAMES) {
     byBoss[name] = {
       normal: resolveSeasonBossPrice(seasonPrices, name, '노멀') ?? 0,
-      hard: resolveSeasonBossPrice(seasonPrices, name, '하드') ?? 0
+      hard: resolveSeasonBossPrice(seasonPrices, name, '하드') ?? 0,
+      extreme: resolveSeasonBossPrice(seasonPrices, name, '익스트림') ?? 0
     }
   }
 
@@ -120,8 +128,9 @@ export function normalizeSeasonBossPrices(
       if (name in byBoss || name === LEGACY_SEASON_BOSS_NAME || !entry) continue
       const normal = toValidSeasonPrice(entry.normal) ?? 0
       const hard = toValidSeasonPrice(entry.hard) ?? 0
-      if (normal > 0 || hard > 0) {
-        byBoss[name] = { normal, hard }
+      const extreme = toValidSeasonPrice(entry.extreme) ?? 0
+      if (normal > 0 || hard > 0 || extreme > 0) {
+        byBoss[name] = { normal, hard, extreme }
       }
     }
   }

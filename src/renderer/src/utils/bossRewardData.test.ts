@@ -147,4 +147,20 @@ describe('bossRewardData', () => {
       { name: '솔 에르다의 기운', kind: 'solErda', count: 550 }
     ])
   })
+
+  it('힐데는 난이도별 보상이 모두 나오고 개수는 확인된 황금 메소 주머니에만 붙는다', () => {
+    const pouchCounts = { 노멀: 20, 하드: 45, 익스트림: 75 } as const
+    for (const [difficulty, count] of Object.entries(pouchCounts)) {
+      const summary = getBossRewardSummary('힐데', difficulty as Difficulty)
+      expect(summary.map((item) => item.name)).toEqual(
+        BOSS_OTHER_REWARDS_BY_DIFFICULTY['힐데'][difficulty as Difficulty]
+      )
+      expect(summary.filter((item) => item.count !== undefined)).toMatchObject([
+        { name: '황금 메소 주머니', count }
+      ])
+      expect(summary.at(-1)?.name).toBe(
+        difficulty === '노멀' ? '솔 에르다의 기운' : '짙은 솔 에르다의 기운'
+      )
+    }
+  })
 })

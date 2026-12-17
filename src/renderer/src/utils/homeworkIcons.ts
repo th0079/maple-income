@@ -35,7 +35,8 @@ const REGION_ICONS: Readonly<Record<string, string>> = {
   아르테리아: 'symbol-arteria',
   카르시온: 'symbol-carcion',
   탈라하트: 'symbol-tallahart',
-  기어드락: 'symbol-geardrock'
+  기어드락: 'symbol-geardrock',
+  '울티마 폴리스': 'symbol-ultima-polis'
 }
 
 /** API 이름 → 그림 */

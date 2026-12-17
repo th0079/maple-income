@@ -10,6 +10,14 @@ interface ItemCatalogEntry {
   level?: number
 }
 
+/** 패치로 이름이 바뀐 아이템의 옛 이름 → 아이템 번호. 패치 전 강화 기록은 옛 이름으로 남아 있다 (2026-12-17) */
+const RENAMED_ITEM_IDS: Readonly<Record<string, string>> = {
+  '아스트라 세이크리드 이지스': '01092123',
+  '아스트라 아케인 실드': '01092126',
+  '아스트라 포스실드': '01099023',
+  '러브리스 엑셔큐서너스': '01302248'
+}
+
 let catalogById: Record<string, ItemCatalogEntry> | null = null
 let itemIdByName: Map<string, string> | null = null
 let itemIdByNormalizedName: Map<string, string> | null = null
@@ -26,6 +34,11 @@ export function loadItemCatalog(): Promise<void> {
         const { name } = catalog[itemId]
         if (!byName.has(name)) byName.set(name, itemId)
         const normalized = normalizeAssetKey(name)
+        if (!byNormalizedName.has(normalized)) byNormalizedName.set(normalized, itemId)
+      }
+      for (const [oldName, itemId] of Object.entries(RENAMED_ITEM_IDS)) {
+        if (!byName.has(oldName)) byName.set(oldName, itemId)
+        const normalized = normalizeAssetKey(oldName)
         if (!byNormalizedName.has(normalized)) byNormalizedName.set(normalized, itemId)
       }
       catalogById = catalog

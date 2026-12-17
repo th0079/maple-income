@@ -90,11 +90,12 @@ export interface PriceHistoryPoint {
 export interface SeasonBossDifficultyPrices {
   normal?: number
   hard?: number
+  extreme?: number
 }
 
 /**
  * 시즌 보스 결정 가격 설정.
- * - `byBoss`: 보스 이름별 가격 (`{ 메이린: { normal, hard }, 카이: { normal, hard } }`)
+ * - `byBoss`: 보스 이름별 가격 (`{ 메이린: { normal, hard }, 힐데: { normal, hard, extreme } }`)
  * - `normal` / `hard`: 예전 단일 '시즌 보스' 형식 호환용 (`byBoss['메이린']`이 없을 때 메이린 가격으로 읽음)
  */
 export interface SeasonBossPrices {
@@ -920,10 +921,20 @@ export interface HexaStatResponse extends CharacterClassScopedResponse {
   character_hexa_stat_core: HexaStatCore[]
   character_hexa_stat_core_2: HexaStatCore[]
   character_hexa_stat_core_3: HexaStatCore[]
-  // 저장된 프리셋 (스탯 코어 1~3)
+  // 스탯 코어 Ⅳ는 활성화하지 않았으면 빈 배열 (2026-12-17 패치 전 응답에는 없다)
+  character_hexa_stat_core_4?: HexaStatCore[]
+  // 저장된 프리셋
   preset_hexa_stat_core: HexaStatCore[]
   preset_hexa_stat_core_2: HexaStatCore[]
   preset_hexa_stat_core_3: HexaStatCore[]
+  preset_hexa_stat_core_4?: HexaStatCore[]
+}
+
+/** 어센틱 스펙트럼 능력치 한 줄 (예: 크리티컬 데미지 / 4 / '0.08') */
+export interface SymbolSpectrumStat {
+  stat_name: string
+  stat_level: number
+  stat_value: string
 }
 
 /** 심볼 강화 */
@@ -943,6 +954,8 @@ export interface SymbolEquipment {
   symbol_exp_rate: string
   symbol_growth_count: number
   symbol_require_growth_count: number
+  /** 어센틱 스펙트럼 — 프라임 어센틱심볼만 6줄, 나머지는 빈 배열 (2026-12-17 패치부터) */
+  symbol_authentic_spectrum?: SymbolSpectrumStat[] | null
 }
 
 export interface SymbolEquipmentResponse extends CharacterClassScopedResponse {
@@ -966,10 +979,10 @@ export interface UnionArtifactEffect {
 
 export interface UnionArtifactCrystal {
   name: string
-  /** 능력치 유효 여부 ('0': 유효, '1': 유효하지 않음) */
-  validity_flag: string
-  /** 유효 기간 (KST ISO 문자열, 기간이 끝났으면 'expired') */
-  date_expire: string
+  /** 능력치 유효 여부 ('0': 유효, '1': 유효하지 않음) — 2026-12-17 패치 뒤에는 null */
+  validity_flag?: string | null
+  /** 유효 기간 (KST ISO 문자열, 기간이 끝났으면 'expired') — 2026-12-17 패치 뒤에는 null */
+  date_expire?: string | null
   level: number
   crystal_option_name_1: string
   crystal_option_name_2: string

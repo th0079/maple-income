@@ -295,8 +295,9 @@ describe('runStartupMigrations (시즌 보스 + 기존 마이그레이션 합성
     })
     expect(mockState.settings.seasonBossPrices).toEqual({
       byBoss: {
-        카이: { normal: 0, hard: 0 },
-        메이린: { normal: 500_000_000, hard: 1_500_000_000 }
+        카이: { normal: 0, hard: 0, extreme: 0 },
+        메이린: { normal: 500_000_000, hard: 1_500_000_000, extreme: 0 },
+        힐데: { normal: 0, hard: 0, extreme: 0 }
       }
     })
 

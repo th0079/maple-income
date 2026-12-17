@@ -50,6 +50,8 @@ export interface AchievementStats {
   hardBossKinds: number
   chaosBossKinds: number
   extremeBossKinds: number
+  /** 시즌 보스를 뺀 익스트림 보스 종류 (익스트림 완전 정복) */
+  regularExtremeBossKinds: number
   /** 혼자(1인 파티) 처치한 보스·난이도 종류 */
   soloBossKinds: number
   /** 혼자 처치한 하드 이상(하드·카오스·익스트림) 보스·난이도 종류 */
@@ -192,6 +194,7 @@ export const STAT_UNITS: Record<CountStat, StatUnit> = {
   hardBossKinds: 'kind',
   chaosBossKinds: 'kind',
   extremeBossKinds: 'kind',
+  regularExtremeBossKinds: 'kind',
   soloBossKinds: 'kind',
   soloHardBossKinds: 'kind',
   settledWeeks: 'week',
@@ -429,6 +432,13 @@ function bossKeyCount(difficulty: Difficulty): number {
   return ALL_BOSSES.filter((boss) => boss.difficulty === difficulty).length
 }
 
+/** 시즌 보스를 뺀 익스트림 보스 키 */
+const REGULAR_EXTREME_BOSS_KEYS: ReadonlySet<string> = new Set(
+  ALL_BOSSES.filter((boss) => boss.difficulty === '익스트림' && boss.resetType !== 'seasonal').map(
+    (boss) => bossKey(boss.name, boss.difficulty)
+  )
+)
+
 /**
  * 보스 도감 업적 경험치 — 결정 가격이 비쌀수록(잡기 어려울수록) 많이 준다.
  * 가격이 없는 시즌 보스는 20
@@ -660,9 +670,17 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     [
       [1, '첫 익스트림 처치', 80],
       [3, '익스트림 도전자', 120],
-      [5, '익스트림 전문가', 160],
-      [bossKeyCount('익스트림'), '익스트림 완전 정복', 200, 'all']
+      [5, '익스트림 전문가', 160]
     ]
+  ),
+  // 시즌 보스(힐데)는 챌린저스 월드에서 시즌 동안만 잡을 수 있어 목표와 진행 모두에서 뺀다
+  ...ladder(
+    'boss',
+    '난이도',
+    'regularExtremeBossKinds',
+    'boss-extreme',
+    (t) => `익스트림 보스 ${t}종 처치 (시즌 보스 제외)`,
+    [[REGULAR_EXTREME_BOSS_KEYS.size, '익스트림 완전 정복', 200, 'all']]
   ),
   ...ladder('boss', '솔로', 'soloBossKinds', 'boss-solo', (t) => `혼자서 보스·난이도 ${t}종 처치`, [
     [1, '솔로 플레이어', 20],
@@ -1007,7 +1025,7 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
       [285, 'Lv.285 모험가', 120],
       [290, 'Lv.290 모험가', 160],
       [295, 'Lv.295 모험가', 160],
-      [300, '만렙 모험가', 200]
+      [300, 'Lv.300 모험가', 200]
     ]
   ),
   ...ladder(
@@ -1751,6 +1769,8 @@ export function collectAchievementStats(sources: AchievementSources): Achievemen
       AchievementStats,
       'easyBossKinds' | 'normalBossKinds' | 'hardBossKinds' | 'chaosBossKinds' | 'extremeBossKinds'
     >),
+    regularExtremeBossKinds: [...defeated].filter((key) => REGULAR_EXTREME_BOSS_KEYS.has(key))
+      .length,
     soloBossKinds: solo.size,
     soloHardBossKinds: [...solo].filter((key) => HARD_OR_ABOVE.has(splitBossKey(key).difficulty))
       .length,

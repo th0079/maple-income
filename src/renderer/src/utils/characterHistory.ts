@@ -221,7 +221,7 @@ export interface HistoryAxisOptions {
   minStep: number
   /** 값이 없을 때 쓸 범위 */
   fallback: [number, number]
-  /** 축 하한/상한 (예: 레벨 만렙 300) */
+  /** 축 하한/상한 (예: 레벨 만렙 350) */
   floor?: number
   ceiling?: number
   /** 눈금 사이 칸 수 상한. 넘으면 더 큰 단위로 올린다 */

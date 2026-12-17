@@ -3,12 +3,15 @@ import type { LedgerEntry, SymbolEquipment } from '@shared/types'
 import {
   SYMBOL_CATALOG,
   SYMBOL_UPGRADE_CATEGORY,
+  authenticSpectrumEffects,
   buildSymbolUpgradeDrafts,
   calcSymbolNextLevelMeso,
   calcSymbolRangeMeso,
   formatSymbolUpgradeMemo,
   getSymbolReachableLevel,
   getSymbolRequiredGrowth,
+  isAuthenticSymbolName,
+  isPrimeAuthenticSymbolName,
   isSymbolDraftRegistered,
   parseSymbolEquipmentResponse
 } from './symbolUpgradeCost'
@@ -36,6 +39,15 @@ function symbolItem(name: string, level: number): SymbolEquipment {
 describe('calcSymbolNextLevelMeso & calcSymbolRangeMeso', () => {
   it('카탈로그는 아케인 6종·어센틱 6종·그랜드 어센틱 2종 총 14종을 포함한다', () => {
     expect(SYMBOL_CATALOG).toHaveLength(14)
+  })
+
+  it('프라임 어센틱심볼은 별도로 판별되고 세르니움 비용 등 임의 테이블로 계산하지 않는다', () => {
+    const name = '프라임 어센틱심볼 : 울티마 폴리스'
+    expect(isPrimeAuthenticSymbolName(name)).toBe(true)
+    expect(isPrimeAuthenticSymbolName('어센틱심볼 : 세르니움')).toBe(false)
+    expect(isAuthenticSymbolName(name)).toBe(true)
+    expect(calcSymbolNextLevelMeso(1, name)).toBe(0)
+    expect(calcSymbolRangeMeso(name, 1, 11)).toBe(0)
   })
 
   it('아케인·어센틱·그랜드 어센틱 단건 및 다단계 구간 합계 비용을 정확히 계산한다', () => {
@@ -78,6 +90,59 @@ describe('getSymbolReachableLevel', () => {
     expect(getSymbolRequiredGrowth(11, SERNIUM)).toBe(0)
     expect(getSymbolRequiredGrowth(20, JOURNEY)).toBe(0)
   })
+
+  it('필요 개수가 확인되지 않은 프라임 어센틱심볼은 현재 레벨에 머문다', () => {
+    const prime = '프라임 어센틱심볼 : 울티마 폴리스'
+    expect(getSymbolRequiredGrowth(1, prime)).toBe(0)
+    expect(getSymbolReachableLevel(prime, 1, 99_999)).toBe(1)
+  })
+})
+
+describe('authenticSpectrumEffects', () => {
+  it('강화한 능력치만 %와 고정 수치를 나눠 보여 준다', () => {
+    const symbol = {
+      ...symbolItem('프라임 어센틱심볼 : 울티마 폴리스', 1),
+      // 2026-12-17 실제 응답 형식
+      symbol_authentic_spectrum: [
+        { stat_name: '크리티컬 데미지', stat_level: 4, stat_value: '0.08' },
+        { stat_name: '보스 몬스터 데미지', stat_level: 1, stat_value: '0.05' },
+        { stat_name: '방어율 무시', stat_level: 0, stat_value: '0.00' },
+        { stat_name: '데미지', stat_level: 1, stat_value: '0.04' },
+        { stat_name: '마력', stat_level: 0, stat_value: '0' },
+        { stat_name: 'INT', stat_level: 3, stat_value: '30' }
+      ]
+    }
+    expect(authenticSpectrumEffects([symbol])).toEqual([
+      { name: '크리티컬 데미지', value: '+0.08%' },
+      { name: '보스 몬스터 데미지', value: '+0.05%' },
+      { name: '데미지', value: '+0.04%' },
+      { name: 'INT', value: '+30' }
+    ])
+  })
+
+  it('다른 심볼의 빈 배열과 패치 전 응답은 빈 목록이다', () => {
+    const symbol = symbolItem('어센틱심볼 : 세르니움', 11)
+    expect(authenticSpectrumEffects([])).toEqual([])
+    expect(authenticSpectrumEffects([symbol])).toEqual([])
+    expect(authenticSpectrumEffects([{ symbol_authentic_spectrum: [] }])).toEqual([])
+    expect(authenticSpectrumEffects([{ symbol_authentic_spectrum: null }])).toEqual([])
+  })
+
+  it('심볼이 여러 개면 같은 능력치끼리 더하고 소수 오차를 남기지 않는다', () => {
+    const spectrum = (
+      boss: string,
+      int: string
+    ): Pick<SymbolEquipment, 'symbol_authentic_spectrum'> => ({
+      symbol_authentic_spectrum: [
+        { stat_name: '보스 몬스터 데미지', stat_level: 1, stat_value: boss },
+        { stat_name: 'INT', stat_level: 1, stat_value: int }
+      ]
+    })
+    expect(authenticSpectrumEffects([spectrum('0.10', '900'), spectrum('0.20', '300')])).toEqual([
+      { name: '보스 몬스터 데미지', value: '+0.30%' },
+      { name: 'INT', value: '+1,200' }
+    ])
+  })
 })
 
 describe('buildSymbolUpgradeDrafts', () => {
@@ -105,6 +170,13 @@ describe('buildSymbolUpgradeDrafts', () => {
       ['아케인심볼 : 소멸의 여로', 19, 20, 59_140_000, false]
     ])
     expect(drafts[0].description).toBe(formatSymbolUpgradeMemo('어센틱심볼 : 아르크스', 5, 7))
+  })
+
+  it('프라임 어센틱심볼 레벨 상승은 비용을 알 수 없어 초안을 만들지 않는다', () => {
+    const name = '프라임 어센틱심볼 : 울티마 폴리스'
+    expect(
+      buildSymbolUpgradeDrafts([symbolItem(name, 1)], [symbolItem(name, 5)], '아델', '2026-12-17')
+    ).toEqual([])
   })
 
   it('전날 비교 기준 심볼이 비어 있으면 보유 심볼 전체를 신규 장착으로 오탐하지 않고 빈 배열을 반환한다', () => {
