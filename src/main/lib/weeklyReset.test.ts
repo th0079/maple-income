@@ -22,7 +22,7 @@ const MANUAL_LOCK = '2026-09-30T15:00:00.000Z#locked'
 const BLACK_MAGE_HARD = bossKey('검은 마법사', '하드')
 const JIN_HILLA_HARD = bossKey('진 힐라', '하드')
 const CYGNUS_NORMAL = bossKey('시그너스', '노멀') // 일간
-const SEASON_HARD = bossKey('메이린', '하드')
+const SEASON_HARD = bossKey('힐데', '하드')
 
 const WEEKLY_KEYS_BY_PRICE = [...BOSS_MAP.entries()]
   .filter(([, template]) => template.resetType === 'weekly')

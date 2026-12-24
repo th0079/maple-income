@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { ZeroLook, ZeroLookImage } from '@shared/types'
 import { AndroidPanel, CashBeautyPanel, PetPanel } from './CosmeticPanels'
 import { ItemDetail } from './CosmeticWindow'
 import {
@@ -243,18 +244,51 @@ describe('코디 프리셋', () => {
     additional_cash_item_equipment_preset_1: []
   } as unknown as CashItemEquipmentResponse
 
-  it('착용 중·프리셋 1~3 중 아이템이 있는 것만 고르고, 고른 코디의 캐시 장비', () => {
-    expect(availableCashPresets(cash, 'base')).toEqual(['equipped', '1', '2'])
+  it('착용 중·기본 코디·프리셋 1~3 중 아이템이 있는 것만 고르고, 고른 코디의 캐시 장비', () => {
+    expect(availableCashPresets(cash, 'base')).toEqual(['equipped', 'basic', '1', '2'])
     expect(availableCashPresets(cash, 'additional')).toEqual(['equipped'])
     expect(cashPresetItems(cash, 'base', '1').map((i) => i.cash_item_name)).toEqual([
       '꾸러기 모자',
       '슈퍼 참치'
     ])
-    expect(cashPresetItems(cash, 'base', 'equipped')[0].cash_item_name).toBe('달달 머리띠')
+    expect(cashPresetItems(cash, 'base', 'basic')[0].cash_item_name).toBe('달달 머리띠')
     expect(cashPresetItems(null, 'base', '1')).toEqual([])
+    expect(cashPresetItems(null, 'base', 'equipped')).toEqual([])
   })
 
-  it('창 위에 착용 중·프리셋 탭, 처음은 착용 중 (적용 중 표시는 붙이지 않는다)', () => {
+  it('착용 중은 기본 코디 위에 적용 중인 프리셋을 칸마다 덮은 모습', () => {
+    const names = (value: Record<string, unknown>): string[] =>
+      cashPresetItems(value as unknown as CashItemEquipmentResponse, 'base', 'equipped').map(
+        (i) => i.cash_item_name
+      )
+    const overall = { ...item('상의', '산타 한벌옷'), cash_item_equipment_part: '한벌옷' }
+    const layered = {
+      ...cash,
+      cash_item_equipment_base: [
+        item('모자', '크라운'),
+        item('상의', '로브'),
+        item('하의', '바지'),
+        item('무기', '불타는 검')
+      ],
+      cash_item_equipment_preset_1: [item('모자', '산타 모자'), overall],
+      cash_item_equipment_preset_2: [item('상의', '셔츠')]
+    }
+    // 프리셋이 비운 무기는 기본 코디, 한벌옷이 덮은 하의는 가려진다
+    expect(names(layered)).toEqual(['산타 모자', '산타 한벌옷', '불타는 검'])
+    expect(names({ ...layered, preset_no: 2 })).toEqual(['셔츠', '크라운', '바지', '불타는 검'])
+    // 적용 중인 프리셋이 비었거나 번호를 모르면 기본 코디 그대로 (기본 코디 탭은 따로 두지 않는다)
+    for (const preset_no of [3, 0, null, undefined]) {
+      expect(names({ ...layered, preset_no })).toEqual(['크라운', '로브', '바지', '불타는 검'])
+      expect(
+        availableCashPresets(
+          { ...layered, preset_no } as unknown as CashItemEquipmentResponse,
+          'base'
+        )
+      ).toEqual(['equipped', '1', '2'])
+    }
+  })
+
+  it('창 위에 착용 중·기본 코디·프리셋 탭, 처음은 착용 중', () => {
     const html = renderToStaticMarkup(
       createElement(CashBeautyPanel, { cash, beauty: null, avatarUrl: null, characterName: '나' })
     )
@@ -263,8 +297,57 @@ describe('코디 프리셋', () => {
     expect(html).toContain('>프리셋 1<')
     expect(html).toContain('>프리셋 2<')
     expect(html).not.toContain('>프리셋 3<')
+    expect(html).toContain('>기본 코디<')
     expect(html).not.toContain('두 번째 외형')
-    expect(html).toContain('title="달달 머리띠"')
+    expect(html).toContain('title="꾸러기 모자"')
+    expect(html).not.toContain('title="달달 머리띠"')
+  })
+
+  it('제로는 알파·베타를 나눠 고르고, 가운데 그림도 고른 쪽 한 명', () => {
+    const zero = {
+      ...cash,
+      character_class: '제로',
+      character_look_mode: '1',
+      cash_item_equipment_base: [item('모자', '크라운')],
+      cash_item_equipment_preset_1: [item('모자', '알파 머리띠')],
+      additional_cash_item_equipment_base: [item('모자', '크라운'), item('무기', '검')],
+      additional_cash_item_equipment_preset_1: [item('모자', '베타 모자')]
+    } as unknown as CashItemEquipmentResponse
+    expect(cashPresetItems(zero, 'base', 'equipped').map((i) => i.cash_item_name)).toEqual([
+      '알파 머리띠'
+    ])
+    expect(cashPresetItems(zero, 'additional', 'equipped').map((i) => i.cash_item_name)).toEqual([
+      '베타 모자',
+      '검'
+    ])
+    const image = (url: string): ZeroLookImage => ({
+      url,
+      date: '2026-12-23',
+      refreshedAt: '2026-12-24'
+    })
+    const render = (look: ZeroLook | null): string =>
+      renderToStaticMarkup(
+        createElement(CashBeautyPanel, {
+          cash: zero,
+          beauty: null,
+          avatarUrl: 'beta.png',
+          look,
+          characterName: '나'
+        })
+      )
+    const html = render({
+      alpha: image('alpha.png'),
+      beta: image('beta.png'),
+      checkedThrough: '2026-12-23'
+    })
+    expect(html).toMatch(/aria-pressed="true"[^>]*>알파</)
+    expect(html).toContain('>베타<')
+    expect(html).not.toContain('두 번째 외형')
+    expect(html).toContain('src="alpha.png"')
+    expect(html).not.toContain('src="beta.png"')
+    expect(html).not.toContain('data-zero-pair')
+    // 알파 그림을 아직 못 찾았으면 지금 조작 중인 베타 그림을 알파로 보여 주지 않는다
+    expect(render(null)).not.toContain('src="beta.png"')
   })
 })
 

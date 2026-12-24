@@ -11,7 +11,9 @@ import {
 } from '../../registries/boss'
 import type { Character, CharacterBossEntry, ResetType } from '@shared/types'
 import { formatMeso, calcCrystalIncome } from '../../utils/incomeCalculator'
-import { getEntryClearState } from '../../utils/resetTracker'
+import { getEntryClearState, getNow } from '../../utils/resetTracker'
+import { isSeasonBossOver } from '@shared/bossRegistry'
+import { toKstDateStr } from '@shared/kstTime'
 import { sideBySideSections } from './sections'
 import { Check, Lock, RefreshCw, AlertTriangle } from 'lucide-react'
 import BossRewardBubble from './BossRewardBubble'
@@ -207,7 +209,9 @@ function BossCard({
                 '0 1px 2px rgba(0,0,0,0.95), 0 2px 6px rgba(0,0,0,0.9), 0 0 5px rgba(253,224,71,0.4)'
             }}
           >
-            {formatMeso(income)}
+            {isSeasonBossOver(template.name, toKstDateStr(getNow()))
+              ? '지난 시즌'
+              : formatMeso(income)}
           </span>
 
           {template.resetType === 'seasonal' && maxParty <= 1 && (

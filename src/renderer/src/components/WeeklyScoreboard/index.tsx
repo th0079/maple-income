@@ -26,6 +26,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { useDropStore } from '../../stores/dropStore'
 import { useLedgerStore } from '../../stores/ledgerStore'
 import { reportQuestAction } from '../../stores/progressStore'
+import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
+import CharacterImage from '../Common/CharacterImage'
 import { getDropImage } from '../../utils/dropItemImage'
 import { getKstMonthFromIso, getMonthKey, getWeekRangeMs, weekLabel } from '../../utils/incomePage'
 import { getCurrentWeekKey } from '../../utils/resetTracker'
@@ -606,16 +608,14 @@ export default function WeeklyScoreboard({
                               {/* 캐릭터 헤더 카드 */}
                               <div className="flex items-center justify-between p-3 select-none">
                                 <div className="flex items-center gap-3 min-w-0">
-                                  {/* 검은 배경 사이즈(w-12 h-12) 유지 + 캐릭터 이미지 대폭 확대 */}
+                                  {/* 캐릭터 얼굴 */}
                                   <div className="w-12 h-12 rounded-xl bg-slate-850 dark:bg-slate-950 flex items-center justify-center shrink-0 border border-income-200/80 dark:border-income-500/30 overflow-hidden shadow-inner relative">
                                     {char?.avatarUrl ? (
-                                      <img
+                                      <CharacterImage
+                                        face
                                         src={char.avatarUrl}
                                         alt={ci.characterName}
-                                        className="w-full h-full object-contain scale-[3.4] origin-center -translate-y-0.5"
-                                        onError={(e) => {
-                                          e.currentTarget.style.display = 'none'
-                                        }}
+                                        className={CHARACTER_FACE_CLASS}
                                       />
                                     ) : (
                                       <div className="w-full h-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-base shadow">

@@ -15,6 +15,7 @@ import {
 import { NOTE_INPUT_CLASS } from './noteStyles'
 import BossIconSelect, { ALL_BOSSES_ID } from './BossIconSelect'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
+import CharacterImage from '../Common/CharacterImage'
 import { getBossImageUrl } from '../../registries/boss'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useNotesStore } from '../../stores/notesStore'
@@ -125,7 +126,12 @@ function CharacterBossIdentity({
       <div className="flex w-[72px] shrink-0 flex-col items-center gap-1">
         <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-gray-400 dark:bg-gray-700/60">
           {avatarUrl ? (
-            <img src={avatarUrl} alt={characterName} className={CHARACTER_FACE_CLASS} />
+            <CharacterImage
+              face
+              src={avatarUrl}
+              alt={characterName}
+              className={CHARACTER_FACE_CLASS}
+            />
           ) : (
             <User size={16} />
           )}

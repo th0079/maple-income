@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Character } from '@shared/types'
 import { reportQuestAction } from '../../stores/progressStore'
 import { Shirt, Star } from 'lucide-react'
+import CharacterImage from '../Common/CharacterImage'
 import ErrorBanner from '../Common/ErrorBanner'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
 import { Button, FilterTabs } from '../../design-system'
@@ -36,6 +37,7 @@ import type {
 } from './cosmeticTypes'
 import CharacterSelect from '../Common/CharacterSelect'
 import { isLookupCharacter, lookupCharacterByName } from '../../utils/characterLookup'
+import { attachZeroLook } from '../../services/zeroLookService'
 import PageHeader from '../Common/PageHeader'
 import { nexonApi } from '../../services/bridge'
 import NexonAttribution from '../Common/NexonAttribution'
@@ -282,7 +284,10 @@ export default function CharacterEquipment({
         notFound: '캐릭터를 찾을 수 없습니다.'
       })
     }
-    if (isLookupCharacter(character)) setLookupCharacter(character)
+    if (isLookupCharacter(character)) {
+      setLookupCharacter(character)
+      attachZeroLook(character, setLookupCharacter)
+    }
     handleCharacterChange(character.id)
     loadCurrentTab(character)
     return null
@@ -479,6 +484,7 @@ export default function CharacterEquipment({
                 cash={extra.cash?.cash ?? null}
                 beauty={extra.cash?.beauty ?? null}
                 avatarUrl={selectedChar?.avatarUrl ?? null}
+                look={selectedChar?.zeroLook}
                 characterName={selectedChar?.name ?? '캐릭터'}
               />
             ) : tab === 'android' ? (
@@ -532,8 +538,9 @@ export default function CharacterEquipment({
                 style={{ gridColumn: '3 / 6', gridRow: '1 / 5' }}
               >
                 {selectedChar?.avatarUrl ? (
-                  <img
+                  <CharacterImage
                     src={selectedChar.avatarUrl}
+                    look={selectedChar.zeroLook}
                     alt={selectedChar.name}
                     className={`h-full w-full object-contain ${equipment ? '' : 'opacity-40 grayscale'}`}
                     style={{ transform: 'scale(2.5)', transformOrigin: 'center center' }}

@@ -54,7 +54,9 @@ import type {
   DeletedProfileSummary,
   ProfileActionResult,
   ProfileListResult,
-  UserProfile
+  UserProfile,
+  ZeroLookQuery,
+  ZeroLookUpdate
 } from '@shared/types'
 import type {
   DesktopPreferences,
@@ -159,6 +161,8 @@ interface NexonBridgeAPI {
   getCharacterStatByDate: (params: DatedCharacterQuery) => Promise<unknown>
   getCharacterBasic: (ocid: string) => Promise<unknown>
   getCharacterBasicByDate: (params: DatedCharacterQuery) => Promise<unknown>
+  /** 제로가 지금 알파·베타 중 누구인지와 다른 한 명의 최근 이미지. 알 수 없으면 null */
+  getZeroLook: (query: ZeroLookQuery) => Promise<ZeroLookUpdate | null>
   getCharacterPopularity: (ocid: string) => Promise<unknown>
   getHexaMatrix: (ocid: string) => Promise<unknown>
   getHexaMatrixStat: (ocid: string) => Promise<unknown>

@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import type { ZeroLook } from '@shared/types'
 import { FilterTabs } from '../../design-system'
+import { isZeroClass } from '../../utils/zeroLook'
 import CosmeticWindow, { type CosmeticSlotItem } from './CosmeticWindow'
 import type {
   AndroidCashItem,
@@ -39,6 +41,7 @@ const PET_TYPE_CLASS: Record<PetTypeTone, string> = {
 
 const PRESET_LABEL: Record<CashPreset, string> = {
   equipped: '착용 중',
+  basic: '기본 코디',
   '1': '프리셋 1',
   '2': '프리셋 2',
   '3': '프리셋 3',
@@ -72,25 +75,46 @@ function toSlotItem(item: CashItem | AndroidCashItem): CosmeticSlotItem {
   }
 }
 
+/** 알파·베타를 함께 그리지 않고 image 한 명만 그리게 하는 값 (주지 않으면 등록 캐릭터에서 둘을 찾아 그린다) */
+const SINGLE_FORM: ZeroLook = { alpha: null, beta: null, checkedThrough: null }
+
+/** 제로의 고른 외형 그림. 그 모습의 그림이 없으면 지금 조작 중인 모습일 때만 캐릭터 그림을 쓴다 */
+function zeroFormCenter(
+  cash: CashItemEquipmentResponse | null,
+  look: CashLook,
+  avatarUrl: string | null,
+  zeroLook: ZeroLook | null | undefined
+): { image: string | null; look: ZeroLook } {
+  const isBeta = look === 'additional'
+  const image = isBeta ? zeroLook?.beta : zeroLook?.alpha
+  const isCurrent = (cash?.character_look_mode === '1') === isBeta
+  return { image: image?.url ?? (isCurrent ? avatarUrl : null), look: SINGLE_FORM }
+}
+
 /**
  * 캐시·뷰티 탭: 게임 코디 창처럼 캐시 장비를 칸에, 아래에 헤어·성형·피부.
- * 머리의 탭으로 착용 중 · 코디 프리셋 1~3(아이템이 있는 것만)을 바꿔 보고,
- * 제로·엔젤릭버스터처럼 두 번째 외형이 있으면 외형도 바꾼다 (헤어·성형·피부는 외형만 따른다)
+ * 머리의 탭으로 착용 중 · 기본 코디 · 코디 프리셋 1~3(아이템이 있는 것만)을 바꿔 보고,
+ * 제로(알파 / 베타)·엔젤릭버스터처럼 두 번째 외형이 있으면 외형도 바꾼다 (헤어·성형·피부는 외형만 따른다).
+ * 제로는 가운데 그림도 고른 쪽 한 명만 보여 준다
  */
 export function CashBeautyPanel({
   cash,
   beauty,
   avatarUrl,
+  look: zeroLook,
   characterName
 }: {
   cash: CashItemEquipmentResponse | null
   beauty: BeautyEquipmentResponse | null
   avatarUrl: string | null
+  look?: ZeroLook | null
   characterName: string
 }): React.JSX.Element {
   const [lookChoice, setLook] = useState<CashLook>('base')
   const [presetChoice, setPreset] = useState<CashPreset>('equipped')
+  const isZero = isZeroClass(cash?.character_class)
   const hasAdditional =
+    isZero ||
     availableCashPresets(cash, 'additional').some(
       (preset) => cashPresetItems(cash, 'additional', preset).length > 0
     ) ||
@@ -104,6 +128,9 @@ export function CashBeautyPanel({
   // 외형을 바꿔 고른 프리셋이 비었으면 착용 중으로
   const preset: CashPreset = presets.includes(presetChoice) ? presetChoice : 'equipped'
   const items = cashPresetItems(cash, look, preset).map(toSlotItem)
+  const center = isZero
+    ? zeroFormCenter(cash, look, avatarUrl, zeroLook)
+    : { image: avatarUrl, look: zeroLook }
   return (
     <div data-cosmetic-panel="cash">
       <CosmeticWindow
@@ -115,8 +142,8 @@ export function CashBeautyPanel({
               <FilterTabs
                 size="sm"
                 options={[
-                  { value: 'base', label: '기본' },
-                  { value: 'additional', label: '두 번째 외형' }
+                  { value: 'base', label: isZero ? '알파' : '기본' },
+                  { value: 'additional', label: isZero ? '베타' : '두 번째 외형' }
                 ]}
                 value={look}
                 onChange={setLook}
@@ -151,7 +178,7 @@ export function CashBeautyPanel({
                 skin: beauty?.character_skin
               }
         }
-        center={{ image: avatarUrl, name: characterName, scale: 2.5 }}
+        center={{ ...center, name: characterName, scale: 2.5 }}
       />
     </div>
   )

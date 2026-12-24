@@ -67,6 +67,47 @@ export interface Character {
    * 결정 판매 한도(메이플 ID당 90개, 2026-11-19 주차부터)를 나눈다. 모르면(다른 넥슨 계정·직접 입력) null
    */
   mapleIdGroup?: string | null
+  /** 제로만: 알파·베타를 함께 보여 줄 이미지 (avatarUrl은 지금 조작 중인 한 명뿐이다) */
+  zeroLook?: ZeroLook | null
+}
+
+/** 제로의 두 모습 */
+export type ZeroForm = 'alpha' | 'beta'
+
+export interface ZeroLookImage {
+  url: string
+  /** 그 모습이던 KST 날짜 (YYYY-MM-DD) */
+  date: string
+  /** 넥슨에서 이 이미지 주소를 받은 KST 날짜 (30일 갱신 기준) */
+  refreshedAt: string
+}
+
+/**
+ * 제로의 알파·베타 이미지. 넥슨은 조회 시점에 조작 중이던 한 명의 이미지만 주므로,
+ * 다른 한 명은 날짜별 데이터에서 그 모습이던 가장 최근 날을 찾아 채운다 (main/lib/zeroLook)
+ */
+export interface ZeroLook {
+  alpha: ZeroLookImage | null
+  beta: ZeroLookImage | null
+  /** 날짜별 데이터를 어디까지 확인했는지 (KST 날짜) — 다음에는 그 뒤 날짜만 본다 */
+  checkedThrough: string | null
+}
+
+export interface ZeroLookQuery {
+  ocid: string
+  checkedThrough?: string | null
+  /** 받은 지 오래되어 다시 받아야 하는 이미지의 날짜 (30일 갱신) — 지금 조작하지 않는 쪽만 쓴다 */
+  renewDates?: Partial<Record<ZeroForm, string>>
+}
+
+export interface ZeroLookUpdate {
+  /** 지금 조작 중인 모습 */
+  form: ZeroForm
+  /** 조회한 KST 날짜 */
+  today: string
+  /** 다른 모습의 이미지 (새로 찾은 것이 없으면 null) */
+  other: ZeroLookImage | null
+  checkedThrough: string | null
 }
 
 export interface CharacterPeakCombatPower {
@@ -550,6 +591,8 @@ export interface BossPartyMember {
   className?: string
   level?: number
   worldName?: string
+  /** 제로만: 알파·베타 이미지 (정보를 다시 받으면 채워진다) */
+  zeroLook?: ZeroLook
   /** 길드 이름 (2026-11-29 추가 — 이전에 추가한 파티원에는 없고, 정보를 다시 받으면 채워진다) */
   guildName?: string
   avatarUrl?: string | null
@@ -994,10 +1037,22 @@ export interface UnionArtifactCrystal {
   crystal_option_name_3: string
 }
 
+/** 유니온 아티팩트 프리셋 (2026-12-17 패치부터, 최대 3개 — 유효 여부·유효 기간 항목은 없다) */
+export interface UnionArtifactPreset {
+  union_artifact_effect: UnionArtifactEffect[]
+  union_artifact_crystal: UnionArtifactCrystal[]
+  union_artifact_remain_ap: number
+}
+
 export interface UnionArtifactResponse extends DatedResponse {
   union_artifact_effect: UnionArtifactEffect[]
   union_artifact_crystal: UnionArtifactCrystal[]
   union_artifact_remain_ap: number
+  /** 적용 중인 프리셋 번호 — 위 세 항목은 이 프리셋의 값이다 */
+  use_preset_no?: number | null
+  union_artifact_preset_1?: UnionArtifactPreset | null
+  union_artifact_preset_2?: UnionArtifactPreset | null
+  union_artifact_preset_3?: UnionArtifactPreset | null
 }
 
 export interface UnionChampionBadgeInfo {

@@ -1,7 +1,7 @@
 name: Game Update Watch
 
-# 메이플스토리 테스트월드(KMST) 및 본섭(KMS) 업데이트 공지를 주기적으로 감지하여:
-#   Stage 1: 9대 도메인 1차 필터링 및 컨텍스트 패키지 생성 (detect.mjs)
+# 메이플스토리 테스트월드(KMST) 및 본섭(KMS) 업데이트 공지(본섭은 옥션 관련 일반 공지 포함)를 주기적으로 감지하여:
+#   Stage 1: 10대 도메인 1차 필터링 및 컨텍스트 패키지 생성 (detect.mjs)
 #   Stage 2: Agent 1 (Analyzer) — 코드 대조 후 핸드오프 MD 생성 (읽기 전용)
 #   Stage 3: Agent 2 (Patcher) — 핸드오프 MD 전달받아 수정·검증 후 PR 생성/업데이트
 #     · 테스트월드 공지: Draft PR (testworld-prep, 자동 배포 차단)

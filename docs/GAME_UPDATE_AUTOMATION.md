@@ -5,7 +5,8 @@
 1. **Stage 1 · 감지 (`scripts/game-update/detect.mjs`)**
    - GitHub Actions(`.github/workflows/game-update-watch.yml`)가 매일 KST 11:00 / 19:00 및 목요일 KST 15:00에 자동 실행됩니다.
    - **테스트월드(KMST)**(`https://maplestory.nexon.com/Testworld/News/Update`)와 **본섭(KMS)**(Nexon Open API `/maplestory/v1/notice-update`)을 모두 수집합니다.
-   - 9대 게임 도메인 매니페스트(`scripts/game-update/domain-manifest.json`)로 1차 필터링하고, 이미 처리된 공지·무시 목록(`GAME_UPDATE_IGNORED_IDS`)·동일 해시 PR은 건너뜁니다.
+   - **본섭 일반 공지**(`/maplestory/v1/notice`)는 제목에 `옥션`·`경매장`이 있는 공지만 받고, `generalNotice: true`인 도메인(`auction_fee`)으로만 거릅니다. 번호(15만대)를 `notice_id`에 넣고 `source`를 `live`로 골라 직접 실행할 수도 있습니다.
+   - 10대 게임 도메인 매니페스트(`scripts/game-update/domain-manifest.json`)로 1차 필터링하고, 이미 처리된 공지·무시 목록(`GAME_UPDATE_IGNORED_IDS`)·동일 해시 PR은 건너뜁니다.
 2. **Stage 2 · Agent 1: Analyzer (`anthropics/claude-code-action@v1`, 읽기 전용)**
    - 공지 발췌본과 현재 앱 코드를 대조하여 실제 수정이 필요한지 판정합니다.
    - 영향이 없으면(`impact_level: none`) 코드 수정 단계를 건너뛰고 무시 목록에 기록합니다.

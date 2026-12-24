@@ -31,6 +31,7 @@ import {
   Camera,
   PictureInPicture2
 } from 'lucide-react'
+import CharacterImage from '../Common/CharacterImage'
 import { pipApi } from '../../services/bridge'
 import { useMonthNavigation } from '../../hooks/useMonthNavigation'
 import { useWorldScope } from '../../hooks/useWorldScope'
@@ -762,14 +763,10 @@ export default function PotionSession(): React.JSX.Element {
                 {/* 아바타 (카드 색과 동일한 배경, 확대된 캐릭터) */}
                 <div className="w-14 h-14 rounded-xl bg-white dark:bg-gray-800 flex items-center justify-center shrink-0 border border-gray-200 dark:border-gray-700 overflow-hidden shadow-2xs relative group-hover:scale-105 transition-transform duration-200">
                   {s.avatarUrl ? (
-                    <img
+                    <CharacterImage
                       src={s.avatarUrl}
                       alt={s.name}
-                      draggable={false}
                       className="w-full h-full object-contain scale-[4.2] origin-center -translate-y-1"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none'
-                      }}
                     />
                   ) : (
                     <div className="w-full h-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-base shadow">

@@ -19,6 +19,7 @@ import type {
 } from './types'
 import { CHARACTER_CRYSTAL_LIMIT, WORLD_CRYSTAL_LIMIT, calcCrystalIncome } from './incomeCalculator'
 import { isManualMonthlyLock, stripLockSuffix } from './bossLock'
+import { isSeasonBossOver } from './bossRegistry'
 import { getWeekKeyFromIso, toKstDateStr } from './kstTime'
 
 export interface CollectWeekClearsOptions {
@@ -121,7 +122,28 @@ export function parseCrystalLimitKey(
     : { mapleIdGroup: rest.slice(0, index), separateWorld: rest.slice(index + '|world:'.length) }
 }
 
-/** 한 주차의 보스 처치 목록. 일간 보스는 날짜마다 `YYYY-MM-DDT00:00:00+09:00` 처치 하나로 센다. */
+/**
+ * 시즌 보스 보상은 명의당 주 1회다 — 같은 시즌 보스 처치가 여럿이면 가장 비싼 하나(같으면 앞선 처치)만
+ * 수익을 남기고 나머지는 0으로 바꾼다
+ */
+function keepOneSeasonalReward(
+  seasonal: { bossName: string; clear: WeeklyIncomeBossIncome }[]
+): void {
+  const best = new Map<string, WeeklyIncomeBossIncome>()
+  for (const { bossName, clear } of seasonal) {
+    const current = best.get(bossName)
+    if (!current || clear.income > current.income) best.set(bossName, clear)
+  }
+  for (const { bossName, clear } of seasonal) {
+    if (best.get(bossName) !== clear) clear.income = 0
+  }
+}
+
+/**
+ * 한 주차의 보스 처치 목록. 일간 보스는 날짜마다 `YYYY-MM-DDT00:00:00+09:00` 처치 하나로 센다.
+ * 시즌 보스는 명의당 주 1회만 수익으로 세고, 그 주차에 이미 끝난 시즌이면 보상이 없다 —
+ * 두 경우 모두 처치 기록은 남기고 수익만 0으로 둔다
+ */
 export function collectWeekClears(
   characters: Character[],
   bossMap: Map<string, BossTemplate>,
@@ -129,6 +151,7 @@ export function collectWeekClears(
   options: CollectWeekClearsOptions = {}
 ): WeeklyIncomeBossIncome[] {
   const clears: WeeklyIncomeBossIncome[] = []
+  const seasonal: { bossName: string; clear: WeeklyIncomeBossIncome }[] = []
 
   for (const character of characters) {
     for (const entry of character.bosses) {
@@ -136,7 +159,8 @@ export function collectWeekClears(
       if (!template) continue
 
       const partySize = entry.partySize ?? 1
-      const income = calcCrystalIncome(template.price, partySize)
+      const isOver = template.resetType === 'seasonal' && isSeasonBossOver(template.name, weekKey)
+      const income = isOver ? 0 : calcCrystalIncome(template.price, partySize)
       const clearedAts =
         template.resetType === 'daily'
           ? getWeekDailyClearDates(entry, weekKey).map((date) => `${date}T00:00:00+09:00`)
@@ -156,12 +180,14 @@ export function collectWeekClears(
           income,
           partySize
         }
-        if (!options.includeClear || options.includeClear(clear)) clears.push(clear)
+        clears.push(clear)
+        if (template.resetType === 'seasonal') seasonal.push({ bossName: template.name, clear })
       }
     }
   }
+  keepOneSeasonalReward(seasonal)
 
-  return clears
+  return options.includeClear ? clears.filter(options.includeClear) : clears
 }
 
 export interface LimitedCrystal {

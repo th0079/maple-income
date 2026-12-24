@@ -20,6 +20,8 @@ import {
 } from '../../utils/bossData'
 import { getBossImageUrl, getBossMaxPartySize } from '../../registries/boss'
 import { applySavedPreset, mergeEditedBosses, toggleBossSelection } from '../../utils/bossEntryEdit'
+import { isSeasonBossOver } from '@shared/bossRegistry'
+import { toKstDateStr } from '@shared/kstTime'
 import { migrateCharacterBossEntries } from '@shared/seasonBossMigration'
 import type { Character, CharacterBossEntry, Difficulty, ResetType } from '@shared/types'
 import {
@@ -41,8 +43,9 @@ import {
 } from 'lucide-react'
 import { useBossMap } from '../../hooks/useBossMap'
 import { formatMeso, calcCrystalIncome } from '../../utils/incomeCalculator'
-import { getEntryClearState } from '../../utils/resetTracker'
+import { getEntryClearState, getNow } from '../../utils/resetTracker'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
+import CharacterImage from '../Common/CharacterImage'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
 import WorldIcon from '../Common/WorldIcon'
 import ManualModeConfirmDialog from '../Common/ManualModeConfirmDialog'
@@ -566,10 +569,15 @@ export default function BossConfigModal({
 
   // 지금 탭의 보스 목록 (정렬 + 검색 + 선택만 보기)
   const tabBosses = useMemo(() => ALL_BOSSES.filter((b) => b.resetType === tab), [tab])
-  const sortedBossNames = useMemo(
-    () => sortBossNames(tabBosses, effectivePrice, bossSort),
-    [tabBosses, effectivePrice, bossSort]
-  )
+  const today = toKstDateStr(getNow())
+  const sortedBossNames = useMemo(() => {
+    const names = sortBossNames(tabBosses, effectivePrice, bossSort)
+    // 지난 시즌 보스는 어느 정렬이든 아래로 모은다
+    return [
+      ...names.filter((name) => !isSeasonBossOver(name, today)),
+      ...names.filter((name) => isSeasonBossOver(name, today))
+    ]
+  }, [tabBosses, effectivePrice, bossSort, today])
   const selectedTabBossNames = useMemo(() => {
     const set = new Set<string>()
     for (const entry of entries) {
@@ -587,8 +595,13 @@ export default function BossConfigModal({
 
   // 선택한 보스 전체 요약 (주간 한도·주기별·툴바 수익)
   const summary = useMemo(
-    () => summarizeSelectedBosses(entries, (key) => BOSS_MAP.get(key), effectivePrice),
-    [entries, effectivePrice]
+    () =>
+      summarizeSelectedBosses(
+        entries,
+        (key) => BOSS_MAP.get(key),
+        (boss) => (isSeasonBossOver(boss.name, today) ? 0 : effectivePrice(boss))
+      ),
+    [entries, effectivePrice, today]
   )
   const weeklyAtLimit = summary.weeklyCount >= CHARACTER_WEEKLY_BOSS_LIMIT
   const selectedSeasonalKey =
@@ -619,14 +632,11 @@ export default function BossConfigModal({
             {/* 캐릭터 얼굴 확대 아바타 */}
             {liveCharacter.avatarUrl ? (
               <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-100 shadow-2xs dark:border-gray-700 dark:bg-gray-800">
-                <img
+                <CharacterImage
+                  face
                   src={liveCharacter.avatarUrl}
                   alt={character.name}
-                  draggable={false}
                   className={`${CHARACTER_FACE_CLASS} pointer-events-none`}
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none'
-                  }}
                 />
               </div>
             ) : (
@@ -826,8 +836,8 @@ export default function BossConfigModal({
             {/* 시즌 보스 결정 가격 안내 (가격 수정을 켜기 전) */}
             {!showPresetPanel && !editingPrices && tab === 'seasonal' && (
               <Callout tone="info" icon={Info} size="sm" className="mb-2.5">
-                <strong>시즌 보스 가격</strong> · 상단 [가격 수정]에서 변경 · 1인 기준 · 주간 12마리
-                한도 제외 · 1종 선택
+                <strong>시즌 보스 가격</strong> · 상단 [가격 수정]에서 변경 · 1인 기준 · 명의당 주
+                1회 · 주간 12마리 한도 제외 · 1종 선택
               </Callout>
             )}
 
@@ -950,6 +960,7 @@ export default function BossConfigModal({
                   {visibleBossNames.map((name) => {
                     const difficulties = tabBosses.filter((b) => b.name === name)
                     const imageUrl = getBossImageUrl(name)
+                    const isOver = isSeasonBossOver(name, today)
                     const selectedBoss = difficulties.find(
                       (d) => !!getEntry(bossKey(d.name, d.difficulty))
                     )
@@ -1022,6 +1033,11 @@ export default function BossConfigModal({
                                 title="입장 레벨"
                               >
                                 Lv.{entryLevel}
+                                {isOver && (
+                                  <span className="ml-1.5 rounded bg-gray-200/80 px-1 text-[10px] font-semibold text-slate-600 dark:bg-gray-700 dark:text-slate-300">
+                                    지난 시즌
+                                  </span>
+                                )}
                               </p>
                             )}
                           </div>
@@ -1163,12 +1179,12 @@ export default function BossConfigModal({
                         <span
                           className={cx(
                             'text-right text-sm font-bold tabular-nums',
-                            selectedBoss
+                            selectedBoss && !isOver
                               ? 'text-emerald-600 dark:text-emerald-300'
                               : 'text-gray-300 dark:text-gray-600'
                           )}
                         >
-                          {selectedBoss && selectedEntry
+                          {selectedBoss && selectedEntry && !isOver
                             ? formatMeso(
                                 calcCrystalIncome(
                                   effectivePrice(selectedBoss),

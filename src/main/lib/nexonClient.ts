@@ -281,6 +281,44 @@ export async function getCachedCharacterResource(path: string, ocid: string): Pr
   )
 }
 
+/** 뒤편에서 날짜를 이어서 훑을 때 넥슨 호출 사이에 쉬는 시간 (개발 단계 키는 초당 5건) */
+const QUIET_DATED_GAP_MS = 200
+
+/**
+ * 뒤편 조회용: 실패해도 화면 팝업을 띄우지 않는다. 데이터가 없으면 null (API 키·호출량 오류 등은 그대로 던진다).
+ * date를 빼면 최신 데이터를 저장하지 않고 받고, 지난 날짜는 getDatedCharacterResource처럼 저장본을 먼저 쓴다
+ */
+export async function getCharacterResourceQuietly(
+  path: string,
+  ocid: string,
+  { date, fresh }: { date?: string; fresh?: boolean } = {}
+): Promise<unknown> {
+  const apiKey = requireApiKey()
+  const request = async (): Promise<unknown> => {
+    try {
+      const url = date
+        ? buildDatedCharacterUrl(path, { ocid, date })
+        : buildCharacterUrl(path, ocid)
+      const response = await nexonFetchQuietly(url, apiKey)
+      return isEmptyDatedResponse(response) ? null : response
+    } catch (errorValue) {
+      if (isMissingDataError(errorValue)) return null
+      throw errorValue
+    }
+  }
+  if (!date) return request()
+  return fetchCacheFirst(
+    activeResponseCacheDir(),
+    { path, ocid, date },
+    apiKey,
+    async () => {
+      await delay(QUIET_DATED_GAP_MS)
+      return request()
+    },
+    { fresh }
+  )
+}
+
 export async function getDatedCharacterResource(
   path: string,
   params: DatedCharacterQuery,

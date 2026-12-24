@@ -147,32 +147,51 @@ export function petSlots(
 }
 
 /**
- * 캐시·뷰티 탭에서 고르는 외형(기본 / 두 번째 외형)과 코디(착용 중 / 프리셋 1~3 / 월드 공유).
+ * 캐시·뷰티 탭에서 고르는 외형(기본 / 두 번째 외형, 제로는 알파 / 베타)과
+ * 코디(착용 중 / 기본 코디 / 프리셋 1~3 / 월드 공유). 착용 중은 기본 코디에 적용 중인 프리셋을 덮은 실제 모습이다.
  * 월드 공유는 월드 공유 마스터라벨 장착 장비(world_share_master_label_base) — 기본 외형에만 있다
  */
 export type CashLook = 'base' | 'additional'
-export type CashPreset = 'equipped' | '1' | '2' | '3' | 'world'
+export type CashPreset = 'equipped' | 'basic' | '1' | '2' | '3' | 'world'
 
-const CASH_PRESETS: readonly CashPreset[] = ['equipped', '1', '2', '3', 'world']
+const CASH_PRESETS: readonly CashPreset[] = ['equipped', 'basic', '1', '2', '3', 'world']
 
 /** 외형 × 코디 → 캐시 장비 목록 칸 */
 const CASH_LIST_FIELD = {
   base: {
-    equipped: 'cash_item_equipment_base',
+    basic: 'cash_item_equipment_base',
     '1': 'cash_item_equipment_preset_1',
     '2': 'cash_item_equipment_preset_2',
     '3': 'cash_item_equipment_preset_3'
   },
   additional: {
-    equipped: 'additional_cash_item_equipment_base',
+    basic: 'additional_cash_item_equipment_base',
     '1': 'additional_cash_item_equipment_preset_1',
     '2': 'additional_cash_item_equipment_preset_2',
     '3': 'additional_cash_item_equipment_preset_3'
   }
 } as const satisfies Record<
   CashLook,
-  Record<Exclude<CashPreset, 'world'>, keyof CashItemEquipmentResponse>
+  Record<Exclude<CashPreset, 'equipped' | 'world'>, keyof CashItemEquipmentResponse>
 >
+
+/** 적용 중인 코디 프리셋의 캐시 장비 (없거나 비었으면 빈 목록) */
+function appliedPresetItems(cash: CashItemEquipmentResponse, look: CashLook): CashItem[] {
+  const applied = (['1', '2', '3'] as const).find((no) => no === String(cash.preset_no))
+  return applied ? (cash[CASH_LIST_FIELD[look][applied]] ?? []) : []
+}
+
+/**
+ * 실제로 보이는 캐시 장비: 기본 코디 위에 적용 중인 프리셋을 칸마다 덮는다. 프리셋이 비운 칸은 기본 코디가 보이고,
+ * 프리셋이 한벌옷이면 기본 코디의 하의도 가려진다 (2026-12-24 등록 캐릭터 6명의 응답과 캐릭터 그림으로 확인)
+ */
+function wornCashItems(cash: CashItemEquipmentResponse, look: CashLook): CashItem[] {
+  const preset = appliedPresetItems(cash, look)
+  const covered = new Set(preset.map((item) => item.cash_item_equipment_slot))
+  if (preset.some((item) => item.cash_item_equipment_part === '한벌옷')) covered.add('하의')
+  const basic = cash[CASH_LIST_FIELD[look].basic] ?? []
+  return [...preset, ...basic.filter((item) => !covered.has(item.cash_item_equipment_slot))]
+}
 
 /** 고른 외형·코디의 캐시 장비 */
 export function cashPresetItems(
@@ -181,20 +200,23 @@ export function cashPresetItems(
   preset: CashPreset
 ): CashItem[] {
   if (!cash) return []
+  if (preset === 'equipped') return wornCashItems(cash, look)
   if (preset === 'world') {
     return look === 'base' ? (cash.world_share_master_label_base ?? []) : []
   }
   return cash[CASH_LIST_FIELD[look][preset]] ?? []
 }
 
-/** 고를 수 있는 코디 — 착용 중은 늘, 프리셋·월드 공유는 아이템이 있는 것만 */
+/** 고를 수 있는 코디 — 착용 중은 늘, 기본 코디는 프리셋이 덮여 착용 중과 다를 때만, 나머지는 아이템이 있는 것만 */
 export function availableCashPresets(
   cash: CashItemEquipmentResponse | null,
   look: CashLook
 ): CashPreset[] {
-  return CASH_PRESETS.filter(
-    (preset) => preset === 'equipped' || cashPresetItems(cash, look, preset).length > 0
-  )
+  return CASH_PRESETS.filter((preset) => {
+    if (preset === 'equipped') return true
+    if (preset === 'basic' && (!cash || appliedPresetItems(cash, look).length === 0)) return false
+    return cashPresetItems(cash, look, preset).length > 0
+  })
 }
 
 /** 원더 펫 종류 → 뱃지 색 (루나 쁘띠 보라 · 루나 드림 파랑 · 루나 스윗 분홍 · 원더 블랙 노랑 · 그 밖은 일반 펫 흰색) */

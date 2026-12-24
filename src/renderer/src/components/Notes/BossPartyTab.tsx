@@ -15,6 +15,7 @@ import {
   Users,
   X
 } from 'lucide-react'
+import CharacterImage from '../Common/CharacterImage'
 import ResetInputsButton from '../Common/ResetInputsButton'
 import { storageAmountLabel } from '@shared/dropStorage'
 import type {
@@ -45,6 +46,7 @@ import { notifySuccess, notifyUndoable } from '../../stores/noticeStore'
 import { getBossSelectGroups } from '../../utils/bossClearTime'
 import { getMaxPartySize } from '../../utils/bossData'
 import {
+  attachMemberZeroLook,
   getPartyDays,
   buildDefaultPartyTitle,
   characterToBossPartyMember,
@@ -59,7 +61,8 @@ import {
   normalizeMemberShareWeight,
   sortBossParties
 } from '../../utils/bossParty'
-import { lookupCharacterByName } from '../../utils/characterLookup'
+import { isLookupCharacter, lookupCharacterByName } from '../../utils/characterLookup'
+import { fetchZeroLook } from '../../services/zeroLookService'
 import { getDropImage } from '../../utils/dropItemImage'
 import { reportPersistError } from '../../utils/errorReporting'
 import { formatMeso } from '../../utils/incomeCalculator'
@@ -96,12 +99,14 @@ const UNASSIGNED_CHAR_OPTIONS = [{ id: UNASSIGNED_CHARACTER_ID, label: '캐릭�
 async function refreshMembersFromLookup(
   memberList: readonly BossPartyMember[],
   localCharacters: Character[]
-): Promise<{ members: BossPartyMember[]; updatedCount: number }> {
+): Promise<{ members: BossPartyMember[]; found: Character[]; updatedCount: number }> {
   const updatedMembers: BossPartyMember[] = []
-  let updatedCount = 0
+  const foundCharacters: Character[] = []
   for (const member of memberList) {
     try {
-      const found = await lookupCharacterByName(member.name, localCharacters)
+      const lookup = await lookupCharacterByName(member.name, localCharacters)
+      // 새 이미지를 받기 전까지는 가지고 있던 제로 이미지를 그대로 둔다
+      const found = { ...lookup, zeroLook: lookup.zeroLook ?? member.zeroLook }
       const refreshed = characterToBossPartyMember(found, new Date().toISOString())
       const shareWeight = normalizeMemberShareWeight(member.shareWeight)
       updatedMembers.push({
@@ -109,12 +114,16 @@ async function refreshMembersFromLookup(
         ...(member.role ? { role: member.role } : {}),
         ...(shareWeight !== undefined ? { shareWeight } : {})
       })
-      updatedCount += 1
+      foundCharacters.push(found)
     } catch {
       updatedMembers.push(member)
     }
   }
-  return { members: updatedMembers, updatedCount }
+  return {
+    members: updatedMembers,
+    found: foundCharacters,
+    updatedCount: foundCharacters.length
+  }
 }
 
 function formatMemberWeightDraft(shareWeight?: number): string {
@@ -156,6 +165,10 @@ function PartyMemberCard({
   }, [member.shareWeight, weightFocused])
 
   const resolvedWeight = getMemberShareWeight(member)
+  // 내 캐릭터는 파티에 넣은 뒤 새로 받은 이미지를 쓴다
+  const ownLook = useCharacterStore((state) =>
+    isOwn ? state.characters.find((character) => character.name === member.name)?.zeroLook : null
+  )
 
   const handleWeightInputChange = (raw: string): void => {
     const cleaned = raw.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')
@@ -229,8 +242,9 @@ function PartyMemberCard({
       )}
       <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-gray-100 text-gray-400 dark:bg-gray-700/60">
         {member.avatarUrl ? (
-          <img
+          <CharacterImage
             src={member.avatarUrl}
+            look={ownLook ?? member.zeroLook}
             alt={member.name}
             className="h-full w-full origin-center -translate-y-1.5 scale-[3.5] object-contain"
           />
@@ -336,6 +350,7 @@ export default function BossPartyTab(): React.JSX.Element {
   const removeBossParty = useNotesStore((state) => state.removeBossParty)
   const savePartyMember = useNotesStore((state) => state.savePartyMember)
   const updateSavedPartyMembers = useNotesStore((state) => state.updateSavedPartyMembers)
+  const setPartyMemberZeroLook = useNotesStore((state) => state.setPartyMemberZeroLook)
   const removeSavedPartyMember = useNotesStore((state) => state.removeSavedPartyMember)
   const restoreNotesData = useNotesStore((state) => state.restoreNotesData)
   const {
@@ -538,10 +553,23 @@ export default function BossPartyTab(): React.JSX.Element {
       }
       setMembers((prev) => [...prev, characterToBossPartyMember(found, new Date().toISOString())])
       setMemberSearchName('')
+      void loadMemberZeroLooks([found])
     } catch (err) {
       setMemberSearchError(userErrorMessage(err, '캐릭터를 찾을 수 없습니다.'))
     } finally {
       setMemberSearching(false)
+    }
+  }
+
+  /** 등록하지 않은 제로의 알파·베타 이미지를 뒤편에서 받아 입력 중인 파티원과 저장된 파티원에 붙인다 */
+  const loadMemberZeroLooks = async (found: readonly Character[]): Promise<void> => {
+    for (const character of found) {
+      const { avatarUrl } = character
+      if (!avatarUrl || !isLookupCharacter(character)) continue
+      const zeroLook = await fetchZeroLook(character)
+      if (!zeroLook) continue
+      setMembers((prev) => attachMemberZeroLook(prev, avatarUrl, zeroLook))
+      await setPartyMemberZeroLook(avatarUrl, zeroLook).catch(reportPersistError)
     }
   }
 
@@ -608,6 +636,7 @@ export default function BossPartyTab(): React.JSX.Element {
     }
 
     let memberToSave: BossPartyMember
+    let foundCharacter: Character
     setSavedSearching(true)
     setSavedSearchError(null)
     try {
@@ -621,6 +650,7 @@ export default function BossPartyTab(): React.JSX.Element {
         return
       }
       memberToSave = characterToBossPartyMember(found, new Date().toISOString())
+      foundCharacter = found
     } catch (err) {
       setSavedSearchError(userErrorMessage(err, '캐릭터를 찾을 수 없습니다.'))
       return
@@ -633,6 +663,7 @@ export default function BossPartyTab(): React.JSX.Element {
       setSavedSearchName('')
       setSavedSearchError(null)
       notifySuccess(`${memberToSave.name} 파티원 저장`)
+      void loadMemberZeroLooks([foundCharacter])
     } catch (err) {
       reportPersistError(err)
     }
@@ -657,13 +688,15 @@ export default function BossPartyTab(): React.JSX.Element {
     if (apiKeyMissing || refreshingSavedMembers || savedPartyMembers.length === 0) return
     setRefreshingSavedMembers(true)
     try {
-      const { members: updatedMembers, updatedCount } = await refreshMembersFromLookup(
-        savedPartyMembers,
-        characters
-      )
+      const {
+        members: updatedMembers,
+        found,
+        updatedCount
+      } = await refreshMembersFromLookup(savedPartyMembers, characters)
       if (updatedCount > 0) {
         await updateSavedPartyMembers(updatedMembers)
         notifySuccess('저장된 파티원 갱신')
+        void loadMemberZeroLooks(found)
       }
     } catch (err) {
       reportPersistError(err)
@@ -676,16 +709,18 @@ export default function BossPartyTab(): React.JSX.Element {
     if (apiKeyMissing || refreshingPartyId || party.members.length === 0) return
     setRefreshingPartyId(party.id)
     try {
-      const { members: updatedMembers, updatedCount } = await refreshMembersFromLookup(
-        party.members,
-        characters
-      )
+      const {
+        members: updatedMembers,
+        found,
+        updatedCount
+      } = await refreshMembersFromLookup(party.members, characters)
       if (updatedCount > 0) {
         await updateBossParty(party.id, { members: updatedMembers })
         if (editingId === party.id) {
           setMembers(updatedMembers)
         }
         notifySuccess(`파티원 갱신 · ${party.title}`)
+        void loadMemberZeroLooks(found)
       }
     } catch (err) {
       reportPersistError(err)
@@ -1267,8 +1302,9 @@ export default function BossPartyTab(): React.JSX.Element {
                         >
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-gray-400 dark:bg-gray-700/60">
                             {saved.avatarUrl ? (
-                              <img
+                              <CharacterImage
                                 src={saved.avatarUrl}
+                                look={saved.zeroLook}
                                 alt={saved.name}
                                 className="h-full w-full origin-center -translate-y-0.5 scale-[3.5] object-contain"
                               />

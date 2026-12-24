@@ -2,6 +2,7 @@ import type { CharacterBossEntry, Difficulty, ResetType, SchedulerBossContent } 
 import { ALL_BOSSES, BOSS_MAP, bossKey, getMaxPartySize } from './bossData'
 import { getEntryClearState, isDateInCurrentWeekKst, nowIso, toKstDateStr } from './resetTracker'
 import { isManualLockActive } from '@shared/bossLock'
+import { isSeasonBossOver } from '@shared/bossRegistry'
 import { migrateCharacterBossEntries } from '@shared/seasonBossMigration'
 
 // 유니크한 모든 보스 이름 목록
@@ -195,29 +196,36 @@ export interface SchedulerMappingOptions {
 
 /**
  * 시즌 보스(메이린·카이·힐데)는 캐릭터당 최대 1종만 유지한다.
- * 2개 이상 모이면 이번 주 처치 기록이 있는 쪽(둘 다 처치면 더 최근 처치 시각, 모두 미처치면 목록 앞선 항목)을 남긴다.
+ * 2개 이상 모이면 진행 중인 시즌 보스를 먼저 남긴다 (챌린저스 월드 미션용 메이린처럼 보상 없는 지난 시즌 보스에 밀리지 않게).
+ * 그다음은 이번 주 처치 기록이 있는 쪽(둘 다 처치면 더 최근 처치 시각, 모두 미처치면 목록 앞선 항목).
  */
 function enforceSingleSeasonalEntry(
   entries: CharacterBossEntry[],
   now: Date
 ): CharacterBossEntry[] {
+  const today = toKstDateStr(now)
   let winnerIndex = -1
+  let winnerOpen = false
   let winnerCleared = false
   let winnerClearedAt = ''
   let seasonalCount = 0
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
-    if (BOSS_MAP.get(entry.bossKey)?.resetType !== 'seasonal') continue
+    const template = BOSS_MAP.get(entry.bossKey)
+    if (template?.resetType !== 'seasonal') continue
     seasonalCount += 1
+    const open = !isSeasonBossOver(template.name, today)
     const cleared = hasCurrentClear(entry, 'seasonal', now)
     const clearedAt = entry.clearedAt ?? ''
     if (
       winnerIndex === -1 ||
-      (cleared && !winnerCleared) ||
-      (cleared && winnerCleared && clearedAt > winnerClearedAt)
+      (open && !winnerOpen) ||
+      (open === winnerOpen &&
+        ((cleared && !winnerCleared) || (cleared && winnerCleared && clearedAt > winnerClearedAt)))
     ) {
       winnerIndex = i
+      winnerOpen = open
       winnerCleared = cleared
       winnerClearedAt = clearedAt
     }

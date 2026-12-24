@@ -10,7 +10,8 @@ import {
   crystalWorldKey,
   collectWeekClears,
   summarizeCrystalIncome,
-  toWeeklyCharacterIncomes
+  toWeeklyCharacterIncomes,
+  type CrystalIncomeSummary
 } from './crystalIncome'
 
 // 2026-10-01(목) 주차: 10/1 00:00 ~ 10/8 00:00 KST
@@ -21,7 +22,7 @@ const MANUAL_LOCK = '2026-09-30T15:00:00.000Z#locked'
 
 const BLACK_MAGE_HARD = bossKey('검은 마법사', '하드')
 const CYGNUS_NORMAL = bossKey('시그너스', '노멀') // 일간
-const SEASON_HARD = bossKey('메이린', '하드')
+const SEASON_HARD = bossKey('힐데', '하드')
 const WEEKLY_KEYS_BY_PRICE = [...BOSS_MAP.entries()]
   .filter(([, template]) => template.resetType === 'weekly')
   .sort(([, a], [, b]) => b.price - a.price)
@@ -138,6 +139,37 @@ describe('summarizeCrystalIncome', () => {
       weeklyCount: 13,
       seasonalCount: 1
     })
+  })
+
+  it('그 주차에 이미 끝난 시즌 보스는 처치 기록만 남고 수익은 0이다', () => {
+    const meilin = bossKey('메이린', '노멀')
+    const summaryOf = (clearedAt: string, weekKey: string): CrystalIncomeSummary =>
+      summarizeCrystalIncome(
+        collectWeekClears([makeCharacter('a', [bossEntry(meilin, clearedAt)])], BOSS_MAP, weekKey)
+      )
+
+    // 메이린 시즌의 마지막 주 (9/10~9/16)
+    expect(summaryOf('2026-09-16T14:00:00.000Z', '2026-09-10').seasonal).toBe(priceOf(meilin))
+    // 시즌이 끝난 뒤 챌린저스 월드 미션으로 잡은 메이린
+    const mission = summaryOf('2026-12-20T03:00:00.000Z', '2026-12-17')
+    expect(mission.total).toBe(0)
+    expect(mission.characters[0].seasonalCount).toBe(1)
+  })
+
+  it('시즌 보스를 여러 캐릭터가 잡은 기록은 가장 비싼 하나만 수익으로 센다 (명의당 주 1회)', () => {
+    const normal = bossKey('힐데', '노멀')
+    const characters = [
+      makeCharacter('a', [bossEntry(normal, IN_WEEK)]),
+      makeCharacter('b', [bossEntry(SEASON_HARD, IN_WEEK)]),
+      makeCharacter('c', [bossEntry(SEASON_HARD, IN_WEEK)])
+    ]
+    const clears = collectWeekClears(characters, BOSS_MAP, WEEK_KEY)
+    expect(clears.map((clear) => clear.income)).toEqual([0, priceOf(SEASON_HARD), 0])
+    // 목표 시작 이후만 셀 때도 남긴 처치는 그대로다
+    const onlyC = collectWeekClears(characters, BOSS_MAP, WEEK_KEY, {
+      includeClear: (clear) => clear.characterId === 'c'
+    })
+    expect(onlyC.map((clear) => clear.income)).toEqual([0])
   })
 
   it('결산 형식의 캐릭터 수익은 주간+시즌을 주간 보스 수익으로 묶고, 수익이 0인 캐릭터는 뺀다', () => {

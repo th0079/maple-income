@@ -24,6 +24,7 @@
     "오탈자 수정",
     "도움말 문구 수정"
   ],
+  "generalNoticeTitleKeywords": ["옥션", "경매장"],
   "domains": [
     {
       "id": "boss_crystal",
@@ -68,6 +69,8 @@
       "invariants": [
         "새 보스 추가 시 boss_data.json, bossData.ts(BOSS_GAME_ORDER, BOSS_ENTRY_LEVEL, BOSS_FILE_MAP, 최대 파티 인원), schedulerBossMapper.ts, bossForce.ts를 함께 점검한다.",
         "보스 이미지(.webp) 에셋이 새로 필요하면 requires_manual_assets: true로 표시한다.",
+        "새 시즌 보스를 추가하면 bossRegistry.ts의 SEASON_BOSS_LAST_DAY에 공지의 입장 종료일을 함께 넣는다.",
+        "지난 시즌 보스가 챌린저스 월드 미션용으로 다시 열린 경우(예: 2026-12-17 메이린 노멀 260레벨)는 보상이 없는 별도 입장이다. BOSS_ENTRY_LEVEL·가격·SEASON_BOSS_LAST_DAY를 바꾸지 않는다 (메이린 노멀은 270).",
         "결정석 판매 한도 규칙 변경 시 과거 주차 결산이 바뀌지 않도록 적용 주차(YYYY-MM-DD 목요일) 분기를 둔다."
       ]
     },
@@ -87,9 +90,7 @@
         "레벨 차이",
         "최종 데미지 배율"
       ],
-      "files": [
-        "src/renderer/src/utils/bossForce.ts"
-      ],
+      "files": ["src/renderer/src/utils/bossForce.ts"],
       "invariants": [
         "신규 보스나 난이도·페이즈의 요구 포스/레벨 변경 시 BOSS_FORCE_DATA와 관련 단위 테스트를 함께 갱신한다."
       ]
@@ -170,9 +171,7 @@
         "src/renderer/src/utils/symbolUpgradeCost.ts",
         "src/renderer/src/components/CharacterSpec/SymbolEquipment.tsx"
       ],
-      "invariants": [
-        "심볼 강화 비용 테이블 및 지역별 보스 추가 데미지 매핑을 함께 확인한다."
-      ]
+      "invariants": ["심볼 강화 비용 테이블 및 지역별 보스 추가 데미지 매핑을 함께 확인한다."]
     },
     {
       "id": "homework",
@@ -278,14 +277,28 @@
       ]
     },
     {
+      "id": "auction_fee",
+      "name": "메이플 옥션 · 판매/구매 수수료 · 거래 단위",
+      "defaultBump": "patch",
+      "minorWhen": "새 수수료 종류를 앱이 계산하게 되는 경우",
+      "generalNotice": true,
+      "keywords": ["수수료", "메이플 옥션 개선", "메이플 옥션 개편"],
+      "files": [
+        "src/renderer/src/utils/partySplit.ts",
+        "src/renderer/src/components/Ledger/auctionRowEntry.ts",
+        "src/renderer/src/components/DropItemSettings/auctionRowSale.ts"
+      ],
+      "invariants": [
+        "앱은 옥션 판매 수수료(5%·3%)와 교환 수수료(5%)만 계산한다. 다른 월드 구매 시 드는 메이플포인트 수수료는 앱이 계산하지 않으므로, 그 변경만 있으면 impact_level: none이다.",
+        "이미 저장된 판매 기록의 수수료율(feeRate)은 바꾸지 않는다."
+      ]
+    },
+    {
       "id": "events_sunday",
       "name": "썬데이 메이플 · 이벤트 공지 파싱",
       "defaultBump": "patch",
       "minorWhen": "공지 형식 개편으로 파서 구조 변경",
-      "keywords": [
-        "썬데이 메이플",
-        "스페셜 썬데이"
-      ],
+      "keywords": ["썬데이 메이플", "스페셜 썬데이"],
       "files": [
         "src/renderer/src/utils/sundayMapleNotice.ts",
         "src/renderer/src/utils/eventNotices.ts",

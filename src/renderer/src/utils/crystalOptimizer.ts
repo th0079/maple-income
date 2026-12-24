@@ -25,7 +25,8 @@ import {
   type CharacterCrystalIncome,
   type LimitedCrystal
 } from '@shared/crystalIncome'
-import { toWeekKey } from '@shared/kstTime'
+import { isSeasonBossOver } from '@shared/bossRegistry'
+import { toKstDateStr, toWeekKey } from '@shared/kstTime'
 import { getEntryClearState, getNow } from './resetTracker'
 
 export type { CharacterIncome, AccountIncome }
@@ -199,9 +200,71 @@ export function calcAccountIncome(
   }
 }
 
-export function calcExpectedCharacterIncomeBreakdown(
+/** 이번 주에 보상을 받을 수 있는 시즌 보스의 1인 수익 (끝난 시즌은 0) */
+function expectedSeasonalIncome(
+  entry: Character['bosses'][number],
+  template: BossTemplate,
+  now: Date
+): number {
+  return isSeasonBossOver(template.name, toKstDateStr(now))
+    ? 0
+    : calcCrystalIncome(template.price, entry.partySize)
+}
+
+/**
+ * 시즌 보스는 명의당 주 1회라 한 캐릭터만 잡을 수 있다 — 캐릭터마다 뺄 금액을 돌려준다.
+ * 같은 시즌 보스마다 이번 주에 잡은 캐릭터(없으면 전체) 중 가장 비싼 한 캐릭터(같으면 앞선 캐릭터)의 몫만 남긴다 —
+ * 실현 수익(collectWeekClears)이 남기는 처치와 같다
+ */
+function getSeasonalDuplicates(
+  characters: Character[],
+  bossMap: Map<string, BossTemplate>,
+  now: Date
+): Map<string, number> {
+  interface Candidate {
+    characterId: string
+    bossName: string
+    income: number
+    cleared: boolean
+  }
+  const candidates: Candidate[] = []
+  for (const char of characters) {
+    for (const entry of char.bosses) {
+      const template = bossMap.get(entry.bossKey)
+      if (template?.resetType !== 'seasonal') continue
+      const income = expectedSeasonalIncome(entry, template, now)
+      if (income <= 0) continue
+      const cleared = getEntryClearState(entry, 'seasonal', now) === 'cleared'
+      candidates.push({ characterId: char.id, bossName: template.name, income, cleared })
+    }
+  }
+
+  const kept = new Map<string, Candidate>()
+  for (const candidate of candidates) {
+    const current = kept.get(candidate.bossName)
+    const isBetter =
+      !current ||
+      (candidate.cleared !== current.cleared
+        ? candidate.cleared
+        : candidate.income > current.income)
+    if (isBetter) kept.set(candidate.bossName, candidate)
+  }
+  const duplicates = new Map<string, number>()
+  for (const candidate of candidates) {
+    if (kept.get(candidate.bossName) === candidate) continue
+    duplicates.set(
+      candidate.characterId,
+      (duplicates.get(candidate.characterId) ?? 0) + candidate.income
+    )
+  }
+  return duplicates
+}
+
+/** 캐릭터 혼자일 때의 예상 수익 (판매 한도 묶음·시즌 보스 명의당 1회는 calcExpectedIncomeByCharacter가 적용한다) */
+function calcExpectedCharacterIncomeBreakdown(
   char: Character,
-  bossMap: Map<string, BossTemplate>
+  bossMap: Map<string, BossTemplate>,
+  now: Date
 ): ExpectedIncomeBreakdown {
   const selectedWeekly: number[] = []
   let selectedSeasonal = 0
@@ -219,7 +282,7 @@ export function calcExpectedCharacterIncomeBreakdown(
     }
 
     if (template.resetType === 'seasonal') {
-      selectedSeasonal += income
+      selectedSeasonal += expectedSeasonalIncome(entry, template, now)
       continue
     }
 
@@ -228,7 +291,7 @@ export function calcExpectedCharacterIncomeBreakdown(
       continue
     }
 
-    monthlyBossIncome += getExpectedMonthlyOpportunityCount(entry) * income
+    monthlyBossIncome += getExpectedMonthlyOpportunityCount(entry, now) * income
   }
 
   const weeklyBossIncome =
@@ -248,6 +311,7 @@ export function calcExpectedCharacterIncomeBreakdown(
 /**
  * 계정 전체 예상 수익 (선택된 모든 보스, 클리어 여부 무관)
  * - partySize 반영, 판매 한도 묶음마다 최대 90결정 최적화
+ * - 시즌 보스는 계정에서 한 번만, 끝난 시즌은 뺀다
  */
 export function calcExpectedAccountIncome(
   characters: Character[],
@@ -308,7 +372,7 @@ export function calcExpectedIncomeByCharacter(
       candidatesByGroup.set(limitKey, candidateCrystals)
     }
     // 캐릭터 혼자일 때의 예상 수익 (주간 12개 한도까지만 적용)
-    byCharacter.set(char.id, calcExpectedCharacterIncomeBreakdown(char, bossMap))
+    byCharacter.set(char.id, calcExpectedCharacterIncomeBreakdown(char, bossMap, now))
     const selectedWeekly: { income: number; bossKey: string }[] = []
 
     for (const entry of char.bosses) {
@@ -320,7 +384,7 @@ export function calcExpectedIncomeByCharacter(
       if (template.resetType === 'weekly') {
         selectedWeekly.push({ income, bossKey })
       } else if (template.resetType === 'monthly') {
-        const monthlyCount = getExpectedMonthlyOpportunityCount(entry)
+        const monthlyCount = getExpectedMonthlyOpportunityCount(entry, now)
         for (let i = 0; i < monthlyCount; i++) {
           candidateCrystals.push({ income, type: 'monthly', characterId: char.id, bossKey })
         }
@@ -345,6 +409,13 @@ export function calcExpectedIncomeByCharacter(
         bossKey: crystal.bossKey
       })
     }
+  }
+
+  for (const [characterId, duplicated] of getSeasonalDuplicates(characters, bossMap, now)) {
+    const breakdown = byCharacter.get(characterId)
+    if (!breakdown) continue
+    breakdown.weeklyBossIncome -= duplicated
+    breakdown.totalIncome -= duplicated
   }
 
   // 판매 한도로 빠지는 결정을 각 캐릭터 몫에서 뺀다

@@ -429,6 +429,24 @@ describe('notesStore', () => {
     expect(state().data.notes).toHaveLength(1)
   })
 
+  it('제로 이미지는 같은 이미지를 쓰는 파티원과 저장한 파티원에만 넣는다', async () => {
+    await loadNotes()
+    const zeroLook = { alpha: null, beta: null, checkedThrough: '2026-12-23' }
+    await state().savePartyMember({ name: '제로유저', className: '제로', avatarUrl: 'zero.png' })
+    await state().savePartyMember({ name: '아델유저', className: '아델', avatarUrl: 'adele.png' })
+    const before = state().data
+
+    await state().setPartyMemberZeroLook('none.png', zeroLook)
+    expect(state().data).toBe(before)
+
+    await state().setPartyMemberZeroLook('zero.png', zeroLook)
+    const looks = state().data.savedPartyMembers.map((member) => [member.name, member.zeroLook])
+    expect(looks).toEqual([
+      ['아델유저', undefined],
+      ['제로유저', zeroLook]
+    ])
+  })
+
   it('개별 파티원을 저장·일괄 갱신·삭제하고 restoreNotesData로 되돌린다', async () => {
     await loadNotes()
 

@@ -3,6 +3,7 @@ import { Check, CheckCircle2, Circle, ClipboardCheck, HelpCircle, User, X } from
 import { useShallow } from 'zustand/react/shallow'
 import type { Character } from '@shared/types'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
+import CharacterImage from '../Common/CharacterImage'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useHomeworkStore, type HomeworkEntry } from '../../stores/homeworkStore'
@@ -88,7 +89,7 @@ function CharacterAvatar({ avatarUrl }: { avatarUrl: string | null }): React.JSX
   return (
     <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gray-100 text-gray-400 dark:bg-gray-700/60">
       {avatarUrl ? (
-        <img src={avatarUrl} alt="" className={CHARACTER_FACE_CLASS} />
+        <CharacterImage face src={avatarUrl} className={CHARACTER_FACE_CLASS} />
       ) : (
         <User size={16} />
       )}

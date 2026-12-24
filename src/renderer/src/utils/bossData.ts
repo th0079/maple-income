@@ -137,6 +137,7 @@ export function getMaxPartySize(bossName: string, difficulty: string): number {
  * 보스 입장 레벨 (공식 게임정보 '보스별 주요 보상' 표, 2026-10 확인:
  * https://maplestory.nexon.com/Guide/N23GameInformation/Articles/459 · 시즌 보스는 노멀 270 / 하드 280).
  * `이름__난이도`가 있으면 그 값, 없으면 `이름`(모든 난이도 같음).
+ * 메이린 노멀은 270이 맞다 — 2026-12-17 공지의 260은 챌린저스 월드 미션용(보상 없음) 메이린에만 해당한다.
  */
 export const BOSS_ENTRY_LEVEL: Record<string, number> = {
   자쿰__이지: 50,

@@ -3,7 +3,8 @@ import type {
   BossPartyDay,
   BossPartyMember,
   BossPartyMemo,
-  Character
+  Character,
+  ZeroLook
 } from '@shared/types'
 
 export const PARTY_MEMBER_REFRESH_DUE_MS = 30 * 24 * 60 * 60 * 1000
@@ -112,6 +113,7 @@ export function cleanBossPartyMembers(members: BossPartyMember[]): BossPartyMemb
       ...(worldName ? { worldName } : {}),
       ...(guildName ? { guildName } : {}),
       ...(avatarUrl ? { avatarUrl } : {}),
+      ...(member.zeroLook ? { zeroLook: member.zeroLook } : {}),
       ...(role ? { role } : {}),
       ...(shareWeight !== undefined ? { shareWeight } : {}),
       ...(refreshedAt ? { refreshedAt } : {})
@@ -120,10 +122,22 @@ export function cleanBossPartyMembers(members: BossPartyMember[]): BossPartyMemb
   return cleaned
 }
 
+/** 그 이미지를 쓰는 파티원에 제로의 알파·베타 이미지를 붙인다. 해당하는 파티원이 없으면 받은 배열 그대로 */
+export function attachMemberZeroLook(
+  members: BossPartyMember[],
+  avatarUrl: string,
+  zeroLook: ZeroLook
+): BossPartyMember[] {
+  if (!members.some((member) => member.avatarUrl === avatarUrl)) return members
+  return members.map((member) =>
+    member.avatarUrl === avatarUrl ? { ...member, zeroLook } : member
+  )
+}
+
 /** 캐릭터 정보를 보스 파티원 객체로 변환한다 (ocid 등 비밀 식별자 제외). */
 export function characterToBossPartyMember(
   character: Pick<Character, 'name' | 'className' | 'level' | 'worldName' | 'avatarUrl'> &
-    Partial<Pick<Character, 'guildName'>>,
+    Partial<Pick<Character, 'guildName' | 'zeroLook'>>,
   refreshedAt?: string
 ): BossPartyMember {
   const [cleaned] = cleanBossPartyMembers([
@@ -134,6 +148,7 @@ export function characterToBossPartyMember(
       worldName: character.worldName ?? undefined,
       guildName: character.guildName ?? undefined,
       avatarUrl: character.avatarUrl ?? undefined,
+      zeroLook: character.zeroLook ?? undefined,
       refreshedAt
     }
   ])

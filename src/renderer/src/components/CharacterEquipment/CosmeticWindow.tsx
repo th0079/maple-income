@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import type { ZeroLook } from '@shared/types'
 import { Palette, Scissors, Shirt, Smile } from 'lucide-react'
+import CharacterImage from '../Common/CharacterImage'
 import SlotFrame from './SlotFrame'
 import ExpireSlotBadge from './ExpireSlotBadge'
 import type { BeautyHairOrFace, BeautySkin } from './cosmeticTypes'
@@ -215,7 +217,13 @@ export default function CosmeticWindow({
   items: readonly CosmeticSlotItem[]
   beauty: CosmeticBeauty
   /** 가운데 그림: 캐릭터 그림은 칸을 채워 확대(scale), 아이콘(안드로이드)은 작게 가운데 */
-  center: { image: string | null; name: string; scale?: number; icon?: boolean }
+  center: {
+    image: string | null
+    look?: ZeroLook | null
+    name: string
+    scale?: number
+    icon?: boolean
+  }
 }): React.JSX.Element {
   const [selected, setSelected] = useState<string | null>(null)
   const bySlot = new Map(items.map((item) => [item.slot, item]))
@@ -260,7 +268,8 @@ export default function CosmeticWindow({
   return (
     <div className="flex flex-wrap items-start justify-center gap-6">
       <div className="flex-shrink-0 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-        <div className="mb-4 flex min-h-8 items-center justify-between gap-3">
+        {/* 탭이 많아도 창이 넓어지지 않게 칸 영역 폭(56px × 7 + 간격)에서 줄을 바꾼다 */}
+        <div className="mb-4 flex min-h-8 max-w-[452px] flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <p className="text-xs text-gray-400 dark:text-gray-500">{status}</p>
           {headerAction}
         </div>
@@ -284,8 +293,9 @@ export default function CosmeticWindow({
                 className="h-16 w-16 object-contain [image-rendering:pixelated]"
               />
             ) : center.image ? (
-              <img
+              <CharacterImage
                 src={center.image}
+                look={center.look}
                 alt={center.name}
                 className="h-full w-full object-contain"
                 style={{

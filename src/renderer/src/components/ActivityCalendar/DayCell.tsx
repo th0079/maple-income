@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import type { DayActivitySummary } from '../../utils/calendarData'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
+import CharacterImage from '../Common/CharacterImage'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { User } from 'lucide-react'
 import {
@@ -127,7 +128,8 @@ export const DayCell: React.FC<DayCellProps> = ({ day, isSelected, onClick }) =>
                 {/* 캐릭터 얼굴 확대 아바타 */}
                 <div className="relative w-7 h-7 sm:w-7.5 sm:h-7.5 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200/90 dark:border-gray-600 shadow-2xs flex items-center justify-center shrink-0">
                   {c.avatarUrl ? (
-                    <img
+                    <CharacterImage
+                      face
                       src={c.avatarUrl}
                       alt={c.name}
                       className={`${CHARACTER_FACE_CLASS} pointer-events-none`}

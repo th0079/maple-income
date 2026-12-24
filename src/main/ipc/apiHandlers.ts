@@ -12,7 +12,8 @@ import type {
   SoulPotentialOptionTableQuery,
   SaveBatchOptions,
   SaveDiffSpecOptions,
-  UnionRankingQuery
+  UnionRankingQuery,
+  ZeroLookQuery
 } from '@shared/types'
 import {
   getCharacterResource,
@@ -54,6 +55,7 @@ import { applyDiffSpec, applyDiffSpecFile, rollbackPatch } from '../lib/patchApp
 import { getEnhanceHistoryDay } from '../lib/enhanceHistoryService'
 import { getPotentialOptionTable, getSoulPotentialOptionTable } from '../lib/potentialProbability'
 import { maskIdentifiers } from '../lib/nexonIdentifiers'
+import { getZeroLook } from '../lib/zeroLook'
 import {
   getCachedSkillIconDataUrl,
   prefetchSkillIconDataUrls,
@@ -155,6 +157,8 @@ export function registerApiHandlers(): void {
       handler: (params) =>
         getDatedCharacterResource('character/basic', params as DatedCharacterQuery)
     },
+    // 제로의 알파·베타 이미지 (캐릭터 새로고침 뒤 뒤편에서 부른다)
+    { channel: 'api:get-zero-look', handler: (query) => getZeroLook(query as ZeroLookQuery) },
     {
       channel: 'api:get-character-popularity',
       handler: (ocid) => getCharacterResource('character/popularity', ocid as string)

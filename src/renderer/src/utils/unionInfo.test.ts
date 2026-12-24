@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { UnionRaiderResponse } from '@shared/types'
+import type { UnionArtifactResponse, UnionRaiderResponse } from '@shared/types'
 import {
   buildUnionStatBoard,
+  getUnionArtifactPreset,
   getUnionExtendedStatMaxLevel,
   UNION_GRADE_STEPS,
   formatCrystalExpireDate,
@@ -11,6 +12,7 @@ import {
   groupUnionEffects,
   isArtifactCrystalActive,
   isBasicUnionStat,
+  resolveUnionArtifact,
   resolveUnionStateStats
 } from './unionInfo'
 
@@ -279,5 +281,76 @@ describe('유니온 스탯 판 (게임 화면)', () => {
         (tile) => tile.definition.key === 'cr'
       )?.maxLevel
     ).toBe(30)
+  })
+})
+
+describe('유니온 아티팩트 프리셋 (2026-12-17 패치)', () => {
+  const crystal = (name: string): UnionArtifactResponse['union_artifact_crystal'][number] => ({
+    name,
+    level: 5,
+    crystal_option_name_1: '올스탯 증가',
+    crystal_option_name_2: '데미지 증가',
+    crystal_option_name_3: '메소 획득량 증가'
+  })
+  const artifact: UnionArtifactResponse = {
+    date: '2026-12-18T00:00+09:00',
+    union_artifact_effect: [{ name: '올스탯 150 증가', level: 10 }],
+    union_artifact_crystal: [crystal('크리스탈 : 주황버섯')],
+    union_artifact_remain_ap: 2,
+    use_preset_no: 1,
+    union_artifact_preset_1: {
+      union_artifact_effect: [{ name: '올스탯 150 증가', level: 10 }],
+      union_artifact_crystal: [crystal('크리스탈 : 주황버섯')],
+      union_artifact_remain_ap: 2
+    },
+    union_artifact_preset_2: {
+      union_artifact_effect: [{ name: '메소 획득량 12% 증가', level: 10 }],
+      union_artifact_crystal: [crystal('크리스탈 : 슬라임')],
+      union_artifact_remain_ap: 63
+    },
+    union_artifact_preset_3: null
+  }
+
+  it('적용 중인 프리셋과 고른 프리셋의 효과·크리스탈·남은 AP를 돌려준다', () => {
+    const view = resolveUnionArtifact(artifact)
+    expect(view.activePresetNo).toBe(1)
+    expect(view.presets.map((preset) => [preset.presetNo, preset.isActive])).toEqual([
+      [1, true],
+      [2, false]
+    ])
+    expect(getUnionArtifactPreset(view, 1)).toBe(view.applied)
+    expect(getUnionArtifactPreset(view, 2)).toMatchObject({
+      effects: [{ name: '메소 획득량 12% 증가', level: 10 }],
+      remainAp: 63
+    })
+    expect(getUnionArtifactPreset(view, 3)).toBe(view.applied)
+  })
+
+  it('최상위 값이 비면 적용 중인 칸의 값을 쓰고, 적용 중인 칸이 비어도 목록에 남긴다', () => {
+    const emptyTop = resolveUnionArtifact({
+      ...artifact,
+      union_artifact_effect: null as never,
+      union_artifact_crystal: null as never
+    })
+    expect(emptyTop.applied).toEqual(resolveUnionArtifact(artifact).applied)
+    const emptySlot = resolveUnionArtifact({ ...artifact, union_artifact_preset_1: null })
+    expect(emptySlot.presets.map((preset) => preset.presetNo)).toEqual([1, 2])
+    expect(getUnionArtifactPreset(emptySlot, 1)).toBe(emptySlot.applied)
+  })
+
+  it('프리셋 정보가 없는 예전 응답이나 null 칸이면 적용 중인 값만 쓴다', () => {
+    const old = resolveUnionArtifact({
+      date: '2026-12-01T00:00+09:00',
+      union_artifact_effect: [{ name: '올스탯 150 증가', level: 10 }],
+      union_artifact_crystal: null as unknown as UnionArtifactResponse['union_artifact_crystal'],
+      union_artifact_remain_ap: 0
+    })
+    expect(old.presets).toEqual([])
+    expect(getUnionArtifactPreset(old, null)).toEqual({
+      effects: [{ name: '올스탯 150 증가', level: 10 }],
+      crystals: [],
+      remainAp: 0
+    })
+    expect(resolveUnionArtifact(null).applied).toEqual({ effects: [], crystals: [], remainAp: 0 })
   })
 })

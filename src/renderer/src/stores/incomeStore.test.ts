@@ -5,7 +5,8 @@ import { useCharacterStore } from './characterStore'
 import { useIncomeStore } from './incomeStore'
 import { useSettingsStore } from './settingsStore'
 
-const IN_WEEK = '2026-10-03T12:00:00.000Z' // 10/3(토) 21:00 KST
+// 두 시즌 보스 모두 시즌이 끝나기 전인 주 (끝난 시즌 보스의 처치는 수익에 넣지 않는다)
+const IN_WEEK = '2026-06-06T12:00:00.000Z' // 6/6(토) 21:00 KST
 
 const meilinCharacter: Character = {
   id: 'a',
@@ -48,7 +49,7 @@ const kaiCharacter: Character = {
 
 beforeEach(() => {
   resetFakeWindow()
-  setVirtualNow('2026-10-06T03:00:00.000Z')
+  setVirtualNow('2026-06-09T03:00:00.000Z')
 })
 
 describe('시즌 보스 가격', () => {

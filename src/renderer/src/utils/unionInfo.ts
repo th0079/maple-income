@@ -1,4 +1,10 @@
-import type { UnionArtifactCrystal, UnionRaiderResponse } from '@shared/types'
+import type {
+  UnionArtifactCrystal,
+  UnionArtifactEffect,
+  UnionArtifactPreset,
+  UnionArtifactResponse,
+  UnionRaiderResponse
+} from '@shared/types'
 
 export interface UnionGradeStep {
   grade: string
@@ -407,4 +413,70 @@ export function formatCrystalExpireDate(dateExpire: string | null | undefined): 
   if (!dateExpire || dateExpire === 'expired') return null
   const match = dateExpire.match(/^\d{4}-\d{2}-\d{2}/)
   return match ? match[0] : null
+}
+
+export interface UnionArtifactPresetView {
+  presetNo: number
+  isActive: boolean
+  effects: UnionArtifactEffect[]
+  crystals: UnionArtifactCrystal[]
+  remainAp: number
+}
+
+export interface UnionArtifactView {
+  activePresetNo: number | null
+  /** 프리셋 정보가 없는 응답(2026-12-17 이전 데이터)이면 빈 배열 */
+  presets: UnionArtifactPresetView[]
+  /** 지금 적용 중인 아티팩트 */
+  applied: Omit<UnionArtifactPresetView, 'presetNo' | 'isActive'>
+}
+
+/** 유니온 아티팩트 응답을 프리셋별로 정리한다 */
+export function resolveUnionArtifact(artifact: UnionArtifactResponse | null): UnionArtifactView {
+  const activePresetNo =
+    typeof artifact?.use_preset_no === 'number' && artifact.use_preset_no > 0
+      ? artifact.use_preset_no
+      : null
+  const raw = [
+    artifact?.union_artifact_preset_1,
+    artifact?.union_artifact_preset_2,
+    artifact?.union_artifact_preset_3
+  ]
+  const toView = (
+    source: UnionArtifactResponse | UnionArtifactPreset | null | undefined
+  ): UnionArtifactView['applied'] => ({
+    effects: source?.union_artifact_effect ?? [],
+    crystals: source?.union_artifact_crystal ?? [],
+    remainAp: source?.union_artifact_remain_ap ?? 0
+  })
+  // 최상위 값이 비어 오면 적용 중인 프리셋 칸의 값을 쓴다
+  const top = toView(artifact)
+  const applied =
+    top.effects.length === 0 && top.crystals.length === 0 && activePresetNo !== null
+      ? toView(raw[activePresetNo - 1] ?? artifact)
+      : top
+
+  const presets: UnionArtifactPresetView[] = []
+  const hasPresets = raw.some((preset) => !!preset)
+  raw.forEach((preset, index) => {
+    const isActive = index + 1 === activePresetNo
+    // 적용 중인 칸은 비어 와도 넣어 다른 프리셋을 보다가 돌아올 수 있게 한다
+    if (!preset && !(isActive && hasPresets)) return
+    presets.push({
+      presetNo: index + 1,
+      isActive,
+      ...(preset ? toView(preset) : applied)
+    })
+  })
+
+  return { activePresetNo, presets, applied }
+}
+
+/** 프리셋 탭에 보여줄 아티팩트. 적용 중인 프리셋과 없는 번호는 실제 적용 중인 값을 쓴다 */
+export function getUnionArtifactPreset(
+  view: UnionArtifactView,
+  presetNo: number | null
+): UnionArtifactView['applied'] {
+  const preset = view.presets.find((item) => item.presetNo === presetNo)
+  return !preset || preset.isActive ? view.applied : preset
 }
