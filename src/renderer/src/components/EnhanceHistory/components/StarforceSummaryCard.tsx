@@ -1,6 +1,8 @@
 import { Star } from 'lucide-react'
 import type { StarforceSummaryItem } from '../types'
 import { formatMeso as formatKoreanMeso, formatMesoFull } from '../../../utils/incomeCalculator'
+import { formatCharacterLabel } from '../../../utils/characterMeta'
+import CharacterWorldTag from '../../Common/CharacterWorldTag'
 import { ItemIconImage, SummaryStarIcon } from './common'
 
 export default function StarforceSummaryCard({
@@ -15,7 +17,7 @@ export default function StarforceSummaryCard({
     <button
       type="button"
       onClick={onSelect}
-      title={`${item.itemName} · ${item.characterName}`}
+      title={`${item.itemName}\n${formatCharacterLabel(item.characterName, item.worldName)}`}
       className="flex h-full w-full cursor-pointer flex-col rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-700 dark:bg-[#2a2d35] dark:hover:border-blue-500/60"
       data-starforce-summary-card
     >
@@ -31,8 +33,8 @@ export default function StarforceSummaryCard({
       <p className="mt-3 truncate px-1 text-base font-bold text-slate-900 dark:text-white">
         {item.itemName}
       </p>
-      <p className="truncate px-1 text-xs text-slate-500 dark:text-slate-400">
-        {item.characterName}
+      <p className="mt-0.5 flex min-w-0 justify-center px-1">
+        <CharacterWorldTag name={item.characterName} worldName={item.worldName} />
       </p>
 
       <p className="mt-1 flex items-center justify-center gap-1 text-base font-semibold text-slate-900 dark:text-white">

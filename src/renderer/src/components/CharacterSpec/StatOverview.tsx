@@ -14,10 +14,10 @@ import {
   getCharacterBackgroundImageUrl,
   getCharacterBackgroundStyle
 } from '../../utils/characterBackground'
-import WorldIcon from '../Common/WorldIcon'
 import { combatPowerTier } from '../../utils/combatPowerTier'
 import { COOLDOWN_SKIP_STAT, restoreCooldownSkipDecimal } from '../../utils/cooldownSkipStat'
 import { toOtherStatGroups } from '../../utils/otherStat'
+import CharacterMetaLine from '../Common/CharacterMetaLine'
 
 interface Props {
   data: CharacterStatResponse | null
@@ -350,23 +350,15 @@ export default function StatOverview({
           </div>
 
           <div className="min-w-0 max-w-[80%] flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {character?.worldName ? (
-                <span className="flex items-center gap-1.5 rounded-lg border border-blue-300/30 bg-blue-400/15 py-1 pr-2.5 pl-2 text-xs font-semibold text-blue-100">
-                  <WorldIcon worldName={character.worldName} size={14} />
-                  {character.worldName}
-                </span>
-              ) : null}
-              {className ? (
-                <span className="rounded-lg border border-blue-300/30 bg-blue-400/15 px-2.5 py-1 text-xs font-semibold text-blue-100">
-                  {className}
-                </span>
-              ) : null}
-            </div>
-
-            <p className="mt-3 text-[22px] font-semibold tracking-tight text-white">
+            <p className="text-[22px] font-semibold tracking-tight text-white">
               {character?.name ?? '-'}
             </p>
+            {/* 레벨은 아래 능력치 줄에 있어 넣지 않는다 */}
+            <CharacterMetaLine
+              character={{ worldName: character?.worldName, className }}
+              iconSize={14}
+              className="mt-1.5 text-[13px] font-semibold text-blue-100"
+            />
             <p className="mt-1 text-[12px] text-white/42">
               길드 <span className="font-semibold text-white/78">{guildName}</span>
               <span className="px-1.5 text-white/24">·</span>

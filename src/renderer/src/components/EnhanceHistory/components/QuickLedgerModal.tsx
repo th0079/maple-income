@@ -10,7 +10,6 @@ import { nexonApi } from '../../../services/bridge'
 import { Button, cx } from '../../../design-system'
 import FormDialog, { FORM_FIELD_CLASS, FormField } from '../../Common/FormDialog'
 import NexonAttribution from '../../Common/NexonAttribution'
-import WorldIcon from '../../Common/WorldIcon'
 import { getHistoryAllStartDate, getHistoryMinDate, todayKST } from '../lib/dates'
 import {
   buildPotentialDrafts,
@@ -26,6 +25,7 @@ import { ItemIconImage } from './common'
 import { getLocalItemImageUrl } from '../lib/itemImages'
 import CubePriceModal from './CubePriceModal'
 import { userErrorMessage } from '../../../utils/ipcErrorMessage'
+import CharacterWorldTag from '../../Common/CharacterWorldTag'
 
 const EMPTY_RECORDS: QuickLedgerDayRecords = {
   starforce: [],
@@ -363,23 +363,11 @@ export default function QuickLedgerModal({
                             <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
                               {draft.description}
                             </p>
-                            <p
-                              data-quick-ledger-character
-                              className="flex min-w-0 items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400"
-                            >
-                              {worldByName.get(draft.characterName) && (
-                                <>
-                                  <WorldIcon
-                                    worldName={worldByName.get(draft.characterName)}
-                                    size={12}
-                                  />
-                                  <span className="shrink-0">
-                                    {worldByName.get(draft.characterName)}
-                                  </span>
-                                  <span aria-hidden>·</span>
-                                </>
-                              )}
-                              <span className="truncate">{draft.characterName}</span>
+                            <p data-quick-ledger-character className="flex min-w-0">
+                              <CharacterWorldTag
+                                name={draft.characterName}
+                                worldName={worldByName.get(draft.characterName)}
+                              />
                             </p>
                             {(draft.destroyCount ?? 0) > 0 && (
                               <p

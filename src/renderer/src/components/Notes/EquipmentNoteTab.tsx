@@ -57,12 +57,12 @@ import ApiKeyNotice from '../Common/ApiKeyNotice'
 import CharacterSelect from '../Common/CharacterSelect'
 import NexonAttribution from '../Common/NexonAttribution'
 import RowActions from '../Common/RowActions'
-import WorldIcon from '../Common/WorldIcon'
 import PaginationBar from './PaginationBar'
 import EquipmentCompareView from './EquipmentCompareView'
 import { defaultComparePair } from '../../utils/equipmentCompare'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
 import ErrorBanner from '../Common/ErrorBanner'
+import CharacterWorldTag from '../Common/CharacterWorldTag'
 
 const SNAPSHOTS_PER_PAGE = 10
 
@@ -753,11 +753,12 @@ export default function EquipmentNoteTab(): React.JSX.Element {
           <div className="rounded-2xl border border-gray-200 bg-white p-3.5 dark:border-gray-700 dark:bg-gray-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-900 dark:text-white">
-                  {activeSnapshot.worldName && (
-                    <WorldIcon worldName={activeSnapshot.worldName} size={14} />
-                  )}
-                  {activeSnapshot.characterName} · {activeSnapshot.name}
+                <CharacterWorldTag
+                  name={activeSnapshot.characterName}
+                  worldName={activeSnapshot.worldName}
+                />
+                <span className="text-sm font-bold text-gray-900 dark:text-white">
+                  {activeSnapshot.name}
                 </span>
                 {activeSnapshot.presetNo && (
                   <span className="rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600 dark:bg-white/10 dark:text-gray-300">
@@ -810,13 +811,14 @@ export default function EquipmentNoteTab(): React.JSX.Element {
             <div className="flex flex-col gap-4">
               <div className="flex-shrink-0 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300">
-                    {activeSnapshot.worldName && (
-                      <WorldIcon worldName={activeSnapshot.worldName} size={13} />
-                    )}
-                    {activeSnapshot.characterName} · {activeSnapshot.name}
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300">
+                    <CharacterWorldTag
+                      name={activeSnapshot.characterName}
+                      worldName={activeSnapshot.worldName}
+                    />
+                    <span className="truncate">{activeSnapshot.name}</span>
                   </span>
-                  <span className="text-[11px] text-gray-400 tabular-nums dark:text-gray-500">
+                  <span className="shrink-0 text-[11px] text-gray-400 tabular-nums dark:text-gray-500">
                     기준: {activeSnapshot.snapshotDate}
                   </span>
                 </div>

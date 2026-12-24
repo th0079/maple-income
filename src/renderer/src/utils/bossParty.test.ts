@@ -7,6 +7,7 @@ import {
   cleanBossPartyBosses,
   cleanBossPartyMembers,
   cleanSavedPartyMembers,
+  formatBossPartyOption,
   formatPartySchedule,
   getPartyDays,
   normalizePartyDays,
@@ -341,5 +342,18 @@ describe('보스 파티원 길드', () => {
       '예전길드'
     )
     expect(resolveMemberGuildName({ name: '남의캐릭터' }, characters)).toBeUndefined()
+  })
+})
+
+describe('보스 파티 고르기 목록', () => {
+  it('괄호는 내 캐릭터, 인원은 맨 뒤에 쓰고 모르는 것은 뺀다', () => {
+    const party = makeParty({ title: '검마팟', characterName: '아델12', worldName: '루나' })
+    expect(formatBossPartyOption(party, 3)).toBe('검마팟 (루나 │ 아델12) · 3인')
+    expect(formatBossPartyOption({ ...party, worldName: undefined }, 3)).toBe(
+      '검마팟 (아델12) · 3인'
+    )
+    expect(formatBossPartyOption({ ...party, characterName: undefined }, 3)).toBe('검마팟 · 3인')
+    expect(formatBossPartyOption(party, null)).toBe('검마팟 (루나 │ 아델12)')
+    expect(formatBossPartyOption(party, 0)).toBe('검마팟 (루나 │ 아델12)')
   })
 })

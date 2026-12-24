@@ -122,6 +122,8 @@ import { parseAuctionOcr, type ParsedAuctionRow } from '../../utils/ocr/parseAuc
 import { runOcrOnBlob } from '../../utils/ocr/recognizeWithPreprocess'
 import { useLatestRequest } from '../../hooks/useLatestRequest'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
+import { formatCharacterLabel } from '../../utils/characterMeta'
+import { formatBossPartyOption } from '../../utils/bossParty'
 
 /**
  * 드롭 수익 통합 카드
@@ -825,9 +827,7 @@ export default function DropManagementPanel({
       const memberCount = getPartyMemberCountForDrop(party)
       return (
         <option key={party.id} value={party.id}>
-          {party.title}
-          {party.characterName ? ` (${party.characterName})` : ''}
-          {memberCount ? ` · ${memberCount}인` : ''}
+          {formatBossPartyOption(party, memberCount)}
         </option>
       )
     })
@@ -2634,7 +2634,7 @@ export default function DropManagementPanel({
             >
               {characters.map((character) => (
                 <option key={character.id} value={character.id}>
-                  {character.name}
+                  {formatCharacterLabel(character.name, character.worldName)}
                 </option>
               ))}
             </select>
@@ -2712,7 +2712,7 @@ export default function DropManagementPanel({
                 >
                   {characters.map((character) => (
                     <option key={character.id} value={character.id}>
-                      {character.name}
+                      {formatCharacterLabel(character.name, character.worldName)}
                     </option>
                   ))}
                 </select>
@@ -2826,9 +2826,7 @@ export default function DropManagementPanel({
                       const memberCount = getPartyMemberCountForDrop(party)
                       return (
                         <option key={party.id} value={party.id}>
-                          {party.title}
-                          {party.characterName ? ` (${party.characterName})` : ''}
-                          {memberCount ? ` · ${memberCount}인` : ''}
+                          {formatBossPartyOption(party, memberCount)}
                         </option>
                       )
                     })}

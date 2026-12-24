@@ -67,6 +67,7 @@ import { useApiKeyMissing } from '../../hooks/useApiKeyMissing'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
 import ErrorBanner from '../Common/ErrorBanner'
 import ResetInputsButton from '../Common/ResetInputsButton'
+import { formatCharacterLabel } from '../../utils/characterMeta'
 
 const HISTORY_DISPLAY_PAGE_SIZE = 100
 const DEFAULT_RANGE_PRESET: Exclude<RangePreset, 'custom'> = '30d'
@@ -385,18 +386,22 @@ export default function EnhanceHistory(): React.JSX.Element {
   )
   const itemMetadataMap = useItemMetadata(targetItemNames)
 
-  // 거르기 목록의 이미지. 직업마다 아이콘이 다른 엠블렘은 그 아이템을 강화한 캐릭터로 구분한다
-  const characterFilterOptions = useMemo<HistoryFilterOption[]>(() => {
-    // 등록하지 않은 캐릭터의 월드는 스타포스 기록에만 있다
-    const worldByName = new Map<string, string>()
+  /** 캐릭터 이름 → 월드 (등록하지 않은 캐릭터의 월드는 스타포스 기록에만 있다) */
+  const worldByName = useMemo(() => {
+    const worlds = new Map<string, string>()
     for (const { name, worldName } of characters) {
-      if (worldName && !worldByName.has(name)) worldByName.set(name, worldName)
+      if (worldName && !worlds.has(name)) worlds.set(name, worldName)
     }
     for (const item of starforce.items) {
-      if (item.world_name && !worldByName.has(item.character_name)) {
-        worldByName.set(item.character_name, item.world_name)
+      if (item.world_name && !worlds.has(item.character_name)) {
+        worlds.set(item.character_name, item.world_name)
       }
     }
+    return worlds
+  }, [characters, starforce.items])
+
+  // 거르기 목록의 이미지. 직업마다 아이콘이 다른 엠블렘은 그 아이템을 강화한 캐릭터로 구분한다
+  const characterFilterOptions = useMemo<HistoryFilterOption[]>(() => {
     return [
       { value: 'all', label: '모든 캐릭터', image: <Users size={14} /> },
       ...characterOptions.map((name) => {
@@ -412,7 +417,7 @@ export default function EnhanceHistory(): React.JSX.Element {
         }
       })
     ]
-  }, [characterOptions, characters, starforce.items])
+  }, [characterOptions, worldByName])
   const itemFilterOptions = useMemo<HistoryFilterOption[]>(() => {
     const ownerByItem = new Map<string, string>()
     for (const item of active.items as Array<{ target_item: string; character_name: string }>) {
@@ -833,7 +838,7 @@ export default function EnhanceHistory(): React.JSX.Element {
                 }
                 sub={
                   starforceStats.topCostItem
-                    ? `${formatKoreanMeso(starforceStats.topCostItem.cost)} · ${starforceStats.topCostItem.characterName}`
+                    ? `${formatKoreanMeso(starforceStats.topCostItem.cost)} · ${formatCharacterLabel(starforceStats.topCostItem.characterName, worldByName.get(starforceStats.topCostItem.characterName))}`
                     : undefined
                 }
               />
@@ -953,6 +958,7 @@ export default function EnhanceHistory(): React.JSX.Element {
             <PotentialSummaryCard
               key={item.id}
               item={item}
+              worldName={worldByName.get(item.characterName)}
               metadata={itemMetadataMap[item.itemName]}
               countLabel={tab === 'cube' ? '사용' : '재설정'}
               mainLabel={tab === 'soul' ? '소울' : '잠재'}

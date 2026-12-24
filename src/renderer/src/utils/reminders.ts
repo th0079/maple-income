@@ -136,7 +136,7 @@ export function buildBossReminderMessage(
     occurrence && now.getTime() - occurrence.getTime() <= ON_TIME_WINDOW_MS ? occurrence : now
   const shown = remaining.characters
     .slice(0, DETAIL_CHARACTER_LIMIT)
-    .map((character) => `${character.name} ${character.remaining}`)
+    .map((character) => `${character.name} ${character.remaining}마리`)
   const hidden = remaining.characters.length - shown.length
   const ratio = remaining.totalCount > 0 ? remaining.clearedCount / remaining.totalCount : 0
   return {

@@ -45,6 +45,7 @@ import {
   cx,
   type FilterTabOption
 } from '../../design-system'
+import { formatBossPartyOption } from '../../utils/bossParty'
 
 type FeeRateString = '0.05' | '0.03'
 type UseFeeRateString = '0' | '0.03' | '0.05'
@@ -155,9 +156,7 @@ function StoragePartyField({
           const memberCount = getPartyMemberCountForDrop(party)
           return (
             <option key={party.id} value={party.id}>
-              {party.title}
-              {party.characterName ? ` (${party.characterName})` : ''}
-              {memberCount ? ` · ${memberCount}인` : ''}
+              {formatBossPartyOption(party, memberCount)}
             </option>
           )
         })}

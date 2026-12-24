@@ -24,7 +24,7 @@ import { reportError, reportPersistError } from '../../utils/errorReporting'
 import { formatMeso } from '../../utils/incomeCalculator'
 import { CUSTOM_CYCLE_AMOUNT_CLASS, type CycleBarColors } from '../../utils/cycleBarColors'
 import { resolveDisplayName } from '../../utils/nickname'
-import { formatCharacterMeta } from '../../utils/characterMeta'
+import { formatCharacterLabel, formatCharacterMeta } from '../../utils/characterMeta'
 import { getCharacterCrystalWarning } from '../../utils/crystalOptimizer'
 import { BOSS_MAP } from '../../utils/bossData'
 import { getBossRegistryEntry } from '../../registries/boss'
@@ -1210,7 +1210,7 @@ function CrystalLimitGroupBars({
         const excludedCount = group.crystalCount - WORLD_CRYSTAL_LIMIT
         const label = crystalLimitGroupDisplayName(group, mapleIdNames, limitNames) || '캐릭터 없음'
         const members = group.members
-          .map((member) => `${member.name} ${member.crystalCount}`)
+          .map((member) => `${member.name} ${member.crystalCount}개`)
           .join(' · ')
         // 월드 보기에서 이 묶음에 다른 월드 결정도 있으면 나눠 칠한다
         const scopedCount = group.scopedCrystalCount
@@ -1484,11 +1484,14 @@ function GoalFooter({
  */
 const SpecGoalCard = React.memo(function SpecGoalCard({
   goal,
+  worldName,
   metrics,
   nav,
   onComplete
 }: {
   goal: SpecGoalItem
+  /** 목표 캐릭터의 월드 (공통 목표이거나 모르면 빈 문자열) */
+  worldName: string
   metrics: GoalProgressMetrics
   nav?: React.ReactNode
   /** 100% 모았을 때 [목표 완료] — 노트에서 완료로 표시하고 대시보드에서 빠진다 */
@@ -1506,12 +1509,24 @@ const SpecGoalCard = React.memo(function SpecGoalCard({
         <p className="min-w-0 truncate text-sm opacity-80" title={goal.title}>
           {goal.title}
         </p>
-        <span className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold">
-          {goal.characterName}
-        </span>
         {nav}
       </div>
-      <p className="text-3xl font-extrabold tracking-tight">{formatMeso(cost)}</p>
+      <div className="flex items-center gap-2">
+        <p className="shrink-0 text-3xl font-extrabold tracking-tight">{formatMeso(cost)}</p>
+        <span
+          title={formatCharacterLabel(goal.characterName, worldName)}
+          className="ml-auto inline-flex min-w-0 items-center gap-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold"
+        >
+          {worldName && (
+            <>
+              <WorldIcon worldName={worldName} size={11} className="shrink-0" />
+              <span className="shrink-0 opacity-75">{worldName}</span>
+              <span aria-hidden className="h-2.5 w-px shrink-0 bg-current opacity-40" />
+            </>
+          )}
+          <span className="truncate">{goal.characterName}</span>
+        </span>
+      </div>
       <div className="mt-3 flex items-center justify-between gap-1 sm:gap-1.5">
         <div className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] sm:text-xs border border-white/15 whitespace-nowrap">
           <span className="font-medium text-white/75">등록</span>
@@ -2960,6 +2975,7 @@ export default function Dashboard({
               >
                 <SpecGoalCard
                   goal={card.goal}
+                  worldName={resolve(card.goal.characterId, card.goal.worldName)}
                   metrics={card.metrics}
                   nav={goalCardNavSpace}
                   onComplete={completeSpecGoal}
@@ -3103,12 +3119,13 @@ export default function Dashboard({
               >
                 {displayName}
               </p>
-              {/* 대표 캐릭터 요약 (넥슨 API 정보가 아직 없으면 숨긴다) */}
+              {/* 대표 캐릭터 `월드 │ 이름`. 표시명이 그 캐릭터 이름이면 이름을 또 쓰지 않고
+                  `월드 · 직업 · Lv.N` (넥슨 API 정보가 아직 없으면 숨긴다) */}
               {mainCharacter && mainCharacterMeta && (
                 <p
                   data-pill-text="muted"
                   className="mt-0.5 truncate text-[11px] font-medium leading-tight text-slate-500 dark:text-slate-400"
-                  title={`대표 캐릭터: ${mainCharacter.name}\n캐릭터 목록 맨 위 캐릭터가 표시됩니다`}
+                  title={`대표 캐릭터: ${mainCharacter.name}\n${mainCharacterMeta}\n캐릭터 목록 맨 위 캐릭터가 표시됩니다`}
                 >
                   {mainCharacter.worldName && (
                     <WorldIcon
@@ -3117,7 +3134,22 @@ export default function Dashboard({
                       className="mr-0.5 inline-block align-[-2px]"
                     />
                   )}
-                  {mainCharacterMeta}
+                  {displayName === mainCharacter.name ? (
+                    mainCharacterMeta
+                  ) : (
+                    <>
+                      {mainCharacter.worldName && (
+                        <>
+                          {mainCharacter.worldName}
+                          <span
+                            aria-hidden
+                            className="mx-1 inline-block h-2.5 w-px bg-current align-[-1px] opacity-40"
+                          />
+                        </>
+                      )}
+                      <span className="font-semibold">{mainCharacter.name}</span>
+                    </>
+                  )}
                 </p>
               )}
             </div>

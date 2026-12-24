@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCharacterMeta } from './characterMeta'
+import { formatCharacterLabel, formatCharacterMeta } from './characterMeta'
 
 describe('캐릭터 한 줄 요약', () => {
   it('월드 · 직업 · 레벨 순으로 잇는다', () => {
@@ -19,5 +19,13 @@ describe('캐릭터 한 줄 요약', () => {
 
   it('정보가 하나도 없으면 빈 문자열을 돌려준다', () => {
     expect(formatCharacterMeta({ worldName: null, className: null, level: null })).toBe('')
+  })
+})
+
+describe('캐릭터 한 줄 이름', () => {
+  it('월드 │ 이름, 월드를 모르면 이름만', () => {
+    expect(formatCharacterLabel('아델12', '루나')).toBe('루나 │ 아델12')
+    expect(formatCharacterLabel('아델12', null)).toBe('아델12')
+    expect(formatCharacterLabel('아델12', '')).toBe('아델12')
   })
 })
