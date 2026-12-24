@@ -29,9 +29,7 @@ export const NON_RETRYABLE_NEXON_CODES = new Set([
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
-export function loadDomainManifest(
-  manifestPath = path.join(__dirname, 'domain-manifest.json')
-) {
+export function loadDomainManifest(manifestPath = path.join(__dirname, 'domain-manifest.json')) {
   return JSON.parse(readFileSync(manifestPath, 'utf8'))
 }
 
@@ -214,11 +212,16 @@ export function parseTestworldListHtml(html) {
     if (!Number.isFinite(noticeId) || seen.has(noticeId)) continue
     seen.add(noticeId)
 
-    const spanMatch = block.match(/<a\b[^>]*href="[^"]*\/[Tt]estworld\/[Nn]ews\/[Uu]pdate\/\d+[^"]*"[^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i)
-    const linkMatch = block.match(/<a\b[^>]*href="[^"]*\/[Tt]estworld\/[Nn]ews\/[Uu]pdate\/\d+[^"]*"[^>]*>([\s\S]*?)<\/a>/i)
+    const spanMatch = block.match(
+      /<a\b[^>]*href="[^"]*\/[Tt]estworld\/[Nn]ews\/[Uu]pdate\/\d+[^"]*"[^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/i
+    )
+    const linkMatch = block.match(
+      /<a\b[^>]*href="[^"]*\/[Tt]estworld\/[Nn]ews\/[Uu]pdate\/\d+[^"]*"[^>]*>([\s\S]*?)<\/a>/i
+    )
     const title = stripHtmlTags(spanMatch?.[1] ?? linkMatch?.[1] ?? '')
 
-    const dateMatch = block.match(/<dd[^>]*>\s*(20\d{2}[.-]\d{2}[.-]\d{2})\s*<\/dd>/i) ||
+    const dateMatch =
+      block.match(/<dd[^>]*>\s*(20\d{2}[.-]\d{2}[.-]\d{2})\s*<\/dd>/i) ||
       block.match(/(20\d{2}[.-]\d{2}[.-]\d{2})/)
     const date = normalizeDateStr(dateMatch?.[1] ?? '')
 
@@ -259,7 +262,8 @@ export function parseTestworldDetailHtml(html, fallbackMeta = {}) {
     noticeId: fallbackMeta.noticeId,
     title,
     date,
-    url: fallbackMeta.url ?? `${MAPLESTORY_WEB_ORIGIN}/testworld/news/update/${fallbackMeta.noticeId}`,
+    url:
+      fallbackMeta.url ?? `${MAPLESTORY_WEB_ORIGIN}/testworld/news/update/${fallbackMeta.noticeId}`,
     contents: bodyHtml
   }
 }
@@ -272,6 +276,8 @@ export function filterNoticeByManifest(notice, markdownText, manifest) {
 
   const matchedDomains = []
   for (const domain of manifest.domains ?? []) {
+    // 일반 공지는 점검·이벤트 안내에도 게임 용어가 많아, 일반 공지로도 바뀌는 분야만 본다
+    if (notice.board === 'notice' && !domain.generalNotice) continue
     const hits = (domain.keywords ?? []).filter((kw) => fullContent.includes(kw))
     if (hits.length > 0) {
       matchedDomains.push({
@@ -321,7 +327,11 @@ export function extractRelevantExcerpts(markdownText, matchedKeywords, options =
 
   for (let i = 0; i < blocks.length; i++) {
     if (keywords.some((kw) => blocks[i].includes(kw))) {
-      for (let j = Math.max(0, i - contextBlocks); j <= Math.min(blocks.length - 1, i + contextBlocks); j++) {
+      for (
+        let j = Math.max(0, i - contextBlocks);
+        j <= Math.min(blocks.length - 1, i + contextBlocks);
+        j++
+      ) {
         keepIndices.add(j)
       }
     }
@@ -333,7 +343,8 @@ export function extractRelevantExcerpts(markdownText, matchedKeywords, options =
   let total = 0
 
   for (const idx of sorted) {
-    const gap = prev !== -1 && idx > prev + 1 ? '\n\n...(무관 구간 생략)...\n\n' : prev === -1 ? '' : '\n\n'
+    const gap =
+      prev !== -1 && idx > prev + 1 ? '\n\n...(무관 구간 생략)...\n\n' : prev === -1 ? '' : '\n\n'
     const chunk = gap + blocks[idx]
     if (total + chunk.length > maxChars) {
       parts.push('\n\n...(이하 분량 초과 생략 — 전체 원문은 full-notice.md 참조)...')
@@ -468,7 +479,8 @@ export function extractBossPriceHints(html, bossList) {
       const parsedDiff = (nameDiffMatch[2] || '').trim()
       const newPrice = parseMesoAmount(row[targetCol])
       if (!newPrice) continue
-      const prevPrice = prevCol !== -1 && prevCol < row.length ? parseMesoAmount(row[prevCol]) : null
+      const prevPrice =
+        prevCol !== -1 && prevCol < row.length ? parseMesoAmount(row[prevCol]) : null
 
       const matched = bossList.find((b) => {
         if (b.name.replace(/\s+/g, '') !== parsedName) return false
@@ -498,7 +510,9 @@ export function extractBossPriceHints(html, bossList) {
       const newPrice = parseMesoAmount(m[2])
       if (newPrice) {
         workingText =
-          workingText.slice(0, m.index) + ' '.repeat(m[0].length) + workingText.slice(m.index + m[0].length)
+          workingText.slice(0, m.index) +
+          ' '.repeat(m[0].length) +
+          workingText.slice(m.index + m[0].length)
         addHint(boss, newPrice, prevPrice)
       }
     }
@@ -511,7 +525,9 @@ export function extractBossPriceHints(html, bossList) {
       const newPrice = parseMesoAmount(m[1])
       if (newPrice) {
         workingText =
-          workingText.slice(0, m.index) + ' '.repeat(m[0].length) + workingText.slice(m.index + m[0].length)
+          workingText.slice(0, m.index) +
+          ' '.repeat(m[0].length) +
+          workingText.slice(m.index + m[0].length)
         addHint(boss, newPrice, null)
       }
     }
@@ -578,7 +594,8 @@ export async function fetchJsonWithRetry(url, apiKey, options = {}) {
       }
 
       const canRetry =
-        attempt < maxRetries && (RETRYABLE_NEXON_CODES.has(errorCode) || res.status >= 500 || res.status === 429)
+        attempt < maxRetries &&
+        (RETRYABLE_NEXON_CODES.has(errorCode) || res.status >= 500 || res.status === 429)
       if (!canRetry) {
         throw new Error(
           `Nexon Open API 호출 실패 [${res.status}${errorCode ? ` ${errorCode}` : ''}]${errorName ? `: ${errorName}` : ''}`
@@ -637,14 +654,30 @@ export async function fetchTextWithRetry(url, options = {}) {
   throw new Error(`웹 요청 실패 (${url})`)
 }
 
-export async function fetchLiveUpdateNotices(apiKey, options = {}) {
+/** 본섭 공지 게시판 (Nexon Open API) — 업데이트 공지와 일반 공지는 목록·상세 경로와 번호대가 다르다 */
+const LIVE_BOARDS = {
+  update: { path: 'notice-update', listKey: 'update_notice', webPath: 'News/Update' },
+  notice: { path: 'notice', listKey: 'notice', webPath: 'News/Notice/Notice' }
+}
+
+/** 일반 공지 번호는 15만대, 업데이트 공지 번호는 800대라 번호만으로 게시판을 가린다 (2026-12 기준) */
+const GENERAL_NOTICE_MIN_ID = 100000
+
+export function isGeneralNoticeId(noticeId) {
+  return noticeId >= GENERAL_NOTICE_MIN_ID
+}
+
+async function fetchLiveBoardNotices(apiKey, board, options = {}) {
   const maxCount = options.maxCount ?? 5
   const targetNoticeId = options.noticeId ?? null
   const sinceDate = options.sinceDate ?? null
+  const titleKeywords = options.titleKeywords ?? null
+  const { path: apiPath, listKey, webPath } = LIVE_BOARDS[board]
 
-  const listData = await fetchJsonWithRetry(`${NEXON_API_BASE}/notice-update`, apiKey, options)
-  let list = (listData.update_notice ?? []).map((item) => ({
+  const listData = await fetchJsonWithRetry(`${NEXON_API_BASE}/${apiPath}`, apiKey, options)
+  let list = (listData[listKey] ?? []).map((item) => ({
     server: 'live',
+    board,
     noticeId: item.notice_id,
     title: item.title ?? '',
     date: normalizeDateStr(item.date),
@@ -657,13 +690,16 @@ export async function fetchLiveUpdateNotices(apiKey, options = {}) {
       list = [
         {
           server: 'live',
+          board,
           noticeId: targetNoticeId,
           title: '',
           date: '',
-          url: `${MAPLESTORY_WEB_ORIGIN}/News/Update/${targetNoticeId}`
+          url: `${MAPLESTORY_WEB_ORIGIN}/${webPath}/${targetNoticeId}`
         }
       ]
     }
+  } else if (titleKeywords) {
+    list = list.filter((n) => titleKeywords.some((kw) => n.title.includes(kw)))
   }
   if (sinceDate) {
     list = list.filter((n) => !n.date || n.date >= sinceDate)
@@ -673,7 +709,7 @@ export async function fetchLiveUpdateNotices(apiKey, options = {}) {
   const notices = []
   for (const item of list) {
     const detail = await fetchJsonWithRetry(
-      `${NEXON_API_BASE}/notice-update/detail?notice_id=${encodeURIComponent(item.noticeId)}`,
+      `${NEXON_API_BASE}/${apiPath}/detail?notice_id=${encodeURIComponent(item.noticeId)}`,
       apiKey,
       options
     )
@@ -686,6 +722,21 @@ export async function fetchLiveUpdateNotices(apiKey, options = {}) {
     })
   }
   return notices
+}
+
+export async function fetchLiveUpdateNotices(apiKey, options = {}) {
+  return fetchLiveBoardNotices(apiKey, 'update', options)
+}
+
+/**
+ * 본섭 일반 공지. 점검·당첨 안내가 대부분이라 제목에 titleKeywords(매니페스트 generalNoticeTitleKeywords)가
+ * 있는 공지만 상세를 받는다. 번호를 직접 지정하면 제목은 보지 않는다
+ */
+export async function fetchLiveGeneralNotices(apiKey, options = {}) {
+  return fetchLiveBoardNotices(apiKey, 'notice', {
+    ...options,
+    titleKeywords: options.titleKeywords ?? []
+  })
 }
 
 export async function fetchTestworldUpdateNotices(options = {}) {
@@ -963,7 +1014,7 @@ export function buildPatchBranchName({ prefix, server, noticeId }) {
  */
 export function resolveReleaseBumpFromLabels(rawLabels) {
   const labels = new Set(
-    (rawLabels ?? []).map((l) => (typeof l === 'string' ? l : l?.name ?? '')).filter(Boolean)
+    (rawLabels ?? []).map((l) => (typeof l === 'string' ? l : (l?.name ?? ''))).filter(Boolean)
   )
 
   if (!labels.has('game-update')) {

@@ -763,6 +763,62 @@ function buildSymbolResponse() {
   return { date: null, character_class: '히어로', symbol: [...arcane, ...authentic] }
 }
 
+/** 유니온 아티팩트 (2026-12-17 패치부터 프리셋 3개, 최상위 값은 적용 중인 프리셋과 같다) */
+function createUnionArtifact() {
+  const crystals = (optionNames) =>
+    ['주황버섯', '슬라임', '뿔버섯', '스텀프', '스톤골렘', '발록', '자쿰', '혼테일', '핑크빈'].map(
+      (name) => ({
+        name: `크리스탈 : ${name}`,
+        level: 5,
+        crystal_option_name_1: optionNames[0],
+        crystal_option_name_2: optionNames[1],
+        crystal_option_name_3: optionNames[2]
+      })
+    )
+  const boss = {
+    union_artifact_effect: [
+      { name: '올스탯 150 증가, 최대 HP 7500 증가', level: 10 },
+      { name: '공격력/마력 30 증가', level: 10 },
+      { name: '데미지 15.00% 증가, 보스 몬스터 공격 시 데미지 15.00% 증가', level: 10 },
+      { name: '방어율 무시 20% 증가, 크리티컬 데미지 4.00% 증가', level: 10 },
+      { name: '버프 지속시간 20% 증가, 재사용 대기시간 미적용 확률 7.50% 증가', level: 10 },
+      { name: '메소 획득량 12% 증가, 아이템 드롭률 12% 증가', level: 10 }
+    ],
+    union_artifact_crystal: crystals([
+      '보스 몬스터 공격 시 데미지 증가',
+      '크리티컬 데미지 증가',
+      '공격력/마력 증가'
+    ]),
+    union_artifact_remain_ap: 0
+  }
+  const hunting = {
+    union_artifact_effect: [
+      { name: '메소 획득량 12% 증가', level: 10 },
+      { name: '아이템 드롭률 12% 증가', level: 10 },
+      { name: '추가 경험치 획득 12% 증가', level: 10 }
+    ],
+    union_artifact_crystal: crystals([
+      '메소 획득량 증가',
+      '아이템 드롭률 증가',
+      '추가 경험치 획득 증가'
+    ]),
+    union_artifact_remain_ap: 0
+  }
+  return {
+    date: null,
+    ...boss,
+    union_artifact_crystal: boss.union_artifact_crystal.map((crystal) => ({
+      ...crystal,
+      validity_flag: null,
+      date_expire: null
+    })),
+    use_preset_no: 1,
+    union_artifact_preset_1: boss,
+    union_artifact_preset_2: hunting,
+    union_artifact_preset_3: null
+  }
+}
+
 function buildUnionAll() {
   return {
     union: {
@@ -860,27 +916,7 @@ function buildUnionAll() {
       ],
       union_max_point: 385
     },
-    unionArtifact: {
-      date: null,
-      union_artifact_remain_ap: 0,
-      union_artifact_effect: [
-        { name: '올스탯 150 증가, 최대 HP 7500 증가', level: 10 },
-        { name: '공격력/마력 30 증가', level: 10 },
-        { name: '데미지 15.00% 증가, 보스 몬스터 공격 시 데미지 15.00% 증가', level: 10 },
-        { name: '방어율 무시 20% 증가, 크리티컬 데미지 4.00% 증가', level: 10 },
-        { name: '버프 지속시간 20% 증가, 재사용 대기시간 미적용 확률 7.50% 증가', level: 10 },
-        { name: '메소 획득량 12% 증가, 아이템 드롭률 12% 증가', level: 10 }
-      ],
-      union_artifact_crystal: Array.from({ length: 9 }, (_, idx) => ({
-        name: `크리스탈 : ${['주황버섯', '슬라임', '뿔버섯', '스텀프', '스톤골렘', '발록', '자쿰', '혼테일', '핑크빈'][idx]}`,
-        validity_flag: '0',
-        date_expire: '2026-12-15T00:00+09:00',
-        level: 5,
-        crystal_option_name_1: '보스 몬스터 공격 시 데미지 증가',
-        crystal_option_name_2: '크리티컬 데미지 증가',
-        crystal_option_name_3: '공격력/마력 증가'
-      }))
-    },
+    unionArtifact: createUnionArtifact(),
     unionChampion: {
       date: null,
       union_champion: [

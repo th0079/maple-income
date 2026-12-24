@@ -2,8 +2,8 @@
 /**
  * scripts/game-update/detect.mjs
  *
- * [Stage 1] 메이플스토리 테스트월드(KMST)·본섭(KMS) 업데이트 공지를 수집하고
- * 9대 게임 도메인 기준으로 1차 필터링·중복 제거 후,
+ * [Stage 1] 메이플스토리 테스트월드(KMST)·본섭(KMS) 업데이트 공지와 본섭 일반 공지(옥션)를 수집하고
+ * 10대 게임 도메인 기준으로 1차 필터링·중복 제거 후,
  * Agent 1(Analyzer)에 전달할 컨텍스트 패키지를 생성한다.
  *
  * 사용법:
@@ -31,11 +31,13 @@ import {
   computeContentHash,
   extractBossPriceHints,
   extractRelevantExcerpts,
+  fetchLiveGeneralNotices,
   fetchLiveUpdateNotices,
   fetchTestworldUpdateNotices,
   filterNoticeByManifest,
   getKstCutoffDate,
   htmlToReadableMarkdown,
+  isGeneralNoticeId,
   loadBossData,
   loadDomainManifest,
   makeNoticeTrackingKey,
@@ -67,7 +69,9 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--help' || arg === '-h') {
-      console.log('사용법: node scripts/game-update/detect.mjs [--source all|testworld|live] [--notice-id N] [--sample[=testworld|live]] [--dry-run]')
+      console.log(
+        '사용법: node scripts/game-update/detect.mjs [--source all|testworld|live] [--notice-id N] [--sample[=testworld|live]] [--dry-run]'
+      )
       process.exit(0)
     } else if (arg === '--source') opts.source = argv[++i]
     else if (arg === '--notice-id') opts.noticeId = Number.parseInt(argv[++i], 10)
@@ -179,7 +183,15 @@ function buildSampleNotices(mode) {
   ]
 }
 
-function renderContextMarkdown({ notice, contentHash, filter, actionPlan, priceHints, fullPath, excerptsPath }) {
+function renderContextMarkdown({
+  notice,
+  contentHash,
+  filter,
+  actionPlan,
+  priceHints,
+  fullPath,
+  excerptsPath
+}) {
   const lines = [
     `# 패치 분석 컨텍스트 (${notice.server.toUpperCase()} #${notice.noticeId})`,
     '',
@@ -276,7 +288,7 @@ async function main() {
       }
     }
 
-    // 2. 본섭 업데이트 공지 수집 (Nexon Open API)
+    // 2. 본섭 업데이트 공지·일반 공지 수집 (Nexon Open API)
     if (opts.source === 'all' || opts.source === 'live') {
       if (!opts.apiKey) {
         if (opts.source === 'live') {
@@ -284,13 +296,32 @@ async function main() {
         }
         console.warn('⚠️ NEXON_API_KEY가 없어 본섭 공지 수집을 건너뜁니다.')
       } else {
-        const liveNotices = await fetchLiveUpdateNotices(opts.apiKey, {
+        const liveNoticeId = opts.source === 'live' ? opts.noticeId : null
+        const liveOptions = {
           maxCount: opts.max,
-          noticeId: opts.source === 'live' ? opts.noticeId : null,
+          noticeId: liveNoticeId,
           sinceDate: effectiveSinceDate
-        })
-        console.log(`📡 본섭 업데이트 공지 ${liveNotices.length}건 수집`)
-        notices.push(...liveNotices)
+        }
+        const generalOnly = liveNoticeId !== null && isGeneralNoticeId(liveNoticeId)
+        if (!generalOnly) {
+          const liveNotices = await fetchLiveUpdateNotices(opts.apiKey, liveOptions)
+          console.log(`📡 본섭 업데이트 공지 ${liveNotices.length}건 수집`)
+          notices.push(...liveNotices)
+        }
+        if (generalOnly || liveNoticeId === null) {
+          try {
+            const generalNotices = await fetchLiveGeneralNotices(opts.apiKey, {
+              ...liveOptions,
+              titleKeywords: manifest.generalNoticeTitleKeywords
+            })
+            console.log(`📡 본섭 일반 공지 ${generalNotices.length}건 수집`)
+            notices.push(...generalNotices)
+          } catch (err) {
+            // 일반 공지를 못 받아도 업데이트 공지 분석은 계속한다
+            if (generalOnly) throw err
+            console.warn(`⚠️ 본섭 일반 공지 수집 실패: ${err.message}`)
+          }
+        }
       }
     }
   }

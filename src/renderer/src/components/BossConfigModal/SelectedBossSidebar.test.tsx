@@ -1,11 +1,13 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOSS_MAP } from '../../utils/bossData'
 import { summarizeSelectedBosses } from './bossConfigHelpers'
 import SelectedBossSidebar from './SelectedBossSidebar'
 
 describe('선택한 보스 요약 패널', () => {
+  afterEach(() => vi.useRealTimers())
+
   const sampleSummary = summarizeSelectedBosses(
     [
       {
@@ -65,6 +67,38 @@ describe('선택한 보스 요약 패널', () => {
     )
     expect(html).not.toContain('전체 해제')
     expect(html).not.toContain('선택 해제')
+  })
+
+  it('끝난 시즌 보스는 금액 대신 지난 시즌으로 표시한다', () => {
+    const summary = summarizeSelectedBosses(
+      [
+        {
+          bossKey: '힐데__하드',
+          partySize: 1,
+          isCleared: false,
+          clearedAt: null,
+          clearState: 'pending'
+        }
+      ],
+      (key) => BOSS_MAP.get(key),
+      (boss) => boss.price
+    )
+    const render = (): string =>
+      renderToStaticMarkup(
+        createElement(SelectedBossSidebar, {
+          summary,
+          activeTab: 'seasonal',
+          isAutoMode: false,
+          onSelectCycle: () => {},
+          onRemove: () => {},
+          onClearAll: () => {}
+        })
+      )
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-03-17T14:59:00.000Z')) // 23:59 KST
+    expect(render()).not.toContain('지난 시즌')
+    vi.setSystemTime(new Date('2027-03-17T15:00:00.000Z'))
+    expect(render()).toContain('지난 시즌')
   })
 
   it('선택한 보스가 없으면 빈 안내를 표시한다', () => {

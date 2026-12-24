@@ -19,6 +19,7 @@ import {
   drawRankRows,
   drawText,
   fitTextSize,
+  loadShareFace,
   loadShareImage,
   type ShareCanvas
 } from './shareCanvas'
@@ -95,7 +96,13 @@ export async function createIncomeShareImage(data: IncomeShareData): Promise<str
   const [share, images] = await Promise.all([
     createShareCanvas(SHARE_THEME[data.scope], height, data.fontFamily),
     Promise.all(
-      lists.map(({ items }) => Promise.all(items.map((item) => loadShareImage(item.imageUrl))))
+      lists.map(({ items, kind }) =>
+        Promise.all(
+          items.map((item) =>
+            kind === 'character' ? loadShareFace(item.imageUrl) : loadShareImage(item.imageUrl)
+          )
+        )
+      )
     )
   ])
 

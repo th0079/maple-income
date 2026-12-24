@@ -10,6 +10,7 @@ import {
   StickyNote,
   X
 } from 'lucide-react'
+import CharacterImage from '../Common/CharacterImage'
 import type {
   Character,
   CharacterStatResponse,
@@ -834,7 +835,7 @@ export default function EquipmentNoteTab(): React.JSX.Element {
                     style={{ gridColumn: '3 / 6', gridRow: '1 / 5' }}
                   >
                     {(selectedChar?.avatarUrl ?? activeSnapshot.avatarUrl) ? (
-                      <img
+                      <CharacterImage
                         src={selectedChar?.avatarUrl ?? activeSnapshot.avatarUrl ?? ''}
                         alt={activeSnapshot.characterName}
                         className="h-full w-full object-contain"

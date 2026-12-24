@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { nexonApi } from '../../services/bridge'
 import { useCharacterStore } from '../../stores/characterStore'
+import { useZeroPair } from '../../hooks/useZeroPair'
+import { ZERO_LAYOUT } from '../../utils/characterFace'
 import {
   createEmitterState,
   evalValue,
@@ -173,31 +175,40 @@ export default function ChampionStatue({
   grade: string
 }): React.JSX.Element | null {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const characterRef = useRef<HTMLImageElement | null>(null)
+  const characterRef = useRef<HTMLImageElement[]>([])
   const redrawRef = useRef<(() => void) | null>(null)
   const ownAvatarUrl = useCharacterStore(
     (state) =>
       state.characters.find((character) => character.name === characterName)?.avatarUrl ?? null
   )
+  const zeroPair = useZeroPair(ownAvatarUrl)
   const statueUrl = getChampionStatueImage(className, grade)
   const slotUrl = getChampionSlotImage()
 
   // 캐릭터 이미지는 석상과 따로 받아, 받는 대로 얹는다 (못 받으면 석상만 보여 준다)
   useEffect(() => {
     let cancelled = false
-    characterRef.current = null
+    characterRef.current = []
     void (async () => {
       const url = ownAvatarUrl ?? (await lookupCharacterImage(characterName))
       if (!url) return
-      const image = await loadImage(url).catch(() => null)
-      if (cancelled || !image) return
-      characterRef.current = image
+      const pair = zeroPair
+        ? await Promise.all([zeroPair.alpha, zeroPair.beta].map(loadImage)).catch(() => null)
+        : null
+      const images =
+        pair ??
+        (await loadImage(url).then(
+          (image) => [image],
+          () => null
+        ))
+      if (cancelled || !images) return
+      characterRef.current = images
       redrawRef.current?.()
     })()
     return () => {
       cancelled = true
     }
-  }, [characterName, ownAvatarUrl])
+  }, [characterName, ownAvatarUrl, zeroPair])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -274,16 +285,25 @@ export default function ChampionStatue({
           )
           drawLayer(ctx, back)
           ctx.drawImage(statue, offset[0], offset[1])
-          if (characterRef.current) {
-            const { naturalWidth, naturalHeight } = characterRef.current
+          // 제로는 알파·베타를 발 높이를 맞춰 나란히 세운다
+          const images = characterRef.current
+          const size =
+            images.length > 1 ? CHARACTER_SCALE * ZERO_LAYOUT.body.scale : CHARACTER_SCALE
+          images.forEach((image, index) => {
+            const shift =
+              images.length > 1
+                ? ZERO_LAYOUT.body[index === 0 ? 'alpha' : 'beta'] *
+                  image.naturalWidth *
+                  CHARACTER_SCALE
+                : 0
             ctx.drawImage(
-              characterRef.current,
-              CHARACTER_POS.x - CHARACTER_FOOT.x * CHARACTER_SCALE,
-              CHARACTER_POS.y - CHARACTER_FOOT.y * CHARACTER_SCALE,
-              naturalWidth * CHARACTER_SCALE,
-              naturalHeight * CHARACTER_SCALE
+              image,
+              CHARACTER_POS.x + shift - CHARACTER_FOOT.x * size,
+              CHARACTER_POS.y - CHARACTER_FOOT.y * size,
+              image.naturalWidth * size,
+              image.naturalHeight * size
             )
-          }
+          })
           drawLayer(ctx, front)
         }
         redrawRef.current = draw

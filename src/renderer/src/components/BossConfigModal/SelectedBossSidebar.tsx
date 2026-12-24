@@ -1,8 +1,11 @@
 import React from 'react'
 import { CheckCircle2, RotateCcw, X } from 'lucide-react'
 import type { ResetType } from '@shared/types'
+import { isSeasonBossOver } from '@shared/bossRegistry'
+import { toKstDateStr } from '@shared/kstTime'
 import { getBossImageUrl } from '../../registries/boss'
 import { formatMeso } from '../../utils/incomeCalculator'
+import { getNow } from '../../utils/resetTracker'
 import { DifficultyBadge, cx } from '../../design-system'
 import { DIFFICULTY_ACCENT_BAR, type SelectedBossSummary } from './bossConfigHelpers'
 
@@ -26,6 +29,7 @@ export default function SelectedBossSidebar({
   onRemove: (bossKey: string, bossName: string) => void
   onClearAll: () => void
 }): React.JSX.Element {
+  const today = toKstDateStr(getNow())
   return (
     <aside
       aria-label="선택한 보스 요약"
@@ -121,9 +125,15 @@ export default function SelectedBossSidebar({
                               <DifficultyBadge difficulty={boss.difficulty} size="sm" />
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[11px] tabular-nums">
-                              <span className="font-semibold text-emerald-600 dark:text-emerald-300">
-                                {formatMeso(income)}
-                              </span>
+                              {isSeasonBossOver(boss.name, today) ? (
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  지난 시즌
+                                </span>
+                              ) : (
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-300">
+                                  {formatMeso(income)}
+                                </span>
+                              )}
                               {partySize > 1 && (
                                 <span className="text-slate-500 dark:text-slate-400">
                                   · {partySize}인

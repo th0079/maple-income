@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Loader2, Search, User, Users } from 'lucide-react'
-import type { Character } from '@shared/types'
+import type { Character, ZeroLook } from '@shared/types'
 import {
   SELECT_PANEL_CLASS,
   cx,
@@ -8,6 +8,7 @@ import {
   selectTriggerClassName
 } from '../../design-system'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
+import CharacterImage from './CharacterImage'
 import { formatCharacterMeta } from '../../utils/characterMeta'
 import { placeFloatingPanel, type FloatingPanelPlacement } from '../../utils/floatingPanel'
 import WorldIcon from './WorldIcon'
@@ -32,11 +33,13 @@ const SIZE = {
 
 function Avatar({
   avatarUrl,
+  look,
   className,
   all = false,
   iconSize
 }: {
   avatarUrl: string | null
+  look?: ZeroLook | null
   className: string
   all?: boolean
   iconSize: number
@@ -52,7 +55,7 @@ function Avatar({
       {all ? (
         <Users size={iconSize} />
       ) : avatarUrl ? (
-        <img src={avatarUrl} alt="" className={CHARACTER_FACE_CLASS} />
+        <CharacterImage face src={avatarUrl} look={look} className={CHARACTER_FACE_CLASS} />
       ) : (
         <User size={iconSize} />
       )}
@@ -88,6 +91,7 @@ interface SelectOption {
   title: string
   meta?: string
   avatarUrl: string | null
+  look?: ZeroLook | null
   all?: boolean
   worldName?: string | null
   /** 목록 묶음 — lookup이면 '검색' 묶음 머리 아래에 둔다 */
@@ -112,6 +116,7 @@ function toCharacterOption(character: Character, group?: 'lookup'): SelectOption
     title: character.name,
     meta: formatCharacterMeta(character) || undefined,
     avatarUrl: character.avatarUrl,
+    look: character.zeroLook,
     worldName: character.worldName,
     ...(group && { group })
   }
@@ -369,6 +374,7 @@ export default function CharacterSelect({
       >
         <Avatar
           avatarUrl={selected?.avatarUrl ?? null}
+          look={selected?.look}
           all={selected?.all}
           className={sizing.avatar}
           iconSize={sizing.icon}
@@ -487,6 +493,7 @@ export default function CharacterSelect({
                     ) : (
                       <Avatar
                         avatarUrl={option.avatarUrl}
+                        look={option.look}
                         all={option.all}
                         className={sizing.optionAvatar}
                         iconSize={sizing.icon}

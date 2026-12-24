@@ -61,6 +61,24 @@ export const SEASONAL_BOSS_NAMES: readonly string[] = [
   ...new Set(ALL_BOSSES.filter((boss) => boss.resetType === 'seasonal').map((boss) => boss.name))
 ]
 
+/**
+ * 시즌 보스에 보상을 받고 입장할 수 있는 마지막 날 (KST, 그날 23:59까지). 모두 수요일이라 주차 경계와 같다.
+ * 새 시즌 보스를 추가할 때 공지의 입장 종료일을 함께 넣는다 (없으면 끝나지 않은 시즌으로 본다)
+ */
+const SEASON_BOSS_LAST_DAY: Readonly<Record<string, string>> = {
+  // 공지로 확인한 날짜가 아니라 다음 시즌 보스(메이린)가 나오기 전날이다 — 지난 시즌인지 가리는 데만 쓴다
+  카이: '2026-06-17',
+  // 2026-12-17 챌린저스 월드에 다시 열린 메이린(노멀 260레벨)은 미션용이라 보상이 없다. 시즌이 이어진 것이 아니다
+  메이린: '2026-09-16',
+  힐데: '2027-03-17'
+}
+
+/** 그 날짜(KST YYYY-MM-DD, 주차 키도 된다)에 이미 끝난 시즌 보스인지. 시즌 보스가 아니면 false */
+export function isSeasonBossOver(bossName: string, kstDate: string): boolean {
+  const lastDay = SEASON_BOSS_LAST_DAY[bossName]
+  return lastDay !== undefined && kstDate > lastDay
+}
+
 export const CHARACTER_WEEKLY_BOSS_LIMIT = 12
 
 export interface NormalizedSeasonBossPrices {

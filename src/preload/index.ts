@@ -56,7 +56,9 @@ import type {
   DeletedProfileSummary,
   ProfileActionResult,
   ProfileListResult,
-  UserProfile
+  UserProfile,
+  ZeroLookQuery,
+  ZeroLookUpdate
 } from '@shared/types'
 import type {
   DesktopPreferences,
@@ -200,6 +202,8 @@ const nexonApi = {
     ipcRenderer.invoke('api:get-character-basic', ocid),
   getCharacterBasicByDate: (params: DatedCharacterQuery): Promise<unknown> =>
     ipcRenderer.invoke('api:get-character-basic-by-date', params),
+  getZeroLook: (query: ZeroLookQuery): Promise<ZeroLookUpdate | null> =>
+    ipcRenderer.invoke('api:get-zero-look', query),
   getCharacterPopularity: (ocid: string): Promise<unknown> =>
     ipcRenderer.invoke('api:get-character-popularity', ocid),
   getHexaMatrix: (ocid: string): Promise<unknown> =>

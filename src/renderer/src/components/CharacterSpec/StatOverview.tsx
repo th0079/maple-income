@@ -1,4 +1,5 @@
 import React from 'react'
+import CharacterImage from '../Common/CharacterImage'
 import type {
   Character,
   CharacterBasicResponse,
@@ -335,8 +336,9 @@ export default function StatOverview({
         <div className="relative z-10 ml-3 flex min-h-[104px] items-start gap-5">
           <div className="flex w-[72px] shrink-0 items-start justify-center pt-1">
             {character?.avatarUrl ? (
-              <img
+              <CharacterImage
                 src={character.avatarUrl}
+                look={character.zeroLook}
                 alt={character.name ?? ''}
                 className="h-20 w-20 scale-[3.3] object-contain drop-shadow-[0_12px_22px_rgba(0,0,0,0.34)]"
               />

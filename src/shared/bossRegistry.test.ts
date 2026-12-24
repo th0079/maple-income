@@ -4,6 +4,7 @@ import {
   bossKey,
   buildBossMap,
   countSeasonBossPriceOverrides,
+  isSeasonBossOver,
   normalizeSeasonBossPrices,
   staleBossPriceOverrideKeys
 } from './bossRegistry'
@@ -156,5 +157,19 @@ describe('직접 넣은 보스 결정 가격', () => {
         KAI_NORMAL
       )?.price
     ).toBe(9)
+  })
+})
+
+describe('isSeasonBossOver', () => {
+  it('입장 마지막 날까지는 진행 중이고 다음 날(목요일 주차)부터 끝난 시즌이다', () => {
+    expect(isSeasonBossOver('힐데', '2027-03-17')).toBe(false)
+    expect(isSeasonBossOver('힐데', '2027-03-18')).toBe(true)
+    expect(isSeasonBossOver('메이린', '2026-09-16')).toBe(false)
+    expect(isSeasonBossOver('메이린', '2026-12-17')).toBe(true)
+    expect(isSeasonBossOver('카이', '2026-12-17')).toBe(true)
+  })
+
+  it('시즌 보스가 아니면 끝나지 않는다', () => {
+    expect(isSeasonBossOver('검은 마법사', '2099-01-01')).toBe(false)
   })
 })

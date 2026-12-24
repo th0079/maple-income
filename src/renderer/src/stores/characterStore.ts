@@ -34,6 +34,7 @@ import {
 import { migrateCharacterBossEntries } from '@shared/seasonBossMigration'
 import { mapSchedulerBossesToEntries } from '../utils/schedulerBossMapper'
 import { nexonApi, storeApi } from '../services/bridge'
+import { fetchZeroLook } from '../services/zeroLookService'
 import { useDropStore } from './dropStore'
 import { useNoticeStore } from './noticeStore'
 import { useResetNoticeStore } from './resetNoticeStore'
@@ -584,6 +585,38 @@ function setCharactersAndPersist(
   get().persist().catch(reportPersistError)
 }
 
+/** 제로 이미지를 받는 중인 캐릭터 (새로고침이 겹쳐도 한 번만 찾는다) */
+const loadingZeroLooks = new Set<string>()
+
+/** 제로의 알파·베타 이미지를 뒤편에서 받아 저장한다 (제로가 아니면 아무것도 하지 않는다) */
+async function refreshZeroLooks(
+  set: Parameters<typeof setCharactersAndPersist>[0],
+  get: () => CharacterState,
+  characterIds: readonly string[]
+): Promise<void> {
+  const find = (id: string): Character | undefined =>
+    get().characters.find((character) => character.id === id)
+  const ids = characterIds.filter((id) => !loadingZeroLooks.has(id))
+  ids.forEach((id) => loadingZeroLooks.add(id))
+  for (const id of ids) {
+    let avatarUrl: string | null | undefined
+    try {
+      // 받는 동안 새로고침이 겹쳐 이미지가 또 바뀌었으면 그 이미지로 한 번 더 맞춘다
+      while (find(id) && find(id)?.avatarUrl !== avatarUrl) {
+        const target = find(id) as Character
+        avatarUrl = target.avatarUrl
+        const zeroLook = await fetchZeroLook(target)
+        if (!zeroLook || !find(id)) break
+        setCharactersAndPersist(set, get, (characters) =>
+          updateCharacterById(characters, id, (character) => ({ ...character, zeroLook }))
+        )
+      }
+    } finally {
+      loadingZeroLooks.delete(id)
+    }
+  }
+}
+
 /** 고른 캐릭터들의 스케줄러를 함께 동기화한다 (이미 동기화 중이거나 대상이 없으면 하지 않는다) */
 async function syncSchedulers(
   set: (partial: Partial<CharacterState>) => void,
@@ -850,6 +883,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
           return { ...character, ...charData, id: character.id, previousOcids }
         })
       )
+      void refreshZeroLooks(set, get, [existing.id])
       return { status: 'merged', previousName: existing.name }
     }
 
@@ -859,6 +893,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       bosses: []
     }
     setCharactersAndPersist(set, get, (characters) => [...characters, newChar])
+    void refreshZeroLooks(set, get, [newChar.id])
     return { status: 'added', previousName: null }
   },
 
@@ -923,6 +958,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       }))
     }
     if (updatedById.size > 0 || groupsChanged) await get().persist()
+    void refreshZeroLooks(set, get, [...updatedById.keys()])
 
     return { updatedCount: updatedById.size, failedCount: results.length - updatedById.size }
   },

@@ -9,6 +9,7 @@ import {
   isLookupCharacter,
   lookupCharacterByName
 } from '../../../utils/characterLookup'
+import { attachZeroLook } from '../../../services/zeroLookService'
 import { nexonApi } from '../../../services/bridge'
 import type { EquipItem, EquipmentResponse } from '../../CharacterEquipment/types'
 import {
@@ -139,7 +140,10 @@ export default function EquipmentWindowPicker({
   async function handleLookup(name: string): Promise<string | null> {
     try {
       const found = await lookupCharacterByName(name, registered)
-      if (isLookupCharacter(found)) setLookupCharacter(found)
+      if (isLookupCharacter(found)) {
+        setLookupCharacter(found)
+        attachZeroLook(found, setLookupCharacter)
+      }
       setCharacterId(found.id)
       setError(null)
       return null

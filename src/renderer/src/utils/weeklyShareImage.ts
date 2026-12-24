@@ -22,7 +22,7 @@ import {
   drawRankRows,
   drawText,
   fitTextSize,
-  loadShareImage,
+  loadShareFace,
   measureShareText,
   type ShareCanvas
 } from './shareCanvas'
@@ -112,7 +112,7 @@ export async function createWeeklyShareImage(data: WeeklyShareData): Promise<str
 
   const [share, images] = await Promise.all([
     createShareCanvas(THEME, height, data.fontFamily),
-    Promise.all(rows.map((row) => loadShareImage(row.avatarUrl)))
+    Promise.all(rows.map((row) => loadShareFace(row.avatarUrl)))
   ])
 
   await drawBanner(share, {

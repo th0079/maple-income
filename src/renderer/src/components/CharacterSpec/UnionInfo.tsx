@@ -11,12 +11,14 @@ import type {
 import { toKoreanAmount } from '../../utils/koreanNumber'
 import {
   formatCrystalExpireDate,
+  getUnionArtifactPreset,
   getUnionGradeStep,
   getUnionNextGradeProgress,
   getUnionStatePresetStats,
   groupUnionEffects,
   isArtifactCrystalActive,
   buildUnionStatBoard,
+  resolveUnionArtifact,
   resolveUnionStateStats,
   type UnionStatTile
 } from '../../utils/unionInfo'
@@ -233,6 +235,46 @@ function UnionStatTileCard({ tile }: { tile: UnionStatTile }): React.JSX.Element
   )
 }
 
+/** 프리셋 번호 전환 (적용 중인 프리셋은 초록 점, 빈 프리셋은 누를 수 없다) */
+function PresetSwitch({
+  presets,
+  selectedNo,
+  onSelect
+}: {
+  presets: { presetNo: number; isActive: boolean; isEmpty: boolean }[]
+  selectedNo: number | null
+  onSelect: (presetNo: number) => void
+}): React.JSX.Element {
+  return (
+    <div className="inline-flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
+      {presets.map((preset) => {
+        const isSelected = preset.presetNo === selectedNo
+        return (
+          <button
+            key={preset.presetNo}
+            type="button"
+            disabled={preset.isEmpty}
+            aria-pressed={isSelected}
+            aria-label={`프리셋 ${preset.presetNo}`}
+            onClick={() => onSelect(preset.presetNo)}
+            title={preset.isActive ? '적용 중' : undefined}
+            className={`relative min-w-7 rounded-md px-2 py-1 text-xs font-semibold tabular-nums transition disabled:cursor-not-allowed disabled:opacity-35 ${
+              isSelected
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+          >
+            {preset.presetNo}
+            {preset.isActive && (
+              <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function UnionStateStatSection({
   raider,
   unionLevel
@@ -263,33 +305,16 @@ function UnionStateStatSection({
       subtitle={view.activePresetNo != null ? `프리셋 ${view.activePresetNo} 적용 중` : undefined}
       right={
         view.presets.length > 0 ? (
-          <div className="inline-flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
-            {view.presets.map((preset) => {
-              const isEmpty =
+          <PresetSwitch
+            selectedNo={currentPresetNo}
+            onSelect={setSelectedPresetNo}
+            presets={view.presets.map((preset) => ({
+              presetNo: preset.presetNo,
+              isActive: preset.isActive,
+              isEmpty:
                 preset.stats.length === 0 && !(preset.isActive && view.appliedStats.length > 0)
-              const isSelected = preset.presetNo === currentPresetNo
-              return (
-                <button
-                  key={preset.presetNo}
-                  type="button"
-                  disabled={isEmpty}
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedPresetNo(preset.presetNo)}
-                  title={preset.isActive ? '적용 중' : undefined}
-                  className={`relative min-w-7 rounded-md px-2 py-1 text-xs font-semibold tabular-nums transition disabled:cursor-not-allowed disabled:opacity-35 ${
-                    isSelected
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-gray-700 dark:text-white'
-                      : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-                  }`}
-                >
-                  {preset.presetNo}
-                  {preset.isActive && (
-                    <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  )}
-                </button>
-              )
-            })}
-          </div>
+            }))}
+          />
         ) : undefined
       }
     >
@@ -334,6 +359,133 @@ function UnionStateStatSection({
   )
 }
 
+function UnionArtifactSection({
+  artifact,
+  artifactLevel
+}: {
+  artifact: UnionArtifactResponse
+  artifactLevel: number | null
+}): React.JSX.Element {
+  const [artifactTab, setArtifactTab] = useState<'effect' | 'crystal'>('effect')
+  const [selectedPresetNo, setSelectedPresetNo] = useState<number | null>(null)
+  const view = useMemo(() => resolveUnionArtifact(artifact), [artifact])
+
+  // 사용자가 고르지 않았으면 적용 중인 프리셋을 먼저 보여준다
+  const currentPresetNo = selectedPresetNo ?? view.activePresetNo
+  const { effects, crystals, remainAp } = getUnionArtifactPreset(view, currentPresetNo)
+  const activeCrystalCount = crystals.filter(isArtifactCrystalActive).length
+  const subtitle = [
+    artifactLevel != null ? `Lv.${artifactLevel}` : null,
+    view.activePresetNo != null ? `프리셋 ${view.activePresetNo} 적용 중` : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <SectionCard
+      title="유니온 아티팩트"
+      subtitle={subtitle || undefined}
+      right={
+        <div className="flex flex-wrap items-center gap-2">
+          {view.presets.length > 0 && (
+            <PresetSwitch
+              selectedNo={currentPresetNo}
+              onSelect={setSelectedPresetNo}
+              presets={view.presets.map((preset) => ({
+                presetNo: preset.presetNo,
+                isActive: preset.isActive,
+                isEmpty: preset.effects.length === 0 && preset.crystals.length === 0
+              }))}
+            />
+          )}
+          <div className="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
+            {(['effect', 'crystal'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setArtifactTab(tab)}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  artifactTab === tab
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-gray-700 dark:text-white'
+                    : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                }`}
+              >
+                {tab === 'effect' ? '효과' : `크리스탈 ${activeCrystalCount}/${crystals.length}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      }
+    >
+      {artifactTab === 'effect' && (
+        <div className="space-y-3">
+          <EffectGrid
+            items={effects.map((effect) => ({
+              text: effect.name,
+              right: `Lv.${effect.level}`
+            }))}
+          />
+          {remainAp > 0 && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              미사용 아티팩트 AP {remainAp.toLocaleString()}
+            </p>
+          )}
+        </div>
+      )}
+
+      {artifactTab === 'crystal' && (
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {crystals.map((crystal, index) => {
+            const isValid = isArtifactCrystalActive(crystal)
+            const expireDate = formatCrystalExpireDate(crystal.date_expire)
+            const crystalImage = getArtifactCrystalImage(crystal.name, crystal.level)
+            return (
+              <article
+                key={`${crystal.name}-${index}`}
+                className={`flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/40 ${
+                  isValid ? '' : 'opacity-50 grayscale'
+                }`}
+              >
+                {crystalImage && (
+                  <img src={crystalImage} alt="" className="h-14 w-14 shrink-0 object-contain" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="truncate text-[13px] font-semibold text-slate-800 dark:text-gray-100">
+                      {crystal.name}
+                    </p>
+                    <span className="shrink-0 text-xs font-bold text-violet-600 tabular-nums dark:text-violet-400">
+                      Lv.{crystal.level}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-gray-400 dark:text-gray-500">
+                    {isValid
+                      ? expireDate
+                        ? `${expireDate}까지`
+                        : '활성'
+                      : `만료${expireDate ? ` · ${expireDate}` : ''}`}
+                  </p>
+                  <ul className="mt-1 space-y-0.5 text-[12px] text-gray-600 dark:text-gray-300">
+                    {[
+                      crystal.crystal_option_name_1,
+                      crystal.crystal_option_name_2,
+                      crystal.crystal_option_name_3
+                    ]
+                      .filter(Boolean)
+                      .map((option, optionIndex) => (
+                        <li key={`${option}-${optionIndex}`}>{option}</li>
+                      ))}
+                  </ul>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </SectionCard>
+  )
+}
+
 export default function UnionInfo({
   union,
   artifact,
@@ -342,8 +494,6 @@ export default function UnionInfo({
   ranking,
   worldName
 }: Props): React.JSX.Element {
-  const [artifactTab, setArtifactTab] = useState<'effect' | 'crystal'>('effect')
-
   const championEffects = useMemo(
     () => champion?.champion_badge_total_info?.map((item) => item.stat).filter(Boolean) ?? [],
     [champion]
@@ -357,10 +507,8 @@ export default function UnionInfo({
     rankingEntry && Number.isFinite(rankingEntry.union_power) ? rankingEntry.union_power : null
   const gradeStep = getUnionGradeStep(union?.union_level)
   const nextGrade = getUnionNextGradeProgress(union?.union_level)
-  const crystals = artifact?.union_artifact_crystal ?? []
   // 넥슨 응답의 배열 칸이 null로 와도 빈 배열처럼 다룬다
   const unionChampions = champion?.union_champion ?? []
-  const activeCrystalCount = crystals.filter(isArtifactCrystalActive).length
 
   const summaryStats = [
     {
@@ -515,100 +663,10 @@ export default function UnionInfo({
       )}
 
       {artifact && (
-        <SectionCard
-          title="유니온 아티팩트"
-          subtitle={
-            union?.union_artifact_level != null ? `Lv.${union.union_artifact_level}` : undefined
-          }
-          right={
-            <div className="inline-flex rounded-lg bg-gray-100 p-1 dark:bg-gray-900/60">
-              {(['effect', 'crystal'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setArtifactTab(tab)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                    artifactTab === tab
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-gray-700 dark:text-white'
-                      : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-                  }`}
-                >
-                  {tab === 'effect' ? '효과' : `크리스탈 ${activeCrystalCount}/${crystals.length}`}
-                </button>
-              ))}
-            </div>
-          }
-        >
-          {artifactTab === 'effect' && (
-            <div className="space-y-3">
-              <EffectGrid
-                items={(artifact.union_artifact_effect ?? []).map((effect) => ({
-                  text: effect.name,
-                  right: `Lv.${effect.level}`
-                }))}
-              />
-              {(artifact.union_artifact_remain_ap ?? 0) > 0 && (
-                <p className="text-xs text-amber-600 dark:text-amber-400">
-                  미사용 아티팩트 AP {artifact.union_artifact_remain_ap.toLocaleString()}
-                </p>
-              )}
-            </div>
-          )}
-
-          {artifactTab === 'crystal' && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {crystals.map((crystal, index) => {
-                const isValid = isArtifactCrystalActive(crystal)
-                const expireDate = formatCrystalExpireDate(crystal.date_expire)
-                const crystalImage = getArtifactCrystalImage(crystal.name, crystal.level)
-                return (
-                  <article
-                    key={`${crystal.name}-${index}`}
-                    className={`flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/40 ${
-                      isValid ? '' : 'opacity-50 grayscale'
-                    }`}
-                  >
-                    {crystalImage && (
-                      <img
-                        src={crystalImage}
-                        alt=""
-                        className="h-14 w-14 shrink-0 object-contain"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="truncate text-[13px] font-semibold text-slate-800 dark:text-gray-100">
-                          {crystal.name}
-                        </p>
-                        <span className="shrink-0 text-xs font-bold text-violet-600 tabular-nums dark:text-violet-400">
-                          Lv.{crystal.level}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-gray-400 dark:text-gray-500">
-                        {isValid
-                          ? expireDate
-                            ? `${expireDate}까지`
-                            : '활성'
-                          : `만료${expireDate ? ` · ${expireDate}` : ''}`}
-                      </p>
-                      <ul className="mt-1 space-y-0.5 text-[12px] text-gray-600 dark:text-gray-300">
-                        {[
-                          crystal.crystal_option_name_1,
-                          crystal.crystal_option_name_2,
-                          crystal.crystal_option_name_3
-                        ]
-                          .filter(Boolean)
-                          .map((option, optionIndex) => (
-                            <li key={`${option}-${optionIndex}`}>{option}</li>
-                          ))}
-                      </ul>
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          )}
-        </SectionCard>
+        <UnionArtifactSection
+          artifact={artifact}
+          artifactLevel={union?.union_artifact_level ?? null}
+        />
       )}
     </div>
   )

@@ -16,7 +16,8 @@ import {
   type NotesData,
   type SpecGoalItem,
   type SpecGoalPriority,
-  type UserNote
+  type UserNote,
+  type ZeroLook
 } from '@shared/types'
 import { storeApi } from '../services/bridge'
 import { migrateNotesDataSeasonBoss } from '@shared/seasonBossMigration'
@@ -37,6 +38,7 @@ import {
   normalizeLinkUrl
 } from '../utils/noteLinks'
 import {
+  attachMemberZeroLook,
   buildDefaultPartyTitle,
   cleanBossPartyBosses,
   cleanBossPartyMembers,
@@ -222,6 +224,8 @@ interface NotesState {
   removeBossParty: (id: string) => Promise<void>
   savePartyMember: (member: BossPartyMember) => Promise<void>
   updateSavedPartyMembers: (members: BossPartyMember[]) => Promise<void>
+  /** 뒤편에서 받은 제로 이미지를 그 캐릭터가 있는 파티·저장한 파티원에 모두 넣는다 */
+  setPartyMemberZeroLook: (avatarUrl: string, zeroLook: ZeroLook) => Promise<void>
   removeSavedPartyMember: (name: string) => Promise<void>
   /** 주소를 읽을 수 없으면 저장하지 않고 null */
   addLink: (input: NoteLinkInput) => Promise<NoteLink | null>
@@ -827,6 +831,7 @@ export const useNotesStore = create<NotesState>((set, get) => {
         existing.worldName === cleaned.worldName &&
         existing.guildName === cleaned.guildName &&
         existing.avatarUrl === cleaned.avatarUrl &&
+        JSON.stringify(existing.zeroLook) === JSON.stringify(cleaned.zeroLook) &&
         existing.refreshedAt === cleaned.refreshedAt
       ) {
         return
@@ -845,6 +850,22 @@ export const useNotesStore = create<NotesState>((set, get) => {
       await persistMutation((current) => ({
         ...current,
         savedPartyMembers: cleaned
+      }))
+    },
+
+    setPartyMemberZeroLook: async (avatarUrl, zeroLook) => {
+      const { savedPartyMembers, bossParties } = get().data
+      const uses = (members: BossPartyMember[]): boolean =>
+        members.some((member) => member.avatarUrl === avatarUrl)
+      if (!uses(savedPartyMembers) && !bossParties.some((party) => uses(party.members))) return
+      await persistMutation((current) => ({
+        ...current,
+        savedPartyMembers: attachMemberZeroLook(current.savedPartyMembers, avatarUrl, zeroLook),
+        bossParties: current.bossParties.map((party) =>
+          uses(party.members)
+            ? { ...party, members: attachMemberZeroLook(party.members, avatarUrl, zeroLook) }
+            : party
+        )
       }))
     },
 

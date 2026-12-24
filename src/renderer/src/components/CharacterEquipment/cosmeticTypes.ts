@@ -43,11 +43,15 @@ export interface CashItemEquipmentResponse {
   date: string | null
   character_gender: string | null
   character_class: string | null
-  /** 지금 착용 중인 캐시 장비 */
+  /** 외형 모드 ('0' 일반·제로 알파 · '1' 제로 베타·엔젤릭버스터 드레스 업) */
+  character_look_mode?: string | null
+  /** 적용 중인 코디 프리셋 번호 (두 번째 외형도 같은 번호를 쓴다) */
+  preset_no?: number | null
+  /** 기본으로 장착한 캐시 장비 — 게임에서는 그 위에 적용 중인 코디 프리셋이 칸마다 덮여 보인다 */
   cash_item_equipment_base: CashItem[] | null
   /** 제로 베타·엔젤릭버스터 드레스업 등 두 번째 외형의 캐시 장비 (없으면 빈 목록) */
   additional_cash_item_equipment_base?: CashItem[] | null
-  /** 1~3번 코디 프리셋 (명세: N번 코디 프리셋). 착용 중인 것과 따로 저장된다 — 적용 중 번호(preset_no)와 착용이 맞지 않아 표시에 쓰지 않는다 */
+  /** 1~3번 코디 프리셋 (명세: N번 코디 프리셋) */
   cash_item_equipment_preset_1?: CashItem[] | null
   cash_item_equipment_preset_2?: CashItem[] | null
   cash_item_equipment_preset_3?: CashItem[] | null

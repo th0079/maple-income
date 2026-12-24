@@ -7,9 +7,12 @@ import {
   extractBossPriceHints,
   extractRelevantExcerpts,
   fetchJsonWithRetry,
+  fetchLiveGeneralNotices,
+  fetchLiveUpdateNotices,
   filterNoticeByManifest,
   getKstCutoffDate,
   htmlToReadableMarkdown,
+  isGeneralNoticeId,
   loadDomainManifest,
   makeNoticeTrackingKey,
   parseBriefMarkdown,
@@ -100,7 +103,9 @@ describe('HTML → Markdown 변환 및 대용량 발췌', () => {
   })
 
   it('긴 패치노트에서 매칭 키워드 구간만 발췌해 크기를 제한한다', () => {
-    const filler = Array.from({ length: 40 }, (_, i) => `무관한 스킬 밸런스 항목 ${i} `.repeat(30)).join('\n\n')
+    const filler = Array.from({ length: 40 }, (_, i) =>
+      `무관한 스킬 밸런스 항목 ${i} `.repeat(30)
+    ).join('\n\n')
     const target = '강렬한 힘의 결정 판매 한도가 메이플 ID당 90개로 개편됩니다.'
     const full = `목차 안내\n\n${filler}\n\n${target}\n\n${filler}`
 
@@ -157,90 +162,72 @@ describe('도메인 매니페스트 필터링 및 가격 힌트 추출', () => {
 describe('테스트월드 선행 → 수정 공지 → 본섭 차분 액션 결정', () => {
   it('테스트월드 PR이 열려 있고 본문 해시가 같으면 스킵한다', () => {
     const hash = computeContentHash('제목', '본문')
-    const plan = planNoticeAction(
-      { server: 'testworld', noticeId: 206 },
-      hash,
-      {
-        openPrs: [
-          {
-            number: 10,
-            headRefName: 'feat-game-update-testworld-206',
-            labels: [{ name: 'game-update' }, { name: 'testworld-prep' }],
-            body: `<!-- game-update-key:testworld:206 -->\n<!-- game-update-hash:${hash} -->`
-          }
-        ]
-      }
-    )
+    const plan = planNoticeAction({ server: 'testworld', noticeId: 206 }, hash, {
+      openPrs: [
+        {
+          number: 10,
+          headRefName: 'feat-game-update-testworld-206',
+          labels: [{ name: 'game-update' }, { name: 'testworld-prep' }],
+          body: `<!-- game-update-key:testworld:206 -->\n<!-- game-update-hash:${hash} -->`
+        }
+      ]
+    })
     assert.equal(plan.action, 'skip')
   })
 
   it('테스트월드 PR이 열려 있는데 본문이 수정(해시 변경)되면 testworld_revision으로 분기한다', () => {
     const oldHash = computeContentHash('클라이언트 1.2.208', '가격 10억')
     const newHash = computeContentHash('수정 클라이언트 1.2.208', '가격 12억')
-    const plan = planNoticeAction(
-      { server: 'testworld', noticeId: 206 },
-      newHash,
-      {
-        openPrs: [
-          {
-            number: 10,
-            headRefName: 'feat-game-update-testworld-206',
-            labels: [{ name: 'game-update' }, { name: 'testworld-prep' }],
-            body: `<!-- game-update-key:testworld:206 -->\n<!-- game-update-hash:${oldHash} -->`
-          }
-        ]
-      }
-    )
+    const plan = planNoticeAction({ server: 'testworld', noticeId: 206 }, newHash, {
+      openPrs: [
+        {
+          number: 10,
+          headRefName: 'feat-game-update-testworld-206',
+          labels: [{ name: 'game-update' }, { name: 'testworld-prep' }],
+          body: `<!-- game-update-key:testworld:206 -->\n<!-- game-update-hash:${oldHash} -->`
+        }
+      ]
+    })
     assert.equal(plan.action, 'analyze_testworld_revision')
     assert.equal(plan.targetPr.number, 10)
   })
 
   it('본섭 공지가 떴을 때 열려 있는 testworld-prep PR이 있으면 analyze_live_reconcile로 분기한다', () => {
-    const plan = planNoticeAction(
-      { server: 'live', noticeId: 820 },
-      'abc123456789',
-      {
-        openPrs: [
-          {
-            number: 10,
-            title: 'feat: 12월 보스 개편',
-            headRefName: 'feat-game-update-testworld-206',
-            labels: [{ name: 'game-update' }, { name: 'testworld-prep' }],
-            body: '<!-- game-update-key:testworld:206 -->'
-          }
-        ]
-      }
-    )
+    const plan = planNoticeAction({ server: 'live', noticeId: 820 }, 'abc123456789', {
+      openPrs: [
+        {
+          number: 10,
+          title: 'feat: 12월 보스 개편',
+          headRefName: 'feat-game-update-testworld-206',
+          labels: [{ name: 'game-update' }, { name: 'testworld-prep' }],
+          body: '<!-- game-update-key:testworld:206 -->'
+        }
+      ]
+    })
     assert.equal(plan.action, 'analyze_live_reconcile')
     assert.equal(plan.openTestworldPrs.length, 1)
   })
 
   it('무시 목록에 기록된 키는 즉시 스킵한다', () => {
     const key = makeNoticeTrackingKey('live', 816, 'deadbeef1234')
-    const plan = planNoticeAction(
-      { server: 'live', noticeId: 816 },
-      'deadbeef1234',
-      { ignoredKeys: new Set([key]) }
-    )
+    const plan = planNoticeAction({ server: 'live', noticeId: 816 }, 'deadbeef1234', {
+      ignoredKeys: new Set([key])
+    })
     assert.equal(plan.action, 'skip')
     assert.equal(plan.reason, 'ignored-no-impact')
   })
 
   it('이미 live-verified로 승격된 PR의 테스트월드 공지는 해시가 달라도 재실행하지 않는다', () => {
-    const plan = planNoticeAction(
-      { server: 'testworld', noticeId: 206 },
-      'differenthash',
-      {
-        openPrs: [
-          {
-            number: 10,
-            headRefName: 'feat-game-update-testworld-206',
-            labels: [{ name: 'game-update' }, { name: 'live-verified' }, { name: 'release:minor' }],
-            body: '<!-- game-update-key:live:820 -->\n<!-- game-update-hash:livehash1234 -->'
-          }
-        ]
-      }
-    )
+    const plan = planNoticeAction({ server: 'testworld', noticeId: 206 }, 'differenthash', {
+      openPrs: [
+        {
+          number: 10,
+          headRefName: 'feat-game-update-testworld-206',
+          labels: [{ name: 'game-update' }, { name: 'live-verified' }, { name: 'release:minor' }],
+          body: '<!-- game-update-key:live:820 -->\n<!-- game-update-hash:livehash1234 -->'
+        }
+      ]
+    })
     assert.equal(plan.action, 'skip')
     assert.equal(plan.reason, 'open-pr-already-live-verified:#10')
   })
@@ -320,10 +307,105 @@ requires_manual_assets: false
       ]).eligible,
       false
     )
-    assert.equal(
-      resolveReleaseBumpFromLabels([{ name: 'game-update' }]).eligible,
-      false
+    assert.equal(resolveReleaseBumpFromLabels([{ name: 'game-update' }]).eligible, false)
+  })
+})
+
+describe('본섭 일반 공지 (옥션 수수료)', () => {
+  const manifest = loadDomainManifest()
+  // 2026-12-22~23 실제 공지 제목·문구
+  const boards = {
+    'notice-update': {
+      update_notice: [
+        { notice_id: 819, title: '[업데이트] 12/17(목) 업데이트', date: '2026-12-17T00:00+09:00' }
+      ]
+    },
+    notice: {
+      notice: [
+        {
+          notice_id: 150706,
+          title: '[점검완료] 12/23(수) 메이플 옥션 서버점검 (16:00~16:10)',
+          date: '2026-12-23T15:30+09:00'
+        },
+        {
+          notice_id: 150701,
+          title: '[패치완료] 12/22(화) 마이너버전(4) 패치',
+          date: '2026-12-22T21:54+09:00'
+        },
+        {
+          notice_id: 150694,
+          title: '메이플 옥션 내 솔 에르다 조각 거래 임시 중단 안내',
+          date: '2026-12-22T14:02+09:00'
+        }
+      ]
+    }
+  }
+  const createFetch = () => {
+    const urls = []
+    const fetchImpl = async (url) => {
+      urls.push(String(url).split('/v1/')[1])
+      const [, board, detailId] = String(url).match(
+        /\/v1\/([a-z-]+)(?:\/detail\?notice_id=(\d+))?$/
+      )
+      return {
+        ok: true,
+        status: 200,
+        json: async () => (detailId ? { contents: `<p>본문 ${detailId}</p>` } : boards[board])
+      }
+    }
+    return { urls, fetchImpl }
+  }
+
+  it('일반 공지는 제목에 옥션이 있는 것만 상세를 받고, 업데이트 공지와 경로를 나눠 쓴다', async () => {
+    const general = createFetch()
+    const notices = await fetchLiveGeneralNotices('secret', {
+      fetchImpl: general.fetchImpl,
+      titleKeywords: manifest.generalNoticeTitleKeywords,
+      sinceDate: '2026-12-20'
+    })
+    assert.deepEqual(
+      notices.map((n) => [n.server, n.board, n.noticeId]),
+      [
+        ['live', 'notice', 150706],
+        ['live', 'notice', 150694]
+      ]
     )
+    assert.deepEqual(general.urls, [
+      'notice',
+      'notice/detail?notice_id=150706',
+      'notice/detail?notice_id=150694'
+    ])
+
+    const update = createFetch()
+    const updates = await fetchLiveUpdateNotices('secret', { fetchImpl: update.fetchImpl })
+    assert.deepEqual(
+      updates.map((n) => [n.board, n.noticeId]),
+      [['update', 819]]
+    )
+    assert.deepEqual(update.urls, ['notice-update', 'notice-update/detail?notice_id=819'])
+  })
+
+  it('번호를 직접 지정하면 제목과 상관없이 받고, 번호대로 게시판을 가린다', async () => {
+    const { fetchImpl } = createFetch()
+    const [notice] = await fetchLiveGeneralNotices('secret', { fetchImpl, noticeId: 150701 })
+    assert.equal(notice.noticeId, 150701)
+    assert.equal(isGeneralNoticeId(150701), true)
+    assert.equal(isGeneralNoticeId(819), false)
+  })
+
+  it('일반 공지는 옥션 분야만 보고, 다른 게임 용어로는 걸리지 않는다', () => {
+    const notice = { board: 'notice', title: '메이플 옥션 서버점검' }
+    const fee = filterNoticeByManifest(
+      notice,
+      '다른 월드의 아이템 구매 시 적용되는 최소 수수료가 1 메이플포인트로 변경됩니다.',
+      manifest
+    )
+    assert.deepEqual(
+      fee.matchedDomains.map((d) => d.id),
+      ['auction_fee']
+    )
+    const other = filterNoticeByManifest(notice, '챌린저스 월드 스타포스 강화 오류 안내', manifest)
+    assert.equal(other.isRelevant, false)
   })
 })
 

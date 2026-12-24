@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react'
 import type { ResetType } from '@shared/types'
+import { isSeasonBossOver } from '@shared/bossRegistry'
+import { toKstDateStr } from '@shared/kstTime'
 import { FilterTabs, cx } from '../../design-system'
 import { useBossMap } from '../../hooks/useBossMap'
 import { bossNamesInResetType, buildBossPriceRows } from '../../utils/bossPage'
 import { getBossSelectGroups } from '../../utils/bossClearTime'
 import BossIconSelect, { ALL_BOSSES_ID } from '../Notes/BossIconSelect'
 import { formatMeso } from '../../utils/incomeCalculator'
+import { getNow } from '../../utils/resetTracker'
 import { getBossMaxPartySize } from '../../registries/boss'
 import BossLabel from './BossLabel'
 
@@ -29,10 +32,18 @@ export default function BossPriceTab(): React.JSX.Element {
   // 고른 보스가 이 주기에 없으면 전체로 본다 (주기를 바꿨을 때)
   const activeBossName = bossName !== ALL_BOSSES_ID && namesInCycle.has(bossName) ? bossName : null
 
-  const rows = useMemo(
-    () => buildBossPriceRows(bossMap, resetType, partySize, activeBossName, getBossMaxPartySize),
-    [bossMap, resetType, partySize, activeBossName]
-  )
+  const today = toKstDateStr(getNow())
+  const rows = useMemo(() => {
+    const all = buildBossPriceRows(
+      bossMap,
+      resetType,
+      partySize,
+      activeBossName,
+      getBossMaxPartySize
+    ).map((row) => ({ ...row, isOver: isSeasonBossOver(row.name, today) }))
+    // 지난 시즌 보스는 아래로 모은다
+    return [...all.filter((row) => !row.isOver), ...all.filter((row) => row.isOver)]
+  }, [bossMap, resetType, partySize, activeBossName, today])
 
   return (
     <div className="flex flex-col gap-4">
@@ -98,7 +109,14 @@ export default function BossPriceTab(): React.JSX.Element {
                   className="border-b border-gray-100 last:border-0 dark:border-gray-700/70"
                 >
                   <td className="px-4 py-2">
-                    <BossLabel name={row.name} difficulty={row.difficulty} />
+                    <div className="flex items-center gap-2">
+                      <BossLabel name={row.name} difficulty={row.difficulty} />
+                      {row.isOver && (
+                        <span className="rounded bg-gray-200/80 px-1 text-[10px] font-semibold text-slate-600 dark:bg-gray-700 dark:text-slate-300">
+                          지난 시즌
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-2 text-right font-semibold text-amber-600 tabular-nums dark:text-amber-400">
                     {formatMeso(row.price)}

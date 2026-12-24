@@ -11,7 +11,9 @@ import { useRefreshSpin } from '../../hooks/useRefreshSpin'
 import AbilityInfo from './AbilityInfo'
 import HexaMatrixPanel from './HexaMatrix'
 import LinkSkill from './LinkSkill'
+import RemainingCostCard from './RemainingCostCard'
 import SetEffect from './SetEffect'
+import SpectrumCalculator from './SpectrumCalculator'
 import StatOverview from './StatOverview'
 import SymbolEquipment from './SymbolEquipment'
 import UnionInfo from './UnionInfo'
@@ -28,6 +30,7 @@ import {
 import PageHeader from '../Common/PageHeader'
 import CharacterSelect from '../Common/CharacterSelect'
 import { isLookupCharacter, lookupCharacterByName } from '../../utils/characterLookup'
+import { attachZeroLook } from '../../services/zeroLookService'
 import NexonAttribution from '../Common/NexonAttribution'
 import ErrorBanner from '../Common/ErrorBanner'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
@@ -265,7 +268,10 @@ export default function CharacterSpec({
 
   const handleLookupFound = useCallback(
     (character: Character) => {
-      if (isLookupCharacter(character)) setLookupCharacter(character)
+      if (isLookupCharacter(character)) {
+        setLookupCharacter(character)
+        attachZeroLook(character, setLookupCharacter)
+      }
       handleSelectCharacter(character.id)
       // 이미 고른 캐릭터를 다시 검색해도 한 번 조회한다
       setAutoFetchId(character.id)
@@ -299,6 +305,16 @@ export default function CharacterSpec({
     loadedOcid === selectedChar?.ocid &&
     Object.values(specData).some((value) => value !== null)
   const characterClass = specData.basic?.character_class ?? selectedChar?.className ?? null
+  const spectrum =
+    specData.symbol?.symbol?.find((symbol) => (symbol.symbol_authentic_spectrum?.length ?? 0) > 0)
+      ?.symbol_authentic_spectrum ?? []
+  const remainingCostCard = (
+    <RemainingCostCard
+      character={selectedChar}
+      symbol={specData.symbol}
+      hexaMatrix={specData.hexaMatrix}
+    />
+  )
   // 조회가 진행 중일 때는 캐시 문구를 잠시 띄웠다 지우지 않는다(조회 실패·API 키 없음 등 캐시 유지 상태에서만 표시)
   const visibleCachedAt = hasData && !loading && !(autoFetchId && !apiKeyMissing) ? cachedAt : null
 
@@ -438,15 +454,31 @@ export default function CharacterSpec({
             />
           ) : null}
           {tab === 'hexa' ? (
-            <HexaMatrixPanel
-              characterClass={characterClass}
-              hexaMatrix={specData.hexaMatrix}
-              hexaStat={specData.hexaStat}
-              skillData={specData.skill}
-              iconRefreshKey={iconRefreshKey}
-            />
+            <div className="space-y-4">
+              {remainingCostCard}
+              <HexaMatrixPanel
+                characterClass={characterClass}
+                hexaMatrix={specData.hexaMatrix}
+                hexaStat={specData.hexaStat}
+                skillData={specData.skill}
+                iconRefreshKey={iconRefreshKey}
+              />
+            </div>
           ) : null}
-          {tab === 'symbol' ? <SymbolEquipment data={specData.symbol} /> : null}
+          {tab === 'symbol' ? (
+            <div className="space-y-4">
+              {remainingCostCard}
+              <SymbolEquipment data={specData.symbol} />
+              {spectrum.length > 0 ? (
+                <SpectrumCalculator
+                  // 캐릭터를 바꾸거나 다시 조회해 레벨이 달라지면 입력을 새로 채운다
+                  key={`${selectedId}:${spectrum.map((stat) => stat.stat_level).join()}`}
+                  character={selectedChar}
+                  spectrum={spectrum}
+                />
+              ) : null}
+            </div>
+          ) : null}
           {tab === 'union' ? (
             <UnionInfo
               union={specData.union}

@@ -14,6 +14,7 @@ import {
   UserPlus,
   X
 } from 'lucide-react'
+import CharacterImage from '../Common/CharacterImage'
 import type { AccountCharacterItem, Character } from '@shared/types'
 import { nexonApi } from '../../services/bridge'
 import { Button, IconButton } from '../../design-system'
@@ -430,12 +431,10 @@ export default function AddCharacterModal({
                             {/* 캐릭터 이미지 */}
                             <div className="relative h-28 overflow-hidden bg-gray-50 dark:bg-gray-700/50 flex items-center justify-center">
                               {image ? (
-                                <img
+                                <CharacterImage
                                   src={image}
                                   alt={char.character_name}
-                                  draggable={false}
                                   className="h-full w-full object-contain scale-[2.2] origin-center translate-y-1"
-                                  onError={(e) => (e.currentTarget.style.display = 'none')}
                                 />
                               ) : isImageLoading ? (
                                 <Loader2

@@ -9,6 +9,7 @@ import type {
 } from '../../utils/calendarData'
 import { formatMeso, formatMesoFull } from '../../utils/incomeCalculator'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
+import CharacterImage from '../Common/CharacterImage'
 import { getDropImage } from '../../utils/dropItemImage'
 import { getBossImageUrl } from '../../registries/boss'
 import {
@@ -244,7 +245,8 @@ export const DateDetailPanel: React.FC<DateDetailPanelProps> = ({ day, onClose }
                         ) : (
                           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-100 via-blue-50 to-indigo-100 dark:from-slate-900 dark:via-indigo-950/70 dark:to-slate-900 flex items-center justify-center shrink-0 border border-indigo-200 dark:border-indigo-700/70 overflow-hidden shadow-2xs relative">
                             {cg.characterAvatarUrl ? (
-                              <img
+                              <CharacterImage
+                                face
                                 src={cg.characterAvatarUrl}
                                 alt={cg.characterName}
                                 className={CHARACTER_FACE_CLASS}

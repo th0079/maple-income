@@ -103,6 +103,7 @@ import {
   Camera,
   Pencil
 } from 'lucide-react'
+import CharacterImage from '../Common/CharacterImage'
 import BossChecklist from '../BossChecklist'
 import BossConfigModal from '../BossConfigModal'
 import NexonAttribution from '../Common/NexonAttribution'
@@ -2205,12 +2206,10 @@ const CharacterCard = React.memo(function CharacterCard({
           <div className="w-[120px] min-h-[92px] bg-gray-50 dark:bg-gray-700 flex-shrink-0 flex flex-col self-stretch border-r border-gray-200 dark:border-gray-700 overflow-hidden">
             <div className="flex-1 min-h-0 flex items-center justify-center relative overflow-hidden">
               {character.avatarUrl ? (
-                <img
+                <CharacterImage
                   src={character.avatarUrl}
                   alt={character.name}
-                  draggable={false}
                   className="w-full h-full object-contain scale-[2.2] origin-center translate-y-0.5"
-                  onError={(e) => (e.currentTarget.style.display = 'none')}
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-gray-300 dark:text-gray-600 text-3xl">

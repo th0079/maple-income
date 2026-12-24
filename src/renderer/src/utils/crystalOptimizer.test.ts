@@ -231,7 +231,7 @@ describe('월드별 주간 결정 제한 (월드당 90개)', () => {
 
     // 주간 90개 + 일간 혼합 시 가장 싼 일간 결정이 daily 제외분으로 잡히고 시즌 보스는 제외되지 않는다
     const dailyPrice = priceOf(CYGNUS_NORMAL)
-    const seasonalKey = [...BOSS_MAP.entries()].find(([, t]) => t.resetType === 'seasonal')![0]
+    const seasonalKey = bossKey('힐데', '하드')
     const mixedChars = [
       ...Array.from({ length: 7 }, (_, i) => full12(`w${i}`, '루나')),
       {
@@ -547,5 +547,79 @@ describe('주간 결정 제한 줄 이름 — 사용자가 붙인 메이플 ID �
     expect(crystalLimitGroupDisplayName({ key: 'world:스카니아', members }, names)).toBe(
       '대표 외 1'
     )
+  })
+})
+
+describe('시즌 보스 예상 수익', () => {
+  const SEASON_NOW = new Date('2026-12-21T03:00:00.000Z') // 12/21(월) 12:00 KST
+  const THIS_WEEK = '2026-12-19T03:00:00.000Z'
+  const LAST_WEEK = '2026-12-12T03:00:00.000Z'
+  const NORMAL = bossKey('힐데', '노멀')
+  const HARD = bossKey('힐데', '하드')
+  const EXTREME = bossKey('힐데', '익스트림')
+  const expectedWeekly = (characters: Character[], now = SEASON_NOW): number[] =>
+    [...calcExpectedIncomeByCharacter(characters, BOSS_MAP, now).values()].map(
+      (income) => income.weeklyBossIncome
+    )
+
+  it('여러 캐릭터에 설정해도 명의당 주 1회라 가장 비싼 한 캐릭터에만 넣는다', () => {
+    const characters = [
+      makeCharacter('a', [bossEntry(NORMAL, null)]),
+      makeCharacter('b', [bossEntry(EXTREME, null), bossEntry(TOP_12_WEEKLY[0], null)]),
+      makeCharacter('c', [bossEntry(EXTREME, null)]),
+      makeCharacter('d', [bossEntry(HARD, LAST_WEEK)])
+    ]
+    expect(expectedWeekly(characters)).toEqual([
+      0,
+      priceOf(EXTREME) + priceOf(TOP_12_WEEKLY[0]),
+      0,
+      0
+    ])
+    const [first] = calcExpectedIncomeByCharacter(characters, BOSS_MAP, SEASON_NOW).values()
+    expect(first.totalIncome).toBe(0)
+  })
+
+  it('이번 주에 잡은 캐릭터가 있으면 더 비싼 캐릭터가 있어도 잡은 캐릭터에 넣는다', () => {
+    const characters = [
+      makeCharacter('a', [bossEntry(NORMAL, THIS_WEEK)]),
+      makeCharacter('b', [bossEntry(EXTREME, null)])
+    ]
+    expect(expectedWeekly(characters)).toEqual([priceOf(NORMAL), 0])
+  })
+
+  it('여러 캐릭터를 처치로 표시해도 예상·실현 수익에 가장 비싼 하나만 넣는다', () => {
+    const characters = [
+      makeCharacter('a', [bossEntry(NORMAL, THIS_WEEK)]),
+      makeCharacter('b', [bossEntry(HARD, THIS_WEEK)]),
+      makeCharacter('c', [bossEntry(HARD, THIS_WEEK)]),
+      makeCharacter('d', [bossEntry(EXTREME, null)])
+    ]
+    expect(expectedWeekly(characters)).toEqual([0, priceOf(HARD), 0, 0])
+    const realized = calcAccountIncome(characters, BOSS_MAP, SEASON_NOW)
+    expect(realized.totalOptimalIncome).toBe(priceOf(HARD))
+  })
+
+  it('월드 보기도 모든 캐릭터에서 한 번만 센다', () => {
+    const luna = { ...makeCharacter('a', [bossEntry(NORMAL, null)]), worldName: '챌린저스' }
+    const other = { ...makeCharacter('b', [bossEntry(HARD, null)]), worldName: '챌린저스2' }
+    const scoped = calcExpectedIncomeByCharacter([luna], BOSS_MAP, SEASON_NOW, [luna, other])
+    expect([...scoped.keys()]).toEqual(['a'])
+    expect(scoped.get('a')!.weeklyBossIncome).toBe(0)
+  })
+
+  it('끝난 시즌 보스는 넣지 않고, 진행 중인 시즌 보스의 자리를 뺏지도 않는다', () => {
+    const characters = [
+      makeCharacter('a', [bossEntry(bossKey('메이린', '하드'), THIS_WEEK)]),
+      makeCharacter('b', [bossEntry(bossKey('카이', '하드'), null)]),
+      makeCharacter('c', [bossEntry(NORMAL, null)])
+    ]
+    expect(expectedWeekly(characters)).toEqual([0, 0, priceOf(NORMAL)])
+    // 힐데는 2027-03-17(수) 23:59 KST까지
+    expect(expectedWeekly(characters, new Date('2027-03-17T14:59:00.000Z'))).toEqual([
+      0,
+      0,
+      priceOf(NORMAL)
+    ])
+    expect(expectedWeekly(characters, new Date('2027-03-17T15:00:00.000Z'))).toEqual([0, 0, 0])
   })
 })

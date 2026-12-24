@@ -109,6 +109,24 @@ describe('schedulerBossMapper', () => {
       ])
     })
 
+    it('지난 시즌 메이린(미션용)이 함께 등록돼 먼저 잡혀 있어도 진행 중인 힐데를 남긴다', () => {
+      const season = (name: string, order: number, complete: boolean): SchedulerBossContent => ({
+        content_name: name,
+        difficulty: 'normal',
+        cycle: 'bossWeekly',
+        list_order_no: order,
+        registration_flag: 'true',
+        complete_flag: String(complete)
+      })
+      const bosses = [season('시즌 보스 메이린', 80, true), season('시즌 보스 힐데', 87, false)]
+      const keysAt = (now: string): string[] =>
+        mapSchedulerBossesToEntries(bosses, [], now).map((entry) => entry.bossKey)
+
+      expect(keysAt('2026-12-20T03:00:00.000Z')).toEqual(['힐데__노멀'])
+      // 힐데 시즌도 끝나면 예전처럼 처치한 쪽을 남긴다
+      expect(keysAt('2027-03-18T03:00:00.000Z')).toEqual(['메이린__노멀'])
+    })
+
     it('등록된 보스(registration_flag: true)만 엔트리로 변환하고 정렬한다', () => {
       const schedulerBosses: SchedulerBossContent[] = [
         {

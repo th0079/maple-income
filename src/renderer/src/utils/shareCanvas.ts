@@ -1,5 +1,7 @@
 import { formatMeso } from './incomeCalculator'
 import { loadImage } from './avatar'
+import { ZERO_LAYOUT } from './characterFace'
+import { findZeroPair } from '../hooks/useZeroPair'
 import { roundedRectPath, truncateText } from './canvasShape'
 import { loadShareImageFont, shareImageFontFamily } from './font'
 import appLogo from '../assets/app-logo.png'
@@ -379,10 +381,24 @@ export function drawBar(
   ctx.fill()
 }
 
+/** 캐릭터 이미지. 제로는 [알파, 베타] 두 장 — 한 장이라도 못 받으면 평소처럼 한 장만 쓴다 */
+export type ShareFaceImage = HTMLImageElement | readonly [HTMLImageElement, HTMLImageElement]
+
+export async function loadShareFace(
+  avatarUrl: string | null | undefined
+): Promise<ShareFaceImage | null> {
+  const pair = findZeroPair(avatarUrl)
+  if (pair) {
+    const [alpha, beta] = await Promise.all([loadShareImage(pair.alpha), loadShareImage(pair.beta)])
+    if (alpha && beta) return [alpha, beta]
+  }
+  return loadShareImage(avatarUrl)
+}
+
 /** 이미지를 원 안에 채워 그린다 (없으면 사람 모양). face면 캐릭터 이미지의 얼굴만 보이게 확대한다 */
 export function drawRoundImage(
   { ctx }: ShareCanvas,
-  image: HTMLImageElement | null,
+  image: ShareFaceImage | null,
   x: number,
   y: number,
   size: number,
@@ -400,7 +416,11 @@ export function drawRoundImage(
     const scaled = face ? size * FACE_SCALE : size
     const imageX = centerX - scaled / 2 + (face ? size * FACE_OFFSET_X : 0)
     const imageY = centerY - scaled / 2 + (face ? size * FACE_OFFSET_Y : 0)
-    ctx.drawImage(image, imageX, imageY, scaled, scaled)
+    if (image instanceof HTMLImageElement) {
+      ctx.drawImage(image, imageX, imageY, scaled, scaled)
+    } else {
+      drawZeroFaces(ctx, image, imageX, imageY, scaled)
+    }
   } else {
     ctx.fillStyle = '#b6c2d1'
     ctx.beginPath()
@@ -413,12 +433,27 @@ export function drawRoundImage(
   ctx.restore()
 }
 
+/** 알파 앞에 베타를 겹쳐 두 얼굴을 그린다 (화면의 CharacterImage와 같은 자리) */
+function drawZeroFaces(
+  ctx: CanvasRenderingContext2D,
+  [alphaImage, betaImage]: readonly [HTMLImageElement, HTMLImageElement],
+  x: number,
+  y: number,
+  size: number
+): void {
+  const { scale, alpha, beta } = ZERO_LAYOUT.face
+  const drawn = size * scale
+  const inset = (size - drawn) / 2
+  ctx.drawImage(alphaImage, x + inset + alpha * size, y + inset, drawn, drawn)
+  ctx.drawImage(betaImage, x + inset + beta * size, y + inset, drawn, drawn)
+}
+
 export interface ShareRankRow {
   name: string
   /** 이름 옆 옅은 글자 (예: 3인 ×2) */
   detail?: string
   amount: number
-  image: HTMLImageElement | null
+  image: ShareFaceImage | null
 }
 
 export const RANK_ROW_HEIGHT = 46
@@ -442,7 +477,13 @@ export function drawRankRows(
     if (kind === 'character') {
       drawRoundImage(share, row.image, x, top, RANK_IMAGE_SIZE, true)
     } else {
-      drawItemImage(share, row.image, x, top, RANK_IMAGE_SIZE)
+      drawItemImage(
+        share,
+        row.image instanceof HTMLImageElement ? row.image : null,
+        x,
+        top,
+        RANK_IMAGE_SIZE
+      )
     }
 
     const textX = x + RANK_IMAGE_SIZE + 12

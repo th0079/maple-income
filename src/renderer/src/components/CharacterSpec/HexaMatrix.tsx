@@ -9,6 +9,15 @@ import solErdaImg from '../../assets/sol-erda.webp'
 import solErdaFragImg from '../../assets/sol-erda-frag.webp'
 import hexaIcon from '../../assets/hexa-matrix.webp'
 import { getMappedSkillNames } from '../../utils/characterCoreRegistry'
+import {
+  HEXA_MAX,
+  getHexaCoreType,
+  getHexaNextLevelCost,
+  getHexaRemainingCost,
+  getHexaSpentCost,
+  getHexaTotalCost,
+  type HexaCoreTypeKey
+} from '../../utils/hexaCost'
 import { useCachedSkillIcon } from '../../utils/cachedSkillIcon'
 import { titleBarHeight } from '../../utils/titleBarColors'
 
@@ -20,18 +29,15 @@ interface Props {
   iconRefreshKey?: number
 }
 
-type CostTable = [number, number][]
-type CoreTypeKey = 'skill' | 'mastery' | 'enhance' | 'common' | 'other'
 type ProgressMetric = 'frag' | 'erda'
 type FallbackTone = 'blue' | 'purple' | 'emerald' | 'amber' | 'slate'
 
-const HEXA_MAX = 30
 const TOOLTIP_W = 256
 const TOOLTIP_MARGIN = 8
-const CORE_TYPE_ORDER: CoreTypeKey[] = ['skill', 'mastery', 'enhance', 'common', 'other']
+const CORE_TYPE_ORDER: HexaCoreTypeKey[] = ['skill', 'mastery', 'enhance', 'common', 'other']
 
 /** 코어 종류 색 — 넓은 바탕이 아니라 묶음 제목의 점과 진행 막대에만 쓴다 */
-const CORE_TYPE_STYLE: Record<CoreTypeKey, { dot: string; label: string }> = {
+const CORE_TYPE_STYLE: Record<HexaCoreTypeKey, { dot: string; label: string }> = {
   skill: { dot: 'bg-blue-500', label: '스킬 코어' },
   mastery: { dot: 'bg-purple-500', label: '마스터리 코어' },
   enhance: { dot: 'bg-emerald-500', label: '강화 코어' },
@@ -41,135 +47,6 @@ const CORE_TYPE_STYLE: Record<CoreTypeKey, { dot: string; label: string }> = {
 
 const CARD_CLASS =
   'rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800'
-
-const SKILL_CORE_COST: CostTable = [
-  [5, 100],
-  [1, 30],
-  [1, 35],
-  [1, 40],
-  [2, 45],
-  [2, 50],
-  [2, 55],
-  [3, 60],
-  [3, 65],
-  [10, 200],
-  [3, 80],
-  [3, 90],
-  [4, 100],
-  [4, 110],
-  [4, 120],
-  [4, 130],
-  [4, 140],
-  [4, 150],
-  [5, 160],
-  [15, 350],
-  [5, 170],
-  [5, 180],
-  [5, 190],
-  [5, 200],
-  [5, 210],
-  [6, 220],
-  [6, 230],
-  [6, 240],
-  [7, 250],
-  [20, 500]
-]
-const MASTERY_CORE_COST: CostTable = [
-  [3, 50],
-  [1, 15],
-  [1, 18],
-  [1, 20],
-  [1, 23],
-  [1, 25],
-  [1, 28],
-  [2, 30],
-  [2, 33],
-  [5, 100],
-  [2, 40],
-  [2, 45],
-  [2, 50],
-  [2, 55],
-  [2, 60],
-  [2, 65],
-  [2, 70],
-  [2, 75],
-  [3, 80],
-  [8, 175],
-  [3, 85],
-  [3, 90],
-  [3, 95],
-  [3, 100],
-  [3, 105],
-  [3, 110],
-  [3, 115],
-  [3, 120],
-  [4, 125],
-  [10, 250]
-]
-const ENHANCE_CORE_COST: CostTable = [
-  [4, 75],
-  [1, 23],
-  [1, 27],
-  [1, 30],
-  [2, 34],
-  [2, 38],
-  [2, 42],
-  [3, 45],
-  [3, 49],
-  [8, 150],
-  [3, 60],
-  [3, 68],
-  [3, 75],
-  [3, 83],
-  [3, 90],
-  [3, 98],
-  [3, 105],
-  [3, 113],
-  [4, 120],
-  [12, 263],
-  [4, 128],
-  [4, 135],
-  [4, 143],
-  [4, 150],
-  [4, 158],
-  [5, 165],
-  [5, 173],
-  [5, 180],
-  [6, 188],
-  [15, 375]
-]
-const COMMON_CORE_COST: CostTable = [
-  [7, 125],
-  [2, 38],
-  [2, 44],
-  [2, 50],
-  [3, 57],
-  [3, 63],
-  [3, 69],
-  [5, 75],
-  [5, 82],
-  [14, 300],
-  [5, 110],
-  [5, 124],
-  [6, 138],
-  [6, 152],
-  [6, 165],
-  [6, 179],
-  [6, 193],
-  [6, 207],
-  [7, 220],
-  [17, 525],
-  [7, 234],
-  [7, 248],
-  [7, 262],
-  [7, 275],
-  [7, 289],
-  [9, 303],
-  [9, 317],
-  [9, 330],
-  [10, 344],
-  [20, 750]
-]
 
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '').replace(/\s+/g, '').toLowerCase()
@@ -225,59 +102,11 @@ function buildSkillAliases(value: string | null | undefined): string[] {
   return Array.from(candidates)
 }
 
-function getCoreType(coreType: string | null | undefined): CoreTypeKey {
-  const normalized = normalizeText(coreType)
-  if (normalized.includes('마스터리') || normalized.includes('mastery')) return 'mastery'
-  if (normalized.includes('강화') || normalized.includes('enhance')) return 'enhance'
-  if (normalized.includes('공용') || normalized.includes('common')) return 'common'
-  if (normalized.includes('스킬') || normalized.includes('skill')) return 'skill'
-  return 'other'
-}
-
-function getCostTable(coreType: string | null | undefined): CostTable {
-  const type = getCoreType(coreType)
-  if (type === 'mastery') return MASTERY_CORE_COST
-  if (type === 'enhance') return ENHANCE_CORE_COST
-  if (type === 'common') return COMMON_CORE_COST
-  return SKILL_CORE_COST
-}
-
 function getLevelColor(level: number): string {
   if (level >= HEXA_MAX) return 'text-rose-500 font-extrabold'
   if (level >= 21) return 'text-orange-500 font-bold'
   if (level >= 11) return 'text-blue-500 font-semibold'
   return 'text-slate-500 dark:text-slate-400'
-}
-
-function getNextLevelCost(
-  coreType: string | null | undefined,
-  level: number
-): { erda: number; frag: number } | null {
-  if (level >= HEXA_MAX) return null
-  const cost = getCostTable(coreType)[level]
-  if (!cost) return null
-  return { erda: cost[0], frag: cost[1] }
-}
-
-function getSpentCost(
-  coreType: string | null | undefined,
-  level: number
-): { erda: number; frag: number } {
-  const table = getCostTable(coreType)
-  let erda = 0
-  let frag = 0
-  for (let current = 0; current < Math.min(level, table.length); current += 1) {
-    erda += table[current][0]
-    frag += table[current][1]
-  }
-  return { erda, frag }
-}
-
-function getTotalCost(coreType: string | null | undefined): { erda: number; frag: number } {
-  return getCostTable(coreType).reduce(
-    (sum, [erda, frag]) => ({ erda: sum.erda + erda, frag: sum.frag + frag }),
-    { erda: 0, frag: 0 }
-  )
 }
 
 type SkillDetail = { name: string; icon: string; description: string; effect: string }
@@ -351,7 +180,7 @@ function findSkillDetail(
 }
 
 function getFallbackTone(coreType: string | null | undefined): FallbackTone {
-  const type = getCoreType(coreType)
+  const type = getHexaCoreType(coreType)
   if (type === 'mastery') return 'purple'
   if (type === 'enhance') return 'emerald'
   if (type === 'common') return 'amber'
@@ -509,10 +338,10 @@ function HexaCoreSection({
   }
 
   const grouped = data.character_hexa_core_equipment.reduce<
-    Record<CoreTypeKey, typeof data.character_hexa_core_equipment>
+    Record<HexaCoreTypeKey, typeof data.character_hexa_core_equipment>
   >(
     (acc, core) => {
-      acc[getCoreType(core.hexa_core_type)].push(core)
+      acc[getHexaCoreType(core.hexa_core_type)].push(core)
       return acc
     },
     { skill: [], mastery: [], enhance: [], common: [], other: [] }
@@ -520,8 +349,8 @@ function HexaCoreSection({
 
   const totals = data.character_hexa_core_equipment.reduce(
     (sum, core) => {
-      const spent = getSpentCost(core.hexa_core_type, core.hexa_core_level)
-      const total = getTotalCost(core.hexa_core_type)
+      const spent = getHexaSpentCost(core.hexa_core_type, core.hexa_core_level)
+      const total = getHexaTotalCost(core.hexa_core_type)
       return {
         spentErda: sum.spentErda + spent.erda,
         spentFrag: sum.spentFrag + spent.frag,
@@ -532,8 +361,7 @@ function HexaCoreSection({
     { spentErda: 0, spentFrag: 0, totalErda: 0, totalFrag: 0 }
   )
 
-  const remainingErda = Math.max(totals.totalErda - totals.spentErda, 0)
-  const remainingFrag = Math.max(totals.totalFrag - totals.spentFrag, 0)
+  const remaining = getHexaRemainingCost(data.character_hexa_core_equipment)
   const erdaProgress =
     totals.totalErda > 0 ? Math.min((totals.spentErda / totals.totalErda) * 100, 100) : 0
   const fragProgress =
@@ -545,7 +373,7 @@ function HexaCoreSection({
       label: '솔 에르다',
       icon: solErdaImg,
       spent: totals.spentErda,
-      remaining: remainingErda,
+      remaining: remaining.erda,
       progress: erdaProgress,
       bar: 'bg-amber-500'
     },
@@ -554,7 +382,7 @@ function HexaCoreSection({
       label: '솔 에르다 조각',
       icon: solErdaFragImg,
       spent: totals.spentFrag,
-      remaining: remainingFrag,
+      remaining: remaining.frag,
       progress: fragProgress,
       bar: 'bg-sky-500'
     }
@@ -635,9 +463,9 @@ function HexaCoreSection({
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {cores.map((core, index) => {
                     const isMax = core.hexa_core_level >= HEXA_MAX
-                    const nextCost = getNextLevelCost(core.hexa_core_type, core.hexa_core_level)
-                    const spentCost = getSpentCost(core.hexa_core_type, core.hexa_core_level)
-                    const totalCost = getTotalCost(core.hexa_core_type)
+                    const nextCost = getHexaNextLevelCost(core.hexa_core_type, core.hexa_core_level)
+                    const spentCost = getHexaSpentCost(core.hexa_core_type, core.hexa_core_level)
+                    const totalCost = getHexaTotalCost(core.hexa_core_type)
                     const progress =
                       progressMetric === 'frag'
                         ? totalCost.frag > 0
