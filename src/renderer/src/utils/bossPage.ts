@@ -190,7 +190,8 @@ export function clearTimeCountsByBossName(
 export type ClearTimePoint = { date: string } & Record<string, number | string>
 
 export interface ClearTimeSeries {
-  characters: { id: string; name: string }[]
+  /** worldName: 가장 최근 기록의 월드 (예전 기록에는 없다) */
+  characters: { id: string; name: string; worldName?: string }[]
   /** 날짜 오름차순, 캐릭터 id → 그날 가장 빠른 클리어 시간(초) */
   points: ClearTimePoint[]
 }
@@ -266,11 +267,16 @@ export function buildClearTimeSeries(
   scope?: string | null
 ): ClearTimeSeries {
   const characters = new Map<string, string>()
+  /** 캐릭터마다 가장 최근 기록의 월드 — 월드 리프 뒤에는 새 월드를 쓴다 */
+  const worlds = new Map<string, { date: string; name: string }>()
   const byDate = new Map<string, ClearTimePoint>()
   for (const record of records) {
     if (record.bossKey !== bossKey) continue
     if (scope && bossClearTimeScope(record) !== scope) continue
     characters.set(record.characterId, record.characterName)
+    if (record.worldName && record.clearedDate > (worlds.get(record.characterId)?.date ?? '')) {
+      worlds.set(record.characterId, { date: record.clearedDate, name: record.worldName })
+    }
     const point = byDate.get(record.clearedDate) ?? { date: record.clearedDate }
     const current = point[record.characterId]
     if (typeof current !== 'number' || record.clearTimeSeconds < current) {
@@ -279,7 +285,10 @@ export function buildClearTimeSeries(
     byDate.set(record.clearedDate, point)
   }
   return {
-    characters: [...characters].map(([id, name]) => ({ id, name })),
+    characters: [...characters].map(([id, name]) => {
+      const worldName = worlds.get(id)?.name
+      return { id, name, ...(worldName ? { worldName } : {}) }
+    }),
     points: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
   }
 }

@@ -152,6 +152,18 @@ describe('클리어 타임 추이', () => {
     })
   })
 
+  it('선 이름에 쓸 월드는 순서와 상관없이 가장 최근 기록의 것 (월드 리프)', () => {
+    const key = '스우__하드'
+    const records = [
+      { ...clearTime('A', key, '2026-11-27', 540), worldName: '루나' },
+      { ...clearTime('A', key, '2026-11-20', 600), worldName: '챌린저스' },
+      { ...clearTime('A', key, '2026-11-13', 620) }
+    ]
+    const expected = [{ id: 'A', name: 'A', worldName: '루나' }]
+    expect(buildClearTimeSeries(records, key).characters).toEqual(expected)
+    expect(buildClearTimeSeries([...records].reverse(), key).characters).toEqual(expected)
+  })
+
   it('인원·파티별로 나눠 그린다 (인원 오름차순, 파티는 뒤에, 기본은 기록 많은 범위)', () => {
     const key = '스우__하드'
     const scoped = [

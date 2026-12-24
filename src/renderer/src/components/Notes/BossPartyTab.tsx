@@ -92,6 +92,7 @@ import PartyDayPicker from './PartyDayPicker'
 import PaginationBar from './PaginationBar'
 import { NOTE_INPUT_CLASS } from './noteStyles'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
+import CharacterMetaLine from '../Common/CharacterMetaLine'
 
 const PAGE_SIZE = 10
 const UNASSIGNED_CHAR_OPTIONS = [{ id: UNASSIGNED_CHARACTER_ID, label: '캐릭터 미지정' }]
@@ -153,9 +154,6 @@ function PartyMemberCard({
   showWeightBadge?: boolean
   onChangeWeight?: (shareWeight: number | undefined) => void
 }): React.JSX.Element {
-  const subInfo = [member.className, member.level ? `Lv.${member.level}` : undefined]
-    .filter(Boolean)
-    .join(' · ')
   const [weightFocused, setWeightFocused] = useState(false)
   const [weightDraft, setWeightDraft] = useState(() => formatMemberWeightDraft(member.shareWeight))
 
@@ -258,38 +256,24 @@ function PartyMemberCard({
       >
         {member.name}
       </p>
-      {subInfo && (
-        <p
-          title={subInfo}
-          className="w-full truncate text-[11px] text-gray-500 tabular-nums dark:text-gray-400"
-        >
-          {subInfo}
+      {/* 카드가 좁아 레벨은 대시보드 캐릭터 카드처럼 다음 줄에 둔다 */}
+      <CharacterMetaLine
+        character={{ worldName: member.worldName, className: member.className }}
+        className="justify-center text-[11px] text-gray-500 dark:text-gray-400"
+      />
+      {member.level ? (
+        <p className="text-[11px] text-gray-500 tabular-nums dark:text-gray-400">
+          Lv.{member.level}
         </p>
-      )}
-      {/* 월드 · 길드 한 줄 (길드가 길면 길드 이름부터 말줄임) */}
-      {(member.worldName || guildName) && (
-        <span className="mt-0.5 inline-flex max-w-full min-w-0 items-center justify-center gap-0.5 text-[10px] text-gray-500 dark:text-gray-400">
-          {member.worldName && (
-            <>
-              <WorldIcon worldName={member.worldName} size={11} className="shrink-0" />
-              <span className="shrink-0">{member.worldName}</span>
-            </>
-          )}
-          {member.worldName && guildName && (
-            <span aria-hidden className="mx-0.5 shrink-0">
-              ·
-            </span>
-          )}
-          {guildName && (
-            <span
-              data-member-guild
-              title={`길드 ${guildName}`}
-              className="inline-flex min-w-0 items-center gap-0.5"
-            >
-              <GuildBannerIcon size={11} className="shrink-0" />
-              <span className="truncate">{guildName}</span>
-            </span>
-          )}
+      ) : null}
+      {guildName && (
+        <span
+          data-member-guild
+          title={`길드 ${guildName}`}
+          className="mt-0.5 inline-flex max-w-full min-w-0 items-center gap-0.5 text-[10px] text-gray-500 dark:text-gray-400"
+        >
+          <GuildBannerIcon size={11} className="shrink-0" />
+          <span className="truncate">{guildName}</span>
         </span>
       )}
       {onChangeWeight ? (
@@ -1282,12 +1266,6 @@ export default function BossPartyTab(): React.JSX.Element {
                       (m) => m.name.trim().toLowerCase() === saved.name.trim().toLowerCase()
                     )
                     const addDisabled = alreadyInParty || members.length >= maxPartySize
-                    const savedMeta = [
-                      saved.className,
-                      saved.level ? `Lv.${saved.level}` : undefined
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
                     return (
                       <div
                         key={saved.name}
@@ -1321,20 +1299,11 @@ export default function BossPartyTab(): React.JSX.Element {
                                 <Check size={12} className="shrink-0 text-emerald-500" />
                               )}
                             </div>
-                            {(saved.worldName || savedMeta) && (
-                              <div className="mt-0.5 flex items-center gap-1 text-[10px] text-gray-500 tabular-nums dark:text-gray-400">
-                                {saved.worldName && (
-                                  <WorldIcon
-                                    worldName={saved.worldName}
-                                    size={10}
-                                    className="shrink-0"
-                                  />
-                                )}
-                                {savedMeta && (
-                                  <span className="max-w-[130px] truncate">{savedMeta}</span>
-                                )}
-                              </div>
-                            )}
+                            <CharacterMetaLine
+                              character={saved}
+                              iconSize={10}
+                              className="mt-0.5 text-[10px] text-gray-500 dark:text-gray-400"
+                            />
                           </div>
                         </button>
                         <div className="ml-0.5 border-l border-gray-200 pl-1.5 dark:border-gray-700">

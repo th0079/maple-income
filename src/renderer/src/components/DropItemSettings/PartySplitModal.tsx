@@ -10,6 +10,7 @@ import { FilterTabs, IconButton, type FilterTabOption } from '../../design-syste
 import { hasCustomShareWeights } from '../../utils/bossParty'
 import { getPartySplitEntries } from '../../utils/partyDrops'
 import { AUCTION_FEE_RATES, calculatePartySplit, type AuctionFeeRate } from '../../utils/partySplit'
+import { formatBossPartyOption } from '../../utils/bossParty'
 
 const MIN_PARTY_SIZE = 2
 const MAX_PARTY_SIZE = 6
@@ -356,7 +357,7 @@ export default function PartySplitModal({ onClose }: { onClose: () => void }): R
                 <option value="">내 파티 불러오기</option>
                 {bossParties.map((party) => (
                   <option key={party.id} value={party.id}>
-                    {party.title} ({party.members.length}인)
+                    {formatBossPartyOption(party, party.members.length)}
                   </option>
                 ))}
               </select>

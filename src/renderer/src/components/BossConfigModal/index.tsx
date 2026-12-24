@@ -47,7 +47,6 @@ import { getEntryClearState, getNow } from '../../utils/resetTracker'
 import { CHARACTER_FACE_CLASS } from '../../utils/characterFace'
 import CharacterImage from '../Common/CharacterImage'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
-import WorldIcon from '../Common/WorldIcon'
 import ManualModeConfirmDialog from '../Common/ManualModeConfirmDialog'
 import { HeaderToolbar, HeaderToolButton } from '../Common/HeaderToolbar'
 import PresetView from './PresetView'
@@ -82,6 +81,7 @@ import {
   isDifficulty,
   type FilterTabOption
 } from '../../design-system'
+import CharacterMetaLine from '../Common/CharacterMetaLine'
 
 const TABS: FilterTabOption<ResetType>[] = [
   { label: '주간', value: 'weekly' },
@@ -89,9 +89,6 @@ const TABS: FilterTabOption<ResetType>[] = [
   { label: '월간', value: 'monthly' },
   { label: '시즌', value: 'seasonal' }
 ]
-
-/** 헤더 제목의 이름 | 레벨 | 직업 사이 구분선 */
-const HEADER_DIVIDER_CLASS = 'h-3.5 w-px shrink-0 bg-gray-300 dark:bg-gray-600'
 
 /** 보스 목록 정렬 단추: 누르면 다음 정렬로, 정렬마다 글자·아이콘 */
 const BOSS_SORT_NEXT: Record<BossListSort, BossListSort> = {
@@ -645,39 +642,25 @@ export default function BossConfigModal({
               </span>
             )}
             <div className="min-w-0">
-              <p
-                id="boss-config-kind"
-                className="text-[11px] leading-4 font-semibold text-slate-500 dark:text-slate-400"
-              >
-                보스 설정
-              </p>
-              <h3
-                id="boss-config-title"
-                className="flex min-w-0 items-center gap-2 text-[15px] leading-5 font-bold text-slate-900 dark:text-white"
-              >
-                <span className="truncate">{character.name}</span>
-                {liveCharacter.worldName && (
-                  <>
-                    <span aria-hidden className={HEADER_DIVIDER_CLASS} />
-                    <span className="flex shrink-0 items-center gap-1">
-                      <WorldIcon worldName={liveCharacter.worldName} size={14} />
-                      {liveCharacter.worldName}
-                    </span>
-                  </>
-                )}
-                {liveCharacter.level ? (
-                  <>
-                    <span aria-hidden className={HEADER_DIVIDER_CLASS} />
-                    <span className="shrink-0 tabular-nums">Lv.{liveCharacter.level}</span>
-                  </>
-                ) : null}
-                {liveCharacter.className && (
-                  <>
-                    <span aria-hidden className={HEADER_DIVIDER_CLASS} />
-                    <span className="min-w-0 truncate">{liveCharacter.className}</span>
-                  </>
-                )}
-              </h3>
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h3
+                  id="boss-config-title"
+                  className="truncate text-[15px] leading-5 font-bold text-slate-900 dark:text-white"
+                >
+                  {character.name}
+                </h3>
+                <span
+                  id="boss-config-kind"
+                  className="shrink-0 text-[11px] leading-4 font-semibold text-slate-500 dark:text-slate-400"
+                >
+                  보스 설정
+                </span>
+              </div>
+              <CharacterMetaLine
+                character={liveCharacter}
+                iconSize={13}
+                className="text-xs text-slate-500 dark:text-slate-400"
+              />
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">

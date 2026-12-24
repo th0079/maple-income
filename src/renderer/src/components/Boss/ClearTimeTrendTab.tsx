@@ -8,8 +8,10 @@ import {
   FilterTabs,
   cx
 } from '../../design-system'
+import { useCharacterStore } from '../../stores/characterStore'
 import { useNotesStore } from '../../stores/notesStore'
 import { formatClearTime, getBossSelectGroups } from '../../utils/bossClearTime'
+import { formatCharacterLabel } from '../../utils/characterMeta'
 import {
   buildClearTimeSeries,
   clearTimeBossOptions,
@@ -56,6 +58,7 @@ export default function ClearTimeTrendTab({
 }): React.JSX.Element {
   const records = useNotesStore((state) => state.data.bossClearTimes)
   const bossParties = useNotesStore((state) => state.data.bossParties)
+  const registeredCharacters = useCharacterStore((state) => state.characters)
   const options = useMemo(() => clearTimeBossOptions(records), [records])
   const countsByBossName = useMemo(() => clearTimeCountsByBossName(options), [options])
   const bossGroups = useMemo(() => getBossSelectGroups(), [])
@@ -84,6 +87,15 @@ export default function ClearTimeTrendTab({
       : formatPartySize(option.partySize)
   const selectedGroup = bossGroups.find((group) => group.bossName === selected?.bossName)
   const recordedKeys = useMemo(() => new Set(options.map((option) => option.bossKey)), [options])
+  /** 선 이름 `월드 │ 이름` — 기록에 월드가 없으면 캐릭터의 지금 월드 */
+  const characterLabel = (id: unknown): string => {
+    const character = series?.characters.find((item) => item.id === id)
+    if (!character) return String(id)
+    return formatCharacterLabel(
+      character.name,
+      character.worldName ?? registeredCharacters.find((item) => item.id === id)?.worldName
+    )
+  }
 
   if (!series || !selected) {
     return (
@@ -211,7 +223,7 @@ export default function ClearTimeTrendTab({
             <Tooltip
               formatter={(value, name) => [
                 typeof value === 'number' ? formatClearTime(value) : String(value),
-                series.characters.find((character) => character.id === name)?.name ?? name
+                characterLabel(name)
               ]}
               labelFormatter={(label) => String(label)}
               contentStyle={{
@@ -224,12 +236,7 @@ export default function ClearTimeTrendTab({
               labelStyle={{ color: '#d1d5db', marginBottom: 4 }}
             />
             {series.characters.length > 1 && (
-              <Legend
-                formatter={(value) =>
-                  series.characters.find((character) => character.id === value)?.name ?? value
-                }
-                wrapperStyle={{ fontSize: 12 }}
-              />
+              <Legend formatter={characterLabel} wrapperStyle={{ fontSize: 12 }} />
             )}
             {series.characters.map((character, index) => (
               <Line

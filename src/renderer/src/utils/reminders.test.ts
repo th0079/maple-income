@@ -172,7 +172,7 @@ describe('남은 보스', () => {
     expect(buildBossReminderMessage(remaining, WED_21)).toEqual({
       title: '주간 초기화 3시간 전',
       body: '보스 남은 캐릭터 4명 · 12마리',
-      detail: '히어로 5 · 보마 4 외 2명',
+      detail: '히어로 5마리 · 보마 4마리 외 2명',
       progress: { title: '이번 주 보스', value: 45 / 57, valueLabel: '45/57', status: '78%' }
     })
     expect(

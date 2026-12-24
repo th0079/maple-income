@@ -44,6 +44,7 @@ import { runOcrOnBlob } from '../../utils/ocr/recognizeWithPreprocess'
 import { useLatestRequest } from '../../hooks/useLatestRequest'
 import { parseBattleAnalysisOcr } from '../../utils/ocr/parseBattleAnalysis'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
+import { formatBossPartyOption } from '../../utils/bossParty'
 
 type ClearTimeView = 'summary' | 'all'
 
@@ -607,9 +608,7 @@ export default function BossClearTimeTab(): React.JSX.Element {
                 )}
                 {sortedParties.map((party) => (
                   <option key={party.id} value={party.id}>
-                    {party.title}
-                    {party.characterName ? ` (${party.characterName})` : ''}
-                    {party.members.length > 0 ? ` · ${party.members.length}인` : ''}
+                    {formatBossPartyOption(party, party.members.length)}
                   </option>
                 ))}
               </select>

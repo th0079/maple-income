@@ -63,6 +63,8 @@ import {
 import PageHeader from '../Common/PageHeader'
 import SharePreviewModal from '../Common/SharePreviewModal'
 import Collapsible from '../Common/Collapsible'
+import WorldIcon from '../Common/WorldIcon'
+import { formatCharacterLabel } from '../../utils/characterMeta'
 import { reportQuestAction } from '../../stores/progressStore'
 import { userErrorMessage } from '../../utils/ipcErrorMessage'
 
@@ -791,6 +793,34 @@ function IncomeBarChart({
 // ────────────────────────────────────────────
 // 메인 수익 페이지
 // ────────────────────────────────────────────
+/** 결정 카드의 캐릭터별 기여 한 줄 */
+interface CharacterContribution {
+  id: string
+  name: string
+  /** 가장 최근 기록의 월드 (모르면 캐릭터의 지금 월드를 쓴다) */
+  worldName?: string
+  amount: number
+}
+
+/** 캐릭터별 기여의 이름 `[월드 아이콘] 이름` — 월드명은 툴팁으로만 */
+function ContributionName({
+  name,
+  worldName
+}: {
+  name: string
+  worldName: string
+}): React.JSX.Element {
+  return (
+    <span
+      title={formatCharacterLabel(name, worldName)}
+      className="inline-flex max-w-[60%] min-w-0 items-center gap-1 text-[10px] font-medium text-income-700 dark:text-income-300"
+    >
+      {worldName && <WorldIcon worldName={worldName} size={11} />}
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
 export default function IncomePage(): React.JSX.Element {
   // 수익 현황을 열어 보면 일일 퀘스트 '수익 현황 확인'을 채운다 (하루에 한 번만 경험치)
   useEffect(() => reportQuestAction('income'), [])
@@ -1098,7 +1128,14 @@ export default function IncomePage(): React.JSX.Element {
   const historyCharacterIncomes = historyRecord?.characterIncomes as
     | WeeklyIncomeCharacterIncome[]
     | undefined
-  const weekCharCrystalList: { id: string; name: string; amount: number }[] = (() => {
+  /** 결산 기록에 남은 캐릭터의 월드 (예전 기록에는 없다) */
+  const recordedWorldOf = (
+    record: WeeklyIncomeRecord | undefined,
+    characterId: string
+  ): string | undefined =>
+    record?.bossIncomes?.find((item) => item.characterId === characterId && item.worldName)
+      ?.worldName
+  const weekCharCrystalList: CharacterContribution[] = (() => {
     if (swIsCurrent) {
       return characters
         .filter((c) => weekCharCrystalMap.has(c.id))
@@ -1107,7 +1144,7 @@ export default function IncomePage(): React.JSX.Element {
     }
     if (historyCharacterIncomes && historyCharacterIncomes.length > 0) {
       // 이름 기준 dedup 합산 (characterId 중복 및 이름 동일 캐릭터 방어)
-      const fallbackMap = new Map<string, { id: string; name: string; amount: number }>()
+      const fallbackMap = new Map<string, CharacterContribution>()
       for (const ci of historyCharacterIncomes) {
         if (ci.crystalIncome <= 0) continue
         const key = ci.characterName
@@ -1115,6 +1152,7 @@ export default function IncomePage(): React.JSX.Element {
         fallbackMap.set(key, {
           id: ci.characterId,
           name: ci.characterName,
+          worldName: recordedWorldOf(historyRecord, ci.characterId),
           amount: (prev?.amount ?? 0) + ci.crystalIncome
         })
       }
@@ -1140,14 +1178,14 @@ export default function IncomePage(): React.JSX.Element {
   )
   // 월간 캐릭터별 기여: live(현재 주 clearedAt) + history(리셋된 과거 주차) 캐릭터 ID 기준 합산
   // incomeHistory에 동일 weekKey 중복 저장 방지: weekKey 기준 dedup 후 처리
-  const monthCharCrystalList: { id: string; name: string; amount: number }[] = (() => {
-    const mergedMap = new Map<string, { name: string; amount: number }>()
+  const monthCharCrystalList: CharacterContribution[] = (() => {
+    const mergedMap = new Map<string, Omit<CharacterContribution, 'id'>>()
     // 1) live: 현재 월인 경우에만 현재 주차의 clearedAt 기반 반영
     if (summaryMonth === currentMonthKey) {
       for (const [id, amount] of monthCharCrystalMap.entries()) {
         const char = characters.find((c) => c.id === id)
         if (!char) continue
-        mergedMap.set(id, { name: char.name, amount })
+        mergedMap.set(id, { name: char.name, worldName: char.worldName ?? undefined, amount })
       }
     }
     // 2) history: 해당 월의 과거 주차들 — weekKey 기준 dedup 후 characterIncomes 합산
@@ -1167,6 +1205,7 @@ export default function IncomePage(): React.JSX.Element {
           const prev = mergedMap.get(bossIncome.characterId)
           mergedMap.set(bossIncome.characterId, {
             name: bossIncome.characterName,
+            worldName: prev?.worldName ?? bossIncome.worldName,
             amount: (prev?.amount ?? 0) + bossIncome.income
           })
         }
@@ -1182,18 +1221,19 @@ export default function IncomePage(): React.JSX.Element {
         const prev = mergedMap.get(ci.characterId)
         mergedMap.set(ci.characterId, {
           name: ci.characterName,
+          worldName: prev?.worldName,
           amount: (prev?.amount ?? 0) + ci.crystalIncome
         })
       }
     }
     // 최종 dedup: 이름 기준으로 한번 더 합산 (characterId가 달라도 같은 캐릭터일 경우 방어)
-    const nameDeduped = new Map<string, { id: string; name: string; amount: number }>()
-    for (const [id, { name, amount }] of mergedMap.entries()) {
+    const nameDeduped = new Map<string, CharacterContribution>()
+    for (const [id, { name, worldName, amount }] of mergedMap.entries()) {
       const prev = nameDeduped.get(name)
       if (prev) {
-        nameDeduped.set(name, { id: prev.id, name, amount: prev.amount + amount })
+        nameDeduped.set(name, { ...prev, amount: prev.amount + amount })
       } else {
-        nameDeduped.set(name, { id, name, amount })
+        nameDeduped.set(name, { id, name, worldName, amount })
       }
     }
     return Array.from(nameDeduped.values())
@@ -1858,9 +1898,10 @@ export default function IncomePage(): React.JSX.Element {
                       return (
                         <div key={c.id}>
                           <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[10px] font-medium text-income-700 dark:text-income-300 truncate max-w-[60%]">
-                              {c.name}
-                            </span>
+                            <ContributionName
+                              name={c.name}
+                              worldName={resolve(c.id, c.worldName)}
+                            />
                             <span className="text-[10px] text-income-500 dark:text-income-400 font-semibold shrink-0">
                               {formatMeso(c.amount)} <span className="opacity-60">({pct}%)</span>
                             </span>
@@ -2419,9 +2460,10 @@ export default function IncomePage(): React.JSX.Element {
                       return (
                         <div key={c.id}>
                           <div className="flex items-center justify-between mb-0.5">
-                            <span className="text-[10px] font-medium text-income-700 dark:text-income-300 truncate max-w-[60%]">
-                              {c.name}
-                            </span>
+                            <ContributionName
+                              name={c.name}
+                              worldName={resolve(c.id, c.worldName)}
+                            />
                             <span className="text-[10px] text-income-500 dark:text-income-400 font-semibold shrink-0">
                               {formatMeso(c.amount)} <span className="opacity-60">({pct}%)</span>
                             </span>

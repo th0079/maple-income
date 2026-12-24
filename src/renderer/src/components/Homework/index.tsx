@@ -46,6 +46,7 @@ import {
 import NexonAttribution from '../Common/NexonAttribution'
 import ApiKeyNotice from '../Common/ApiKeyNotice'
 import { formatSavedAt } from '../../utils/savedAtText'
+import CharacterMetaLine from '../Common/CharacterMetaLine'
 
 type ViewMode = 'registered' | 'all'
 
@@ -95,12 +96,6 @@ function CharacterAvatar({ avatarUrl }: { avatarUrl: string | null }): React.JSX
       )}
     </div>
   )
-}
-
-function characterSubtitle(character: Character): string {
-  return [character.level ? `Lv.${character.level}` : '', character.className ?? '']
-    .filter(Boolean)
-    .join(' · ')
 }
 
 /** 숙제 한 칸: 상태를 바탕색 타일로 (완료 초록·진행 중 노랑·미완료 회색, 등록하지 않은 숙제는 빈 칸) */
@@ -567,9 +562,10 @@ function HomeworkTable({
                           <div className="truncate text-sm leading-tight font-semibold text-slate-800 dark:text-slate-100">
                             {character.name}
                           </div>
-                          <div className="truncate text-xs text-gray-400 dark:text-gray-500">
-                            {characterSubtitle(character)}
-                          </div>
+                          <CharacterMetaLine
+                            character={character}
+                            className="text-xs text-gray-400 dark:text-gray-500"
+                          />
                         </div>
                         {count.total > 0 && (
                           <span
@@ -631,10 +627,11 @@ function MissingCharacters({
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-slate-700 dark:text-slate-200">
                 {character.name}
-                <span className="ml-1.5 text-[11px] font-normal text-gray-400 dark:text-gray-500">
-                  {characterSubtitle(character)}
-                </span>
               </div>
+              <CharacterMetaLine
+                character={character}
+                className="text-[11px] text-gray-400 dark:text-gray-500"
+              />
               <div className="text-[11px] text-gray-500 dark:text-gray-400">{message}</div>
             </div>
           </li>

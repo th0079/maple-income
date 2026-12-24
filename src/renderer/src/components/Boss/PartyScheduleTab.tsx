@@ -7,6 +7,7 @@ import { getNow } from '../../utils/resetTracker'
 import { buildWeeklyPartySchedule, kstPartyDay } from '../../utils/bossPage'
 import { getPartyBosses } from '../../utils/bossParty'
 import { getBossImageUrl } from '../../registries/boss'
+import CharacterMetaLine from '../Common/CharacterMetaLine'
 
 const TICK_MS = 60_000
 
@@ -26,12 +27,19 @@ function PartyCharacter({
 }): React.JSX.Element | null {
   const name = liveCharacter?.name ?? party.characterName
   if (!name) return null
+  // 요일 칸이 좁아 월드를 이름 아래 줄에 둔다
   return (
     <span
       data-party-character
-      className="max-w-full truncate rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] font-semibold text-gray-700 dark:bg-gray-700/60 dark:text-gray-200"
+      className="flex max-w-full min-w-0 flex-col rounded-md bg-gray-100 px-1.5 py-0.5 dark:bg-gray-700/60"
     >
-      {name}
+      <span className="truncate text-[11px] font-semibold text-gray-700 dark:text-gray-200">
+        {name}
+      </span>
+      <CharacterMetaLine
+        character={{ worldName: liveCharacter?.worldName ?? party.worldName }}
+        className="text-[10px] text-gray-500 dark:text-gray-400"
+      />
     </span>
   )
 }

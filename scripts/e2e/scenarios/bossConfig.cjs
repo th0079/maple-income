@@ -50,9 +50,7 @@ module.exports = async function bossConfig(h) {
     await h.waitFor('open boss config', openConfig, 5000).catch(() => false)
   )
   await h.waitFor('boss config modal', () =>
-    h.evaluate(
-      `[...document.querySelectorAll('h3')].some((el) => el.textContent.includes('보스 설정'))`
-    )
+    h.evaluate(`document.querySelector('#boss-config-title') !== null`)
   )
   await h.sleep(300)
 
@@ -66,7 +64,7 @@ module.exports = async function bossConfig(h) {
       }
       return sum
     }
-    const modal = [...document.querySelectorAll('h3')].find((el) => el.textContent.includes('보스 설정')).closest('.shadow-2xl')
+    const modal = document.querySelector('#boss-config-title').closest('.shadow-2xl')
     return [...modal.querySelectorAll('ul > li')].map((li) => {
       const prices = [...li.querySelectorAll('button[aria-pressed]')].map((b) => parse(b.lastElementChild?.textContent))
       return {

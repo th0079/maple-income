@@ -14,6 +14,7 @@ import { formatMeso } from '../../utils/incomeCalculator'
 import { formatMesoInput, parseMesoInput } from '../../utils/koreanNumber'
 import FormDialog, { FORM_FIELD_CLASS, FormField } from '../Common/FormDialog'
 import KoreanAmountHint from '../Common/KoreanAmountHint'
+import { formatCharacterLabel } from '../../utils/characterMeta'
 
 /** 숫자만 남긴다 (음수 기호·소수점 입력 막기) */
 function digitsOnly(value: string): string {
@@ -123,7 +124,7 @@ export default function PotionSessionEditModal({
             )}
             {characters.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {formatCharacterLabel(c.name, c.worldName)}
               </option>
             ))}
           </select>

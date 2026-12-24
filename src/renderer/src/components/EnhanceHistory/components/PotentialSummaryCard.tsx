@@ -5,6 +5,8 @@ import { formatMeso as formatKoreanMeso, formatMesoFull } from '../../../utils/i
 import { gradeColor } from '../lib/format'
 import { getCubeImageUrl, getLocalItemImageUrl } from '../lib/itemImages'
 import { ItemIconImage } from './common'
+import { formatCharacterLabel } from '../../../utils/characterMeta'
+import CharacterWorldTag from '../../Common/CharacterWorldTag'
 
 function GradeText({ grade }: { grade: string | null }): React.JSX.Element {
   return (
@@ -50,6 +52,7 @@ function GradeChangeRow({
 /** 잠재능력·소울 잠재능력·큐브 탭의 아이템별 카드 */
 export default function PotentialSummaryCard({
   item,
+  worldName,
   metadata,
   countLabel,
   mainLabel,
@@ -57,6 +60,8 @@ export default function PotentialSummaryCard({
   onSelect
 }: {
   item: PotentialSummaryItem
+  /** 캐릭터의 월드 (모르면 이름만) */
+  worldName?: string
   metadata?: ItemMetadata
   /** 재설정 또는 사용 */
   countLabel: string
@@ -74,7 +79,7 @@ export default function PotentialSummaryCard({
     <button
       type="button"
       onClick={onSelect}
-      title={`${item.itemName} · ${item.characterName}`}
+      title={`${item.itemName}\n${formatCharacterLabel(item.characterName, worldName)}`}
       className="flex h-full w-full cursor-pointer flex-col rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-700 dark:bg-[#2a2d35] dark:hover:border-blue-500/60"
       data-potential-summary-card
     >
@@ -90,8 +95,8 @@ export default function PotentialSummaryCard({
       <p className="mt-3 truncate px-1 text-base font-bold text-slate-900 dark:text-white">
         {item.itemName}
       </p>
-      <p className="truncate px-1 text-xs text-slate-500 dark:text-slate-400">
-        {item.characterName}
+      <p className="mt-0.5 flex min-w-0 justify-center px-1">
+        <CharacterWorldTag name={item.characterName} worldName={worldName} />
       </p>
 
       <div className="mt-3 space-y-2">

@@ -6,6 +6,7 @@ import type {
   Character,
   ZeroLook
 } from '@shared/types'
+import { formatCharacterLabel } from './characterMeta'
 
 export const PARTY_MEMBER_REFRESH_DUE_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -319,4 +320,15 @@ export function sortBossParties(parties: BossPartyMemo[]): BossPartyMemo[] {
 
     return b.createdAt.localeCompare(a.createdAt)
   })
+}
+
+/** 보스 파티 고르기 목록의 글자 `파티 이름 (월드 │ 캐릭터) · N인` — 괄호는 늘 내 캐릭터, 인원은 맨 뒤 (모르면 뺀다) */
+export function formatBossPartyOption(
+  party: Pick<BossPartyMemo, 'title' | 'characterName' | 'worldName'>,
+  memberCount: number | null
+): string {
+  const character = party.characterName
+    ? ` (${formatCharacterLabel(party.characterName, party.worldName)})`
+    : ''
+  return `${party.title}${character}${memberCount ? ` · ${memberCount}인` : ''}`
 }

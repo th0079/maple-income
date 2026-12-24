@@ -1,5 +1,6 @@
 import React from 'react'
 import { cx } from '../../design-system'
+import { formatCharacterLabel } from '../../utils/characterMeta'
 import WorldIcon from './WorldIcon'
 
 /**
@@ -23,7 +24,7 @@ export default function CharacterWorldTag({
         'inline-flex max-w-full min-w-0 shrink-0 items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-1.5 py-px align-middle text-[10.5px] leading-tight dark:border-gray-700 dark:bg-gray-800/70',
         className
       )}
-      title={worldName ? `${worldName} · ${name}` : name}
+      title={formatCharacterLabel(name, worldName)}
     >
       {worldName && (
         <>
