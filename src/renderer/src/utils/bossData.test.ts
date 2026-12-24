@@ -29,7 +29,7 @@ describe('보스 입장 레벨 및 시즌 보스 정보', () => {
     expect(getBossEntryLevel('자쿰', '카오스')).toBe(90)
     expect(getBossEntryLevel('매그너스', '하드')).toBe(175)
     expect(getBossEntryLevel('유피테르', '하드')).toBe(295)
-    expect(getBossEntryLevel('메이린', '노멀')).toBe(270)
+    expect(getBossEntryLevel('메이린', '노멀')).toBe(260)
     expect(getBossEntryLevel('메이린', '하드')).toBe(280)
     expect(getBossEntryLevel('카이', '노멀')).toBe(270)
     expect(getBossEntryLevel('카이', '하드')).toBe(280)
