@@ -11,9 +11,12 @@ import type {
 import { BOSS_MAP, bossKey } from '@shared/bossRegistry'
 import {
   ALL_WORLDS,
+  collectScopedWeekClears,
   createWorldResolver,
   listCharacterMapleIds,
+  latestWorldByCharacter,
   listCharacterWorlds,
+  listPastWorlds,
   toMapleIdScope,
   scopeCharacters,
   scopeIncomeHistory,
@@ -398,5 +401,126 @@ describe('메이플 ID별 보기', () => {
     expect([main.world, side.world]).toEqual([MAIN, SIDE])
     expect(main.crystal).toBe(price(KARING_HARD) + price(LIMBO_HARD))
     expect(side.crystal).toBe(price(KARING_HARD))
+  })
+})
+
+describe('리프한 주와 지난 월드', () => {
+  const BEFORE_LEAP = '2026-10-16T03:00:00.000Z'
+  const LEAP_AT = '2026-10-17T03:00:00.000Z'
+  const AFTER_LEAP = '2026-10-17T06:00:00.000Z'
+  const bossEntry = (key: string, clearedAt: string): CharacterBossEntry => ({
+    bossKey: key,
+    partySize: 1,
+    isCleared: true,
+    clearedAt,
+    clearState: 'cleared'
+  })
+  const LEAPED: Character = {
+    ...character('leaped', '엘리시움', [
+      bossEntry(KARING_HARD, BEFORE_LEAP),
+      bossEntry(LIMBO_HARD, AFTER_LEAP)
+    ]),
+    previousWorlds: [{ worldName: '챌린저스', until: LEAP_AT }]
+  }
+
+  it('지금 캐릭터가 없고 기록에만 남은 월드를 모은다', () => {
+    const history = [
+      { bossIncomes: [{ worldName: '챌린저스2' }], dropItems: [{ worldName: '루나' }] }
+    ] as unknown as WeeklyIncomeRecord[]
+    expect(
+      listPastWorlds(
+        [LEAPED, character('sub', '스카니아')],
+        [[{ worldName: '스카니아' }, {}, { worldName: '크로아' }], [{ worldName: '크로아' }]],
+        history
+      )
+    ).toEqual(['챌린저스', '크로아', '챌린저스2', '루나'])
+    expect(listPastWorlds(CHARACTERS, [[{ worldName: '오로라' }]], [])).toEqual([])
+  })
+
+  it('이번 주 소계는 리프 전 처치를 지난 월드로 센다', () => {
+    const incomes = summarizeWeekIncomeByWorld({
+      worlds: ['엘리시움', '챌린저스'],
+      characters: [LEAPED],
+      records: [],
+      items: [],
+      ledgerEntries: [],
+      bossMap: BOSS_MAP
+    })
+    expect(incomes.map((income) => income.crystal)).toEqual([price(LIMBO_HARD), price(KARING_HARD)])
+  })
+
+  it('결산의 주간 12개 한도는 두 월드를 합쳐 적용한 뒤 나눈다', () => {
+    const top13 = [...BOSS_MAP.entries()]
+      .filter(([, template]) => template.resetType === 'weekly')
+      .sort(([, a], [, b]) => b.price - a.price)
+      .slice(0, 13)
+      .map(([key]) => key)
+    const sum = (keys: string[]): number => keys.reduce((total, key) => total + price(key), 0)
+    const record: WeeklyIncomeRecord = {
+      id: PAST_WEEK,
+      weekKey: PAST_WEEK,
+      weekEnd: IN_PAST_WEEK,
+      crystalIncome: sum(top13.slice(0, 12)),
+      dropIncome: 0,
+      characterIncomes: [],
+      bossIncomes: top13.map((key, index) => clear('leaped', key, index < 6 ? '챌린저스' : '루나'))
+    }
+    const scoped = scopeWeeklyRecord(record, '루나', createWorldResolver([]), [])
+    expect(scoped.bossIncomes).toHaveLength(7)
+    expect(scoped.crystalIncome).toBe(sum(top13.slice(6, 12)))
+  })
+
+  it('다른 월드 캐릭터가 이미 받은 시즌 보스 보상은 월드 보기에서도 0이다 (명의당 주 1회)', () => {
+    const key = bossKey('힐데', '하드')
+    const seasonal = (id: string, worldName: string): Character =>
+      character(id, worldName, [bossEntry(key, BEFORE_LEAP)])
+    const bossMap = new Map(BOSS_MAP)
+    bossMap.set(key, { ...BOSS_MAP.get(key)!, price: 100 })
+    const characters = [seasonal('a', '루나'), seasonal('b', '스카니아')]
+    const incomeOf = (world: string): number[] =>
+      collectScopedWeekClears(characters, world, bossMap, THIS_WEEK).map((item) => item.income)
+    expect(incomeOf(ALL_WORLDS)).toEqual([100, 0])
+    expect(incomeOf('루나')).toEqual([100])
+    expect(incomeOf('스카니아')).toEqual([0])
+  })
+
+  it('한 캐릭터가 두 월드에서 잡은 결산은 월드마다 그 몫만 남긴다', () => {
+    const bossIncomes = [
+      { ...clear('leaped', KARING_HARD, '챌린저스'), clearedAt: '2026-10-09T03:00:00.000Z' },
+      clear('leaped', LIMBO_HARD, '엘리시움')
+    ]
+    const total = price(KARING_HARD) + price(LIMBO_HARD)
+    const record: WeeklyIncomeRecord = {
+      id: PAST_WEEK,
+      weekKey: PAST_WEEK,
+      weekEnd: IN_PAST_WEEK,
+      crystalIncome: total,
+      weeklyBossIncome: total,
+      monthlyBossIncome: 0,
+      dropIncome: 0,
+      ledgerNet: 0,
+      characterIncomes: [
+        {
+          characterId: 'leaped',
+          characterName: 'leaped',
+          crystalIncome: total,
+          weeklyBossIncome: total
+        }
+      ],
+      bossIncomes
+    }
+    const scopedResolve = createWorldResolver([LEAPED])
+    for (const [world, key] of [
+      ['챌린저스', KARING_HARD],
+      ['엘리시움', LIMBO_HARD]
+    ]) {
+      const scoped = scopeWeeklyRecord(record, world, scopedResolve, [])
+      expect(scoped.crystalIncome).toBe(price(key))
+      expect(scoped.bossIncomes?.map((income) => income.bossKey)).toEqual([key])
+      expect(scoped.characterIncomes).toMatchObject([
+        { characterId: 'leaped', crystalIncome: price(key), weeklyBossIncome: price(key) }
+      ])
+    }
+    expect(latestWorldByCharacter(bossIncomes)).toEqual(new Map([['leaped', '엘리시움']]))
   })
 })

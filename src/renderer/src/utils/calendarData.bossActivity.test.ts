@@ -112,4 +112,31 @@ describe('달력 이번 주 보스 활동', () => {
       )
     ).toBe(true)
   })
+
+  it('리프한 주에는 처치마다 잡은 월드를 적고, 월드 보기는 그 월드에서 잡은 처치만 담는다', () => {
+    const leaped: Character = {
+      ...character(),
+      worldName: '루나',
+      previousWorlds: [{ worldName: '챌린저스', until: '2026-10-03T03:00:00.000Z' }]
+    }
+    const worldsOf = (world?: string): (string | null | undefined)[] =>
+      buildCalendarActivity({
+        year: 2026,
+        month: 10,
+        // 지난 월드를 고르면 그 월드에 캐릭터가 없다
+        characters: world === '챌린저스' ? [] : [leaped],
+        lookupCharacters: [leaped],
+        ...(world && { includeShare: (_id: string, name: string) => name === world }),
+        incomeHistory: [],
+        dropRecords: [],
+        dropItems: [],
+        ledgerEntries: [],
+        bossMap: BOSS_MAP
+      }).allActivities.map((activity) =>
+        activity.type === 'boss' ? activity.characterWorldName : null
+      )
+    expect(worldsOf().sort()).toEqual(['루나', '챌린저스', '챌린저스'])
+    expect(worldsOf('챌린저스')).toEqual(['챌린저스', '챌린저스'])
+    expect(worldsOf('루나')).toEqual(['루나'])
+  })
 })

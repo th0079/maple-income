@@ -916,9 +916,13 @@ export default function Homework(): React.JSX.Element {
       {!hasApiKey ? (
         <ApiKeyNotice />
       ) : characters.length === 0 ? (
-        <Callout tone="info" title="캐릭터가 없습니다">
-          대시보드에서 캐릭터를 추가하면 컨텐츠를 볼 수 있습니다.
-        </Callout>
+        allCharacters.length > 0 ? (
+          <Callout tone="info">이 월드에 캐릭터가 없습니다</Callout>
+        ) : (
+          <Callout tone="info" title="캐릭터가 없습니다">
+            대시보드에서 캐릭터를 추가하면 컨텐츠를 볼 수 있습니다.
+          </Callout>
+        )
       ) : (
         <>
           <SharedHomeworkSection groups={view.shared} viewMode={viewMode} />

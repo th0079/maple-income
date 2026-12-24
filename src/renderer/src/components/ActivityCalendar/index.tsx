@@ -41,7 +41,7 @@ export default function ActivityCalendar(): React.JSX.Element {
   useEffect(() => reportQuestAction('calendar'), [])
   const bossMap = useBossMap()
   // 월드 보기: 고른 월드의 캐릭터·기록만 달력에 넣는다 (이름·아바타는 모든 캐릭터에서 찾는다)
-  const { world, resolve } = useWorldScope()
+  const { world, resolve, includeShare } = useWorldScope()
   const allCharacters = useCharacterStore((state) => state.characters)
   // 결산 기록도 드롭 스토어에서 읽는다 — 주간 초기화·다시 불러오기 때 함께 갱신된다
   const {
@@ -110,6 +110,7 @@ export default function ActivityCalendar(): React.JSX.Element {
       month: currentMonth,
       characters,
       lookupCharacters: allCharacters,
+      includeShare,
       incomeHistory,
       dropRecords,
       dropItems,
@@ -124,6 +125,7 @@ export default function ActivityCalendar(): React.JSX.Element {
     currentMonth,
     characters,
     allCharacters,
+    includeShare,
     incomeHistory,
     dropRecords,
     dropItems,

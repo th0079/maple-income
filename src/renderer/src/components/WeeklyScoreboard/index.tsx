@@ -19,7 +19,7 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { WeeklyIncomeRecord } from '@shared/types'
-import { collectWeekClears, getWeekClearedAts } from '@shared/crystalIncome'
+import { getWeekClearedAts } from '@shared/crystalIncome'
 import { formatMeso, formatMesoFull } from '../../utils/incomeCalculator'
 import { useCharacterStore } from '../../stores/characterStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -34,7 +34,8 @@ import { getCurrentWeekKey } from '../../utils/resetTracker'
 import { useBossMap } from '../../hooks/useBossMap'
 import { useWorldScope } from '../../hooks/useWorldScope'
 import {
-  scopeCharacters,
+  collectScopedWeekClears,
+  latestWorldByCharacter,
   scopeIncomeHistory,
   scopeRecords,
   scopeWeeklyRecord
@@ -53,6 +54,11 @@ import {
 
 interface WeeklyScoreboardProps {
   record: WeeklyIncomeRecord
+  /**
+   * 이미 지금 보는 월드 몫으로 줄인 기록 (수익 현황에서 열 때). 다시 줄이면 다른 월드 처치가 빠진 채
+   * 판매 한도를 다시 적용해 금액이 커진다
+   */
+  isScoped?: boolean
   onClose: () => void
   onNavigateIncome?: () => void
 }
@@ -80,13 +86,14 @@ type SectionKey = 'crystal' | 'drop' | 'ledger'
 
 export default function WeeklyScoreboard({
   record: recordProp,
+  isScoped = false,
   onClose,
   onNavigateIncome
 }: WeeklyScoreboardProps): React.JSX.Element {
   // 결산을 열어 보면 주간 퀘스트 '주간 결산 확인'을 채운다 (한 주에 한 번만 경험치)
   useEffect(() => reportQuestAction('settlement'), [])
-  // 월드 보기: 결산 기록과 캐릭터·기록을 고른 월드 몫으로 줄인다. 수익 현황에서 이미 줄인 기록을
-  // 한 번 더 줄여도 같고, 주간 초기화 직후 팝업처럼 모든 월드 기록을 받아도 같은 월드로 맞춘다
+  // 월드 보기: 결산 기록과 캐릭터·기록을 고른 월드 몫으로 줄인다. 수익 현황은 이미 줄인 기록을 주고(isScoped),
+  // 주간 초기화 직후 팝업은 모든 월드 기록을 주므로 여기서 줄인다
   const { world, resolve } = useWorldScope()
   const allCharacters = useCharacterStore((state) => state.characters)
   const {
@@ -97,7 +104,6 @@ export default function WeeklyScoreboard({
     useShallow((state) => ({ items: state.items, records: state.records, history: state.history }))
   )
   const allLedgerEntries = useLedgerStore((state) => state.entries)
-  const characters = useMemo(() => scopeCharacters(allCharacters, world), [allCharacters, world])
   const dropRecords = useMemo(
     () => scopeRecords(allDropRecords, world, resolve),
     [allDropRecords, world, resolve]
@@ -111,8 +117,8 @@ export default function WeeklyScoreboard({
     [allIncomeHistory, world, resolve, ledgerEntries]
   )
   const record = useMemo(
-    () => scopeWeeklyRecord(recordProp, world, resolve, ledgerEntries),
-    [recordProp, world, resolve, ledgerEntries]
+    () => (isScoped ? recordProp : scopeWeeklyRecord(recordProp, world, resolve, ledgerEntries)),
+    [isScoped, recordProp, world, resolve, ledgerEntries]
   )
   // 시즌 보스 가격을 반영한 보스 맵
   const bossMap = useBossMap()
@@ -165,15 +171,13 @@ export default function WeeklyScoreboard({
       return record.bossIncomes
     }
     // 처치 목록이 없는 옛 결산은 현재 캐릭터 기록에서 같은 공용 규칙으로 다시 뽑는다
-    return collectWeekClears(characters, bossMap, record.weekKey)
-  }, [record.bossIncomes, record.weekKey, characters, bossMap])
+    return collectScopedWeekClears(allCharacters, world, bossMap, record.weekKey)
+  }, [record.bossIncomes, record.weekKey, allCharacters, world, bossMap])
 
   // 결산한 주의 캐릭터 월드: 처치 기록에 남은 그때 월드, 없으면(예전 결산) 캐릭터의 지금 월드
+  const recordedWorlds = latestWorldByCharacter(effectiveBossIncomes)
   const characterWorldOf = (characterId: string): string =>
-    resolve(
-      characterId,
-      effectiveBossIncomes.find((bossIncome) => bossIncome.characterId === characterId)?.worldName
-    )
+    resolve(characterId, recordedWorlds.get(characterId))
 
   const effectiveCharacterIncomes = useMemo(() => {
     if (record.characterIncomes && record.characterIncomes.length > 0) {

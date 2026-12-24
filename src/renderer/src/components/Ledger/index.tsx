@@ -290,10 +290,12 @@ export default function Ledger(): React.JSX.Element {
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false)
   const [newDate, setNewDate] = useState(() => toDateInputValue(new Date().toISOString()))
   const [newCharacterId, setNewCharacterId] = useState('')
+  // 지난 월드를 보는 중이면 그 월드에 캐릭터가 없으므로 모든 캐릭터 중에서 고른다
+  const formCharacters = characters.length > 0 ? characters : allCharacters
   // 고른 캐릭터가 없으면(처음·지운 캐릭터) 대표 캐릭터(목록 맨 위)로 기록한다
-  const selectedCharacterId = characters.some((character) => character.id === newCharacterId)
+  const selectedCharacterId = formCharacters.some((character) => character.id === newCharacterId)
     ? newCharacterId
-    : (characters[0]?.id ?? '')
+    : (formCharacters[0]?.id ?? '')
   const [filterType, setFilterType] = useState<'income' | 'expense' | null>(null)
   const [filterCategory, setFilterCategory] = useState<LedgerCategory | null>(null)
   /** 캐릭터별 보기 (ALL_CHARACTERS_ID = 전체, UNASSIGNED_CHARACTER_ID = 캐릭터 미지정) */
@@ -1405,7 +1407,7 @@ export default function Ledger(): React.JSX.Element {
             <div className="flex min-w-0 flex-col gap-1">
               <span className="text-xs text-gray-500 dark:text-gray-400">캐릭터</span>
               <CharacterSelect
-                characters={characters}
+                characters={formCharacters}
                 selectedId={selectedCharacterId}
                 onChange={setNewCharacterId}
                 size="sm"
@@ -1831,21 +1833,21 @@ export default function Ledger(): React.JSX.Element {
       )}
       {presetModalOpen && (
         <LedgerPresetModal
-          characters={characters}
+          characters={formCharacters}
           defaultCharacterId={selectedCharacterId}
           onClose={() => setPresetModalOpen(false)}
         />
       )}
       {itemPurchaseOpen && (
         <ItemPurchaseModal
-          characters={characters}
+          characters={formCharacters}
           defaultCharacterId={selectedCharacterId}
           onClose={() => setItemPurchaseOpen(false)}
         />
       )}
       {symbolUpgradeOpen && (
         <SymbolUpgradeModal
-          characters={characters}
+          characters={formCharacters}
           defaultCharacterId={selectedCharacterId}
           onClose={() => setSymbolUpgradeOpen(false)}
         />
@@ -1916,10 +1918,10 @@ export default function Ledger(): React.JSX.Element {
           onRun: () => void registerLedgerOcrRows(),
           target: (
             <>
-              {characters.length > 0 && (
+              {formCharacters.length > 0 && (
                 <div role="group" aria-label="추가할 캐릭터" data-ocr-bulk-character>
                   <CharacterSelect
-                    characters={characters}
+                    characters={formCharacters}
                     selectedId={selectedCharacterId}
                     onChange={setNewCharacterId}
                     size="sm"
