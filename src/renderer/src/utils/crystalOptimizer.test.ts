@@ -7,7 +7,8 @@ import {
   calcExpectedIncomeByCharacter,
   crystalLimitGroupDisplayName,
   crystalLimitGroupLabel,
-  representativeMember
+  representativeMember,
+  sumExpectedIncome
 } from './crystalOptimizer'
 
 // 2026-10-01(목) 주차: 10/1 00:00 ~ 10/8 00:00 KST
@@ -621,5 +622,73 @@ describe('시즌 보스 예상 수익', () => {
       priceOf(NORMAL)
     ])
     expect(expectedWeekly(characters, new Date('2027-03-17T15:00:00.000Z'))).toEqual([0, 0, 0])
+  })
+})
+
+describe('리프한 주의 실현·예상 수익', () => {
+  const NOW_AFTER = new Date('2026-11-23T03:00:00.000Z')
+  const LEAP_AT = '2026-11-21T03:00:00.000Z'
+  const weekly = [...BOSS_MAP.entries()]
+    .filter(([, template]) => template.resetType === 'weekly')
+    .slice(0, 3)
+    .map(([key]) => key)
+  const priceOf = (key: string): number => BOSS_MAP.get(key)!.price
+  const entry = (key: string, clearedAt: string | null): Character['bosses'][number] => ({
+    bossKey: key,
+    partySize: 1,
+    isCleared: clearedAt !== null,
+    clearedAt,
+    clearState: clearedAt ? 'cleared' : 'pending'
+  })
+  const leaped: Character = {
+    id: 'x',
+    name: 'x',
+    ocid: 'new',
+    worldName: '루나',
+    className: null,
+    level: 280,
+    avatarUrl: null,
+    guildName: null,
+    mapleIdGroup: 'm:a',
+    previousWorlds: [{ worldName: '챌린저스', until: LEAP_AT }],
+    bosses: [
+      entry(weekly[0], '2026-11-20T12:00:00.000Z'),
+      entry(weekly[1], '2026-11-22T12:00:00.000Z'),
+      entry(weekly[2], null)
+    ]
+  }
+  const inWorld = (world: string) => (_id: string, worldName: string) => worldName === world
+
+  it('결정 제한은 떠난 월드 묶음을 따로 보여 준다', () => {
+    const { crystalLimitGroups } = calcAccountIncome([leaped], BOSS_MAP, NOW_AFTER)
+    expect(
+      crystalLimitGroups.map((group) => [
+        group.key,
+        group.worldNames,
+        group.crystalCount,
+        group.members.map((member) => member.crystalCount)
+      ])
+    ).toEqual([
+      ['maple:m:a', ['루나'], 1, [1]],
+      ['maple:m:a|world:챌린저스', ['챌린저스'], 1, [1]]
+    ])
+  })
+
+  it('월드 보기는 그 월드에서 잡은 몫만, 남은 보스의 예상 수익은 지금 월드로 센다', () => {
+    const realized = (world: string, characters: Character[]): number =>
+      calcAccountIncome(characters, BOSS_MAP, NOW_AFTER, [leaped], inWorld(world))
+        .totalOptimalIncome
+    expect(realized('챌린저스', [])).toBe(priceOf(weekly[0]))
+    expect(
+      calcAccountIncome([], BOSS_MAP, NOW_AFTER, [leaped], inWorld('챌린저스')).characters
+    ).toMatchObject([{ characterId: 'x', totalIncome: priceOf(weekly[0]) }])
+    expect(realized('루나', [leaped])).toBe(priceOf(weekly[1]))
+
+    const expected = (world: string, characters: Character[]): number =>
+      sumExpectedIncome(
+        calcExpectedIncomeByCharacter(characters, BOSS_MAP, NOW_AFTER, [leaped], inWorld(world))
+      ).totalIncome
+    expect(expected('챌린저스', [])).toBe(priceOf(weekly[0]))
+    expect(expected('루나', [leaped])).toBe(priceOf(weekly[1]) + priceOf(weekly[2]))
   })
 })

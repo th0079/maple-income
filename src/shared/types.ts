@@ -60,6 +60,8 @@ export interface Character {
    * 리프하면 ocid가 새로 발급되고, 이전 ocid는 랭킹 API로만 리프 전 기록(레벨·경험치)을 조회할 수 있다
    */
   previousOcids?: string[]
+  /** 월드 리프로 떠난 월드와 그 월드에 있던 마지막 시각 — 리프한 주의 처치를 잡은 월드로 나눌 때 쓴다 */
+  previousWorlds?: CharacterPreviousWorld[]
   /** 지금까지 본 가장 높은 전투력 (스펙 조회·히스토리 조회 때 더 높으면 올린다) */
   peakCombatPower?: CharacterPeakCombatPower | null
   /**
@@ -69,6 +71,12 @@ export interface Character {
   mapleIdGroup?: string | null
   /** 제로만: 알파·베타를 함께 보여 줄 이미지 (avatarUrl은 지금 조작 중인 한 명뿐이다) */
   zeroLook?: ZeroLook | null
+}
+
+export interface CharacterPreviousWorld {
+  worldName: string
+  /** 앱이 리프를 확인한 시각 (ISO). 넥슨이 리프 시각을 주지 않아 실제 리프보다 늦을 수 있다 */
+  until: string
 }
 
 /** 제로의 두 모습 */

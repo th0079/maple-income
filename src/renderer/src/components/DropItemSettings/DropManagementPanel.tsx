@@ -300,10 +300,14 @@ export default function DropManagementPanel({
       setAllSettledDropDistributions: state.setAllSettledDropDistributions
     }))
   )
-  // 월드 보기: 고른 월드의 드롭·결산·보관함과 캐릭터만 보이고, 새 드롭도 그 월드 캐릭터 중에서 고른다.
+  // 월드 보기: 고른 월드의 드롭·결산·보관함과 캐릭터만 보이고, 새 드롭도 그 월드 캐릭터 중에서 고른다
+  // (지난 월드에는 캐릭터가 없으므로 모든 캐릭터 중에서).
   // 캐릭터 이름 찾기와 `알 수 없는 캐릭터` 판정은 모든 캐릭터로 한다 (다른 월드로 리프한 캐릭터의 예전 기록)
   const { world, resolve } = useWorldScope()
-  const characters = useMemo(() => scopeCharacters(allCharacters, world), [allCharacters, world])
+  const characters = useMemo(() => {
+    const scoped = scopeCharacters(allCharacters, world)
+    return scoped.length > 0 ? scoped : allCharacters
+  }, [allCharacters, world])
   const records = useMemo(
     () => scopeRecords(allRecords, world, resolve),
     [allRecords, world, resolve]

@@ -47,6 +47,7 @@ import { requestApiKeyInput } from '../../utils/apiKeyInput'
 import {
   WORLD_CRYSTAL_LIMIT,
   CHARACTER_CRYSTAL_LIMIT,
+  calcExpectedAccountIncomeBreakdown,
   calcExpectedIncomeByCharacter,
   crystalLimitGroupDisplayName,
   sumExpectedIncome
@@ -2544,7 +2545,7 @@ export default function Dashboard({
   )
   // 월드 보기: 수익·보스 현황·캐릭터 카드는 고른 월드만 본다. 목표 자산(설정에 하나)과 프로필의 대표 캐릭터,
   // 새로고침·동기화는 모든 월드 기준이다
-  const { world, resolve, isFiltered, isMapleIdView } = useWorldScope()
+  const { world, resolve, includeShare, isFiltered, isMapleIdView } = useWorldScope()
   const income = useWorldIncome(world)
   const characters = useMemo(() => scopeCharacters(allCharacters, world), [allCharacters, world])
   const records = useMemo(
@@ -2613,7 +2614,10 @@ export default function Dashboard({
     undefined,
     isFiltered ? allCharacters : undefined
   )
-  const expectedIncomeBreakdown = sumExpectedIncome(expectedByCharacter)
+  // 이번 주에 리프한 캐릭터는 카드에 두 월드 몫을 함께(실현 수익과 같게), 위 합계에는 이 월드 몫만 넣는다
+  const expectedIncomeBreakdown = isFiltered
+    ? calcExpectedAccountIncomeBreakdown(characters, bossMap, allCharacters, includeShare)
+    : sumExpectedIncome(expectedByCharacter)
   const expectedIncome = expectedIncomeBreakdown.totalIncome
   const clearedIncome = income?.totalOptimalIncome ?? 0
   const clearedWeeklyBossIncome = income?.totalWeeklyBossIncome ?? 0
@@ -3211,8 +3215,14 @@ export default function Dashboard({
       {characters.length === 0 ? (
         firstRunSteps ? null : (
           <div className="text-center py-16 text-gray-400 dark:text-gray-500">
-            <p className="font-medium">등록된 캐릭터가 없습니다</p>
-            <p className="text-sm mt-1">캐릭터 추가 버튼을 눌러 시작하세요</p>
+            <p className="font-medium">
+              {allCharacters.length > 0
+                ? '이 월드에 캐릭터가 없습니다'
+                : '등록된 캐릭터가 없습니다'}
+            </p>
+            {allCharacters.length === 0 && (
+              <p className="text-sm mt-1">캐릭터 추가 버튼을 눌러 시작하세요</p>
+            )}
           </div>
         )
       ) : (

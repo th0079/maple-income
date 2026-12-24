@@ -73,17 +73,21 @@ function SwitcherItem({
 }
 
 /**
- * 사이드바 계정 단추 아래 월드 보기 단추 (캐릭터가 두 월드 이상이거나 메이플 ID가 둘 이상일 때만 보인다).
+ * 사이드바 계정 단추 아래 월드 보기 단추 (고를 월드가 둘 이상이거나 메이플 ID가 둘 이상일 때만 보인다).
+ * 지금은 캐릭터가 없고 기록에만 남은 월드(리프로 떠난 월드)는 `지난 월드` 묶음에 둔다.
  * 메이플 ID가 둘 이상이면 목록 아래 `메이플 ID` 묶음(대표 캐릭터 이름 · 그 ID의 월드)으로도 고를 수 있다.
  * 누르면 계정 메뉴처럼 오른쪽에 `전체 / 월드…` 목록이 열리고, 줄마다 그 월드의 이번 주 실현 수익
  * (보스 처치 + 드롭 + 가계부) 소계를 단다. 고른 월드로 대시보드·수익 현황·드롭·가계부·사냥 기록·캘린더를 거른다.
  * 캐릭터 한 명을 보는 화면(enabled = false)에서는 흐리게 두고 열지 않는다.
  */
 export default function WorldSwitcher({ enabled }: { enabled: boolean }): React.JSX.Element | null {
-  const { world, worlds, mapleIds, isFiltered, isMapleIdView } = useWorldScope()
+  const { world, worlds, pastWorlds, mapleIds, isFiltered, isMapleIdView } = useWorldScope()
   // 메이플 ID 보기는 메이플 ID가 둘 이상일 때만 고를 수 있다 (useWorldScope와 같은 기준)
   const idOptions = useMemo(() => (mapleIds.length >= 2 ? mapleIds : []), [mapleIds])
-  const worldOptions = useMemo(() => (worlds.length >= 2 ? worlds : []), [worlds])
+  const worldOptions = useMemo(
+    () => (worlds.length + pastWorlds.length >= 2 ? [...worlds, ...pastWorlds] : []),
+    [worlds, pastWorlds]
+  )
   const setWorld = useWorldFilterStore((state) => state.setWorld)
   const characters = useCharacterStore((state) => state.characters)
   const { records, items } = useDropStore(
@@ -142,7 +146,7 @@ export default function WorldSwitcher({ enabled }: { enabled: boolean }): React.
     subtotal
       ? `${name} · 이번 주 실현 수익 ${formatMeso(subtotal.total)} (보스 ${formatMeso(subtotal.crystal)} · 드롭 ${formatMeso(subtotal.drop)} · 가계부 ${formatMeso(subtotal.ledgerNet)})`
       : name
-  // 전체 합계는 월드(없으면 메이플 ID) 소계의 합 — 둘 다 모든 캐릭터를 한 번씩 나눈다
+  // 전체 합계는 월드(지난 월드 포함, 없으면 메이플 ID) 소계의 합 — 둘 다 모든 기록을 한 번씩 나눈다
   const totalSource = worldOptions.length > 0 ? worldOptions : idOptions.map((o) => o.scope)
   const total = totalSource.reduce((sum, scope) => sum + (subtotalOf(scope)?.total ?? 0), 0)
   const allRow: SwitcherRow = {
@@ -152,13 +156,15 @@ export default function WorldSwitcher({ enabled }: { enabled: boolean }): React.
     amount: total,
     title: `모든 월드 · 이번 주 실현 수익 ${formatMeso(total)}`
   }
-  const worldRows: SwitcherRow[] = worldOptions.map((worldName) => ({
+  const toWorldRow = (worldName: string): SwitcherRow => ({
     value: worldName,
     worldNames: [worldName],
     name: worldName,
     amount: subtotalOf(worldName)?.total ?? 0,
     title: describe(worldName, subtotalOf(worldName))
-  }))
+  })
+  const worldRows = worldOptions.filter((name) => worlds.includes(name)).map(toWorldRow)
+  const pastRows = worldOptions.filter((name) => pastWorlds.includes(name)).map(toWorldRow)
   const idRows: SwitcherRow[] = idOptions.map((option) => ({
     value: option.scope,
     worldNames: option.worldNames,
@@ -260,23 +266,28 @@ export default function WorldSwitcher({ enabled }: { enabled: boolean }): React.
               />
             ))}
           </div>
-          {idRows.length > 0 && (
-            <>
-              <div className="mb-1 mt-2 border-t border-gray-100 px-1.5 pt-2 text-[11px] font-semibold text-gray-400 dark:border-gray-700 dark:text-gray-500">
-                메이플 ID
-              </div>
-              <div className="space-y-0.5" data-world-switcher-maple-ids>
-                {idRows.map((row) => (
-                  <SwitcherItem
-                    key={row.value}
-                    row={row}
-                    active={row.value === world}
-                    onSelect={() => selectScope(row.value)}
-                  />
-                ))}
-              </div>
-            </>
-          )}
+          {[
+            { id: 'past-worlds', title: '지난 월드', rows: pastRows },
+            { id: 'maple-ids', title: '메이플 ID', rows: idRows }
+          ]
+            .filter((section) => section.rows.length > 0)
+            .map((section) => (
+              <React.Fragment key={section.id}>
+                <div className="mb-1 mt-2 border-t border-gray-100 px-1.5 pt-2 text-[11px] font-semibold text-gray-400 dark:border-gray-700 dark:text-gray-500">
+                  {section.title}
+                </div>
+                <div className="space-y-0.5" data-world-switcher-section={section.id}>
+                  {section.rows.map((row) => (
+                    <SwitcherItem
+                      key={row.value}
+                      row={row}
+                      active={row.value === world}
+                      onSelect={() => selectScope(row.value)}
+                    />
+                  ))}
+                </div>
+              </React.Fragment>
+            ))}
         </div>
       )}
     </div>

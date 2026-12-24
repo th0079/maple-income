@@ -80,6 +80,27 @@ export function crystalWorldKey(worldName: string | null | undefined): string {
 }
 
 /**
+ * 그 시각에 캐릭터가 있던 월드 (모르면 빈 문자열). 리프한 뒤에도 리프 전 처치는 잡은 월드로 남는다.
+ * 일간 보스 처치는 날짜만 남아 그날 0시로 오므로, 리프한 날의 일간 처치는 이전 월드로 본다
+ */
+export function characterWorldAt(
+  character: Pick<Character, 'worldName' | 'previousWorlds'>,
+  iso: string
+): string {
+  const time = Date.parse(stripLockSuffix(iso))
+  let worldName = character.worldName
+  let nearest = Infinity
+  for (const previous of character.previousWorlds ?? []) {
+    const until = Date.parse(previous.until)
+    if (time < until && until < nearest) {
+      nearest = until
+      worldName = previous.worldName
+    }
+  }
+  return crystalWorldKey(worldName)
+}
+
+/**
  * 결정 판매 한도가 월드당 90개에서 메이플 ID당 90개로 바뀐 주차 (2026-11-19 목 업데이트,
  * 테스트월드 패치노트 2026-11-12 「강렬한 힘의 결정 개편」 — 그 주 0시 이후 점검 전 판매량도 새 기준)
  */
@@ -167,7 +188,7 @@ export function collectWeekClears(
           : getWeekClearedAts(entry, weekKey)
 
       for (const clearedAt of clearedAts) {
-        const worldName = crystalWorldKey(character.worldName)
+        const worldName = characterWorldAt(character, clearedAt)
         const mapleIdGroup = character.mapleIdGroup?.trim()
         const clear: WeeklyIncomeBossIncome = {
           characterId: character.id,
@@ -222,53 +243,17 @@ export function applyWorldCrystalLimit(candidates: LimitedCrystal[]): CrystalAmo
   return totals
 }
 
-/**
- * 판매 한도로 판매 수익에서 빠진 금액을 캐릭터별로 나눈다 (후보에 characterId가 있어야 한다).
- * 같은 한도 묶음 캐릭터끼리 90개를 나눠 쓰므로, 가격이 낮은 결정을 가진 캐릭터의 몫이 먼저 빠진다.
- */
-export function getWorldLimitExclusions(candidates: LimitedCrystal[]): Map<string, CrystalAmounts> {
-  const excluded = new Map<string, CrystalAmounts>()
-  const selected = new Set(selectWorldCrystals(candidates))
-  for (const crystal of candidates) {
-    if (selected.has(crystal) || !crystal.characterId) continue
-    let amounts = excluded.get(crystal.characterId)
-    if (!amounts) {
-      amounts = { weekly: 0, monthly: 0, daily: 0 }
-      excluded.set(crystal.characterId, amounts)
-    }
-    amounts[crystal.type] += crystal.income
-  }
-  return excluded
-}
-
-/**
- * 판매 한도로 빠진 결정의 보스를 캐릭터별로 모은다 (후보에 characterId·bossKey가 있어야 한다, 처음 나온 순서·중복 없음).
- * 캐릭터 카드에서 이번 주에 잡아도 팔 수 없는 보스를 표시할 때 쓴다
- */
-export function getLimitExcludedBossKeys(candidates: LimitedCrystal[]): Map<string, string[]> {
-  const excluded = new Map<string, string[]>()
-  const selected = new Set(selectWorldCrystals(candidates))
-  for (const crystal of candidates) {
-    if (selected.has(crystal) || !crystal.characterId || !crystal.bossKey) continue
-    const keys = excluded.get(crystal.characterId) ?? []
-    if (!keys.includes(crystal.bossKey)) keys.push(crystal.bossKey)
-    excluded.set(crystal.characterId, keys)
-  }
-  return excluded
-}
-
-export interface CharacterCrystalIncome {
-  characterId: string
-  characterName: string
+/** 캐릭터가 한 월드에서 번 결정 수익 — 캐릭터의 주간 12개 한도는 모든 월드를 합쳐 적용한 뒤 나눈 몫 */
+export interface CharacterCrystalShare {
   /** 월드 (모르면 빈 문자열) */
   worldName: string
+  /** 판매 한도 묶음 (crystalLimitKey) */
+  limitKey: string
   /** 주간 보스 (캐릭터당 상위 12개) */
   weekly: number
   seasonal: number
   monthly: number
   daily: number
-  /** 캐릭터 합계 (판매 한도 90개 적용 전) */
-  total: number
   /** 판매 한도 90개로 판매 수익에서 빠진 금액 (같은 한도 묶음 캐릭터들보다 싼 결정부터 빠진다) */
   excludedByWorldLimit: CrystalAmounts
   /** 판매 한도 90개로 결정이 빠진 보스 (처음 나온 순서) */
@@ -278,6 +263,20 @@ export interface CharacterCrystalIncome {
   seasonalCount: number
   monthlyCount: number
   dailyCount: number
+  /** 판매 후보 결정 수 (주간 보스는 캐릭터당 12개까지, 시즌 제외) */
+  crystalCount: number
+}
+
+export interface CharacterCrystalIncome extends Omit<
+  CharacterCrystalShare,
+  'worldName' | 'limitKey'
+> {
+  characterId: string
+  characterName: string
+  /** 캐릭터 합계 (판매 한도 90개 적용 전) */
+  total: number
+  /** 월드(한도 묶음)별 몫 — 그 주에 월드 리프를 했을 때만 둘 이상 (처음 나온 순서) */
+  shares: CharacterCrystalShare[]
 }
 
 /** 월드 하나의 결정 수익 (판매 한도 90개 적용 후 — 한도 묶음이 여러 월드에 걸치면 그 묶음에서 고른 결정 중 이 월드 몫) */
@@ -321,107 +320,50 @@ export interface CrystalIncomeSummary {
   limitGroups: CrystalLimitGroup[]
 }
 
-export function summarizeCrystalIncome(clears: WeeklyIncomeBossIncome[]): CrystalIncomeSummary {
-  interface CharacterCrystals {
-    income: CharacterCrystalIncome
-    weeklyCrystals: { income: number; bossKey: string }[]
-    // 일간·월간 결정은 처치 순서대로 후보에 넣는다 (가격이 같을 때 한도 경계 판정 순서 유지)
-    candidates: LimitedCrystal[]
+/** 월드별 몫을 캐릭터 하나로 합친다 */
+function mergeCrystalShares(
+  characterId: string,
+  characterName: string,
+  shares: CharacterCrystalShare[]
+): CharacterCrystalIncome {
+  const sum = (pick: (share: CharacterCrystalShare) => number): number =>
+    shares.reduce((total, share) => total + pick(share), 0)
+  const weekly = sum((share) => share.weekly)
+  const seasonal = sum((share) => share.seasonal)
+  const monthly = sum((share) => share.monthly)
+  const daily = sum((share) => share.daily)
+  return {
+    characterId,
+    characterName,
+    weekly,
+    seasonal,
+    monthly,
+    daily,
+    total: weekly + seasonal + monthly + daily,
+    excludedByWorldLimit: {
+      weekly: sum((share) => share.excludedByWorldLimit.weekly),
+      monthly: sum((share) => share.excludedByWorldLimit.monthly),
+      daily: sum((share) => share.excludedByWorldLimit.daily)
+    },
+    limitExcludedBossKeys: [...new Set(shares.flatMap((share) => share.limitExcludedBossKeys))],
+    weeklyCount: sum((share) => share.weeklyCount),
+    seasonalCount: sum((share) => share.seasonalCount),
+    monthlyCount: sum((share) => share.monthlyCount),
+    dailyCount: sum((share) => share.dailyCount),
+    crystalCount: sum((share) => share.crystalCount),
+    shares
   }
+}
 
-  const byCharacter = new Map<string, CharacterCrystals>()
-  // 캐릭터의 한도 묶음은 처음 나온 처치로 정한다 (한 요약은 한 주차의 처치만 받는다)
-  const limitKeyById = new Map<string, string>()
-  for (const clear of clears) {
-    let crystals = byCharacter.get(clear.characterId)
-    if (!crystals) {
-      limitKeyById.set(
-        clear.characterId,
-        crystalLimitKey(clear.worldName, clear.mapleIdGroup, getWeekKeyFromIso(clear.clearedAt))
-      )
-      crystals = {
-        income: {
-          characterId: clear.characterId,
-          characterName: clear.characterName,
-          worldName: crystalWorldKey(clear.worldName),
-          weekly: 0,
-          seasonal: 0,
-          monthly: 0,
-          daily: 0,
-          total: 0,
-          excludedByWorldLimit: { weekly: 0, monthly: 0, daily: 0 },
-          limitExcludedBossKeys: [],
-          weeklyCount: 0,
-          seasonalCount: 0,
-          monthlyCount: 0,
-          dailyCount: 0
-        },
-        weeklyCrystals: [],
-        candidates: []
-      }
-      byCharacter.set(clear.characterId, crystals)
-    }
-
-    const { income } = crystals
-    if (clear.resetType === 'weekly') {
-      crystals.weeklyCrystals.push({ income: clear.income, bossKey: clear.bossKey })
-      income.weeklyCount++
-    } else if (clear.resetType === 'seasonal') {
-      income.seasonal += clear.income
-      income.seasonalCount++
-    } else if (clear.resetType === 'monthly') {
-      income.monthly += clear.income
-      income.monthlyCount++
-      crystals.candidates.push({
-        income: clear.income,
-        type: 'monthly',
-        characterId: clear.characterId,
-        bossKey: clear.bossKey
-      })
-    } else {
-      income.daily += clear.income
-      income.dailyCount++
-      crystals.candidates.push({
-        income: clear.income,
-        type: 'daily',
-        characterId: clear.characterId,
-        bossKey: clear.bossKey
-      })
-    }
-  }
-
-  interface LimitGroupCrystals {
-    candidates: LimitedCrystal[]
-    worldNames: string[]
-    characterIds: string[]
-  }
-  const byGroup = new Map<string, LimitGroupCrystals>()
+/** 캐릭터들의 몫(판매 한도로 빠진 금액을 뺀 값)을 월드마다 합친다 */
+function sumSharesByWorld(characters: readonly CharacterCrystalIncome[]): WorldCrystalIncome[] {
   const byWorld = new Map<string, WorldCrystalIncome>()
-  const characters: CharacterCrystalIncome[] = []
-
-  for (const crystals of byCharacter.values()) {
-    const topWeekly = [...crystals.weeklyCrystals]
-      .sort((a, b) => b.income - a.income)
-      .slice(0, CHARACTER_CRYSTAL_LIMIT)
-    const { income } = crystals
-    income.weekly = topWeekly.reduce((sum, crystal) => sum + crystal.income, 0)
-    income.total = income.weekly + income.seasonal + income.monthly + income.daily
-    characters.push(income)
-
-    const candidates: LimitedCrystal[] = [
-      ...crystals.candidates,
-      ...topWeekly.map((crystal) => ({
-        income: crystal.income,
-        type: 'weekly' as const,
-        characterId: income.characterId,
-        bossKey: crystal.bossKey
-      }))
-    ]
-
-    let world = byWorld.get(income.worldName)
+  for (const share of characters.flatMap((character) => character.shares)) {
+    const excluded = share.excludedByWorldLimit
+    let world = byWorld.get(share.worldName)
     if (!world) {
       world = {
-        worldName: income.worldName,
+        worldName: share.worldName,
         weekly: 0,
         seasonal: 0,
         monthly: 0,
@@ -429,53 +371,26 @@ export function summarizeCrystalIncome(clears: WeeklyIncomeBossIncome[]): Crysta
         total: 0,
         crystalCount: 0
       }
-      byWorld.set(income.worldName, world)
+      byWorld.set(share.worldName, world)
     }
-    world.seasonal += income.seasonal
-    world.crystalCount += candidates.length
-
-    const key = limitKeyById.get(income.characterId) ?? `world:${income.worldName}`
-    let group = byGroup.get(key)
-    if (!group) {
-      group = { candidates: [], worldNames: [], characterIds: [] }
-      byGroup.set(key, group)
-    }
-    group.candidates.push(...candidates)
-    group.characterIds.push(income.characterId)
-    if (!group.worldNames.includes(income.worldName)) group.worldNames.push(income.worldName)
+    world.weekly += share.weekly - excluded.weekly
+    world.seasonal += share.seasonal
+    world.monthly += share.monthly - excluded.monthly
+    world.daily += share.daily - excluded.daily
+    world.crystalCount += share.crystalCount
   }
-
-  const incomeById = new Map(characters.map((income) => [income.characterId, income]))
-
-  // 90개 한도는 묶음마다 따로 적용하고, 고른 결정은 그 결정을 가진 캐릭터의 월드 합계로 돌린다
-  const limitGroups: CrystalLimitGroup[] = []
-  for (const [key, group] of byGroup) {
-    for (const crystal of selectWorldCrystals(group.candidates)) {
-      const income = crystal.characterId ? incomeById.get(crystal.characterId) : undefined
-      const world = income ? byWorld.get(income.worldName) : undefined
-      if (world) world[crystal.type] += crystal.income
-    }
-    for (const [characterId, excluded] of getWorldLimitExclusions(group.candidates)) {
-      const income = incomeById.get(characterId)
-      if (income) income.excludedByWorldLimit = excluded
-    }
-    for (const [characterId, bossKeys] of getLimitExcludedBossKeys(group.candidates)) {
-      const income = incomeById.get(characterId)
-      if (income) income.limitExcludedBossKeys = bossKeys
-    }
-    limitGroups.push({
-      key,
-      worldNames: group.worldNames,
-      characterIds: group.characterIds,
-      crystalCount: group.candidates.length
-    })
-  }
-
   const worlds = [...byWorld.values()]
   for (const world of worlds) {
     world.total = world.weekly + world.seasonal + world.monthly + world.daily
   }
+  return worlds
+}
 
+function toCrystalIncomeSummary(
+  characters: CharacterCrystalIncome[],
+  limitGroups: CrystalLimitGroup[]
+): CrystalIncomeSummary {
+  const worlds = sumSharesByWorld(characters)
   const sum = (key: 'weekly' | 'seasonal' | 'monthly' | 'daily' | 'total'): number =>
     worlds.reduce((total, world) => total + world[key], 0)
   return {
@@ -490,68 +405,159 @@ export function summarizeCrystalIncome(clears: WeeklyIncomeBossIncome[]): Crysta
   }
 }
 
-/** 캐릭터의 판매 후보 결정 수 (주간 보스는 캐릭터당 12개까지, 시즌 제외) */
-export function candidateCrystalCount(
-  income: Pick<CharacterCrystalIncome, 'weeklyCount' | 'monthlyCount' | 'dailyCount'> | undefined
-): number {
-  if (!income) return 0
-  return (
-    Math.min(income.weeklyCount, CHARACTER_CRYSTAL_LIMIT) + income.monthlyCount + income.dailyCount
-  )
-}
+export function summarizeCrystalIncome(clears: WeeklyIncomeBossIncome[]): CrystalIncomeSummary {
+  interface CharacterCrystals {
+    characterName: string
+    /** 한도 묶음 + 월드 → 그 몫 */
+    shares: Map<string, CharacterCrystalShare>
+    weeklyCrystals: { crystal: LimitedCrystal; share: CharacterCrystalShare }[]
+    // 일간·월간 결정은 처치 순서대로 후보에 넣는다 (가격이 같을 때 한도 경계 판정 순서 유지)
+    candidates: { crystal: LimitedCrystal; share: CharacterCrystalShare }[]
+  }
 
-/**
- * 판매 한도를 전체 캐릭터로 적용한 요약에서 일부 캐릭터(월드 보기 등)의 몫만 남긴다.
- * 2026-11-19 주차부터 90개는 메이플 ID 전체가 나눠 쓰므로, 한 월드만 걸러 다시 계산하면 다른 월드와 나눠 쓰는 몫이
- * 빠져 수익이 커진다. 캐릭터별로 한도에서 빠진 금액을 뺀 값을 더하므로 월드 몫을 모두 더하면 전체 합계와 같다.
- * limitGroups는 남긴 캐릭터가 든 묶음을 묶음 전체 결정 수 그대로 둔다 (한도는 묶음 전체로 차기 때문)
- */
-export function scopeCrystalIncomeSummary(
-  summary: CrystalIncomeSummary,
-  include: (characterId: string) => boolean
-): CrystalIncomeSummary {
-  const characters = summary.characters.filter((income) => include(income.characterId))
-  const byWorld = new Map<string, WorldCrystalIncome>()
-  for (const income of characters) {
-    const excluded = income.excludedByWorldLimit
-    let world = byWorld.get(income.worldName)
-    if (!world) {
-      world = {
-        worldName: income.worldName,
+  const byCharacter = new Map<string, CharacterCrystals>()
+  for (const clear of clears) {
+    let crystals = byCharacter.get(clear.characterId)
+    if (!crystals) {
+      crystals = {
+        characterName: clear.characterName,
+        shares: new Map(),
+        weeklyCrystals: [],
+        candidates: []
+      }
+      byCharacter.set(clear.characterId, crystals)
+    }
+    // 그 주에 리프한 캐릭터는 처치마다 월드가 달라 몫을 나눈다
+    const worldName = crystalWorldKey(clear.worldName)
+    const limitKey = crystalLimitKey(
+      worldName,
+      clear.mapleIdGroup,
+      getWeekKeyFromIso(stripLockSuffix(clear.clearedAt))
+    )
+    const shareKey = `${limitKey}\n${worldName}`
+    let share = crystals.shares.get(shareKey)
+    if (!share) {
+      share = {
+        worldName,
+        limitKey,
         weekly: 0,
         seasonal: 0,
         monthly: 0,
         daily: 0,
-        total: 0,
+        excludedByWorldLimit: { weekly: 0, monthly: 0, daily: 0 },
+        limitExcludedBossKeys: [],
+        weeklyCount: 0,
+        seasonalCount: 0,
+        monthlyCount: 0,
+        dailyCount: 0,
         crystalCount: 0
       }
-      byWorld.set(income.worldName, world)
+      crystals.shares.set(shareKey, share)
     }
-    world.weekly += income.weekly - excluded.weekly
-    world.seasonal += income.seasonal
-    world.monthly += income.monthly - excluded.monthly
-    world.daily += income.daily - excluded.daily
-    world.crystalCount += candidateCrystalCount(income)
+
+    if (clear.resetType === 'seasonal') {
+      share.seasonal += clear.income
+      share.seasonalCount++
+      continue
+    }
+    const crystal: LimitedCrystal = {
+      income: clear.income,
+      type: clear.resetType,
+      characterId: clear.characterId,
+      bossKey: clear.bossKey
+    }
+    if (clear.resetType === 'weekly') {
+      share.weeklyCount++
+      crystals.weeklyCrystals.push({ crystal, share })
+    } else {
+      if (clear.resetType === 'monthly') share.monthlyCount++
+      else share.dailyCount++
+      crystals.candidates.push({ crystal, share })
+    }
   }
-  const worlds = [...byWorld.values()]
-  for (const world of worlds) {
-    world.total = world.weekly + world.seasonal + world.monthly + world.daily
+
+  const byGroup = new Map<
+    string,
+    { candidates: LimitedCrystal[]; worldNames: string[]; characterIds: string[] }
+  >()
+  const shareOf = new Map<LimitedCrystal, CharacterCrystalShare>()
+  for (const [characterId, crystals] of byCharacter) {
+    // 주간 보스는 월드를 옮겨도 캐릭터당 상위 12개까지만 팔 수 있다
+    const topWeekly = [...crystals.weeklyCrystals]
+      .sort((a, b) => b.crystal.income - a.crystal.income)
+      .slice(0, CHARACTER_CRYSTAL_LIMIT)
+    for (const share of crystals.shares.values()) {
+      let group = byGroup.get(share.limitKey)
+      if (!group) {
+        group = { candidates: [], worldNames: [], characterIds: [] }
+        byGroup.set(share.limitKey, group)
+      }
+      if (!group.characterIds.includes(characterId)) group.characterIds.push(characterId)
+      if (!group.worldNames.includes(share.worldName)) group.worldNames.push(share.worldName)
+    }
+    for (const { crystal, share } of [...crystals.candidates, ...topWeekly]) {
+      share[crystal.type] += crystal.income
+      share.crystalCount++
+      shareOf.set(crystal, share)
+      byGroup.get(share.limitKey)?.candidates.push(crystal)
+    }
   }
-  const ids = new Set(characters.map((income) => income.characterId))
-  const sum = (key: 'weekly' | 'seasonal' | 'monthly' | 'daily' | 'total'): number =>
-    worlds.reduce((total, world) => total + world[key], 0)
-  return {
-    weekly: sum('weekly'),
-    seasonal: sum('seasonal'),
-    monthly: sum('monthly'),
-    daily: sum('daily'),
-    total: sum('total'),
-    characters,
-    worlds,
-    limitGroups: summary.limitGroups.filter((group) =>
-      group.characterIds.some((characterId) => ids.has(characterId))
+
+  // 90개 한도는 묶음마다 따로 적용하고, 빠진 결정은 그 결정을 가진 몫에서 뺀다
+  const limitGroups: CrystalLimitGroup[] = []
+  for (const [key, group] of byGroup) {
+    const selected = new Set(selectWorldCrystals(group.candidates))
+    for (const crystal of group.candidates) {
+      const share = shareOf.get(crystal)
+      if (!share || selected.has(crystal)) continue
+      share.excludedByWorldLimit[crystal.type] += crystal.income
+      if (crystal.bossKey && !share.limitExcludedBossKeys.includes(crystal.bossKey)) {
+        share.limitExcludedBossKeys.push(crystal.bossKey)
+      }
+    }
+    limitGroups.push({
+      key,
+      worldNames: group.worldNames,
+      characterIds: group.characterIds,
+      crystalCount: group.candidates.length
+    })
+  }
+
+  const characters = [...byCharacter].map(([characterId, { characterName, shares }]) =>
+    mergeCrystalShares(characterId, characterName, [...shares.values()])
+  )
+  return toCrystalIncomeSummary(characters, limitGroups)
+}
+
+/** 캐릭터의 그 월드 몫을 넣을지 — 월드 보기는 월드로, 메이플 ID 보기는 캐릭터로 고른다 */
+export type CrystalShareFilter = (characterId: string, worldName: string) => boolean
+
+/**
+ * 판매 한도를 전체 캐릭터로 적용한 요약에서 일부 몫(월드 보기 등)만 남긴다.
+ * 2026-11-19 주차부터 90개는 메이플 ID 전체가 나눠 쓰므로, 한 월드만 걸러 다시 계산하면 다른 월드와 나눠 쓰는 몫이
+ * 빠져 수익이 커진다. 한도에서 빠진 금액을 뺀 몫을 더하므로 월드 몫을 모두 더하면 전체 합계와 같다.
+ * limitGroups는 남긴 몫이 든 묶음을 묶음 전체 결정 수 그대로 둔다 (한도는 묶음 전체로 차기 때문)
+ */
+export function scopeCrystalIncomeSummary(
+  summary: CrystalIncomeSummary,
+  include: CrystalShareFilter
+): CrystalIncomeSummary {
+  const characters = summary.characters.flatMap((character) => {
+    const shares = character.shares.filter((share) =>
+      include(character.characterId, share.worldName)
     )
-  }
+    if (shares.length === character.shares.length) return [character]
+    return shares.length > 0
+      ? [mergeCrystalShares(character.characterId, character.characterName, shares)]
+      : []
+  })
+  const keys = new Set(
+    characters.flatMap((character) => character.shares.map((share) => share.limitKey))
+  )
+  return toCrystalIncomeSummary(
+    characters,
+    summary.limitGroups.filter((group) => keys.has(group.key))
+  )
 }
 
 /** 결산 기록(WeeklyIncomeRecord)의 캐릭터별 수익 형식. 수익이 있는 캐릭터만 담는다. */
@@ -580,11 +586,11 @@ export interface BossIncomeSummary {
 /**
  * 처치 기록 목록으로 결산 합계를 낸다. 결산 기록에서는 일간·시즌 수익을 주간 보스 수익에 합친다.
  * Main 주간 결산과 Renderer 월드별 보기(결산 기록을 월드로 나눌 때)가 같이 쓴다.
- * include를 주면 판매 한도는 모든 처치로 적용하고 그 캐릭터들의 몫만 합친다 (scopeCrystalIncomeSummary)
+ * include를 주면 판매 한도는 모든 처치로 적용하고 고른 몫만 합친다 (scopeCrystalIncomeSummary)
  */
 export function summarizeBossIncomes(
   bossIncomes: WeeklyIncomeBossIncome[],
-  include?: (characterId: string) => boolean
+  include?: CrystalShareFilter
 ): BossIncomeSummary {
   const full = summarizeCrystalIncome(bossIncomes)
   const summary = include ? scopeCrystalIncomeSummary(full, include) : full

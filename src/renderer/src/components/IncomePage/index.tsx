@@ -23,7 +23,14 @@ import { resolveDisplayName } from '../../utils/nickname'
 import { getCurrentWeekKey } from '../../utils/resetTracker'
 import { useBossMap } from '../../hooks/useBossMap'
 import { useWorldIncome, useWorldScope } from '../../hooks/useWorldScope'
-import { scopeCharacters, scopeIncomeHistory, scopeRecords } from '../../utils/worldScope'
+import {
+  collectScopedWeekClears,
+  latestWorldByCharacter,
+  scopeCharacters,
+  scopeIncomeHistory,
+  scopeRecords,
+  summarizeScopedWeek
+} from '../../utils/worldScope'
 import {
   buildDropPartySummaryFromDetails,
   buildWeekDropDetails,
@@ -55,11 +62,7 @@ import {
   Trophy
 } from 'lucide-react'
 import WeeklyScoreboard from '../WeeklyScoreboard'
-import {
-  collectWeekClears,
-  summarizeCrystalIncome,
-  toWeeklyCharacterIncomes
-} from '@shared/crystalIncome'
+import { toWeeklyCharacterIncomes } from '@shared/crystalIncome'
 import PageHeader from '../Common/PageHeader'
 import SharePreviewModal from '../Common/SharePreviewModal'
 import Collapsible from '../Common/Collapsible'
@@ -825,7 +828,7 @@ export default function IncomePage(): React.JSX.Element {
   // 수익 현황을 열어 보면 일일 퀘스트 '수익 현황 확인'을 채운다 (하루에 한 번만 경험치)
   useEffect(() => reportQuestAction('income'), [])
   // 월드 보기: 고른 월드의 캐릭터·기록만 넘겨 아래 계산을 그대로 쓴다 (캐릭터 이름 찾기는 모든 캐릭터로)
-  const { world, resolve, isFiltered } = useWorldScope()
+  const { world, resolve, includeShare, isFiltered } = useWorldScope()
   const income = useWorldIncome(world)
   const {
     items,
@@ -869,6 +872,7 @@ export default function IncomePage(): React.JSX.Element {
       incomeHistory,
       characters,
       poolCharacters: isFiltered ? allCharacters : undefined,
+      includeShare,
       entries,
       currentCrystalIncome,
       bossMap
@@ -1107,9 +1111,13 @@ export default function IncomePage(): React.JSX.Element {
   // ── 캐릭터별 결정(보스) 수익 계산 (결산과 같은 공용 규칙: @shared/crystalIncome) ──
   // 주간: sw.weekKey 기준
   const weekCharCrystalMap = new Map<string, number>(
-    toWeeklyCharacterIncomes(
-      summarizeCrystalIncome(collectWeekClears(characters, bossMap, sw.weekKey))
-    ).map((income) => [income.characterId, income.crystalIncome] as const)
+    toWeeklyCharacterIncomes(summarizeScopedWeek(allCharacters, world, bossMap, sw.weekKey)).map(
+      (income) => [income.characterId, income.crystalIncome] as const
+    )
+  )
+  // 이번 주 처치에 남은 캐릭터의 월드 — 리프한 주에는 지금 월드와 다를 수 있다
+  const currentWeekWorlds = latestWorldByCharacter(
+    collectScopedWeekClears(allCharacters, world, bossMap, currentWeekKey)
   )
 
   // 현재 주가 아닐 때: clearedAt이 리셋으로 초기화됐으므로 incomeHistory.characterIncomes를 fallback으로 사용
@@ -1128,18 +1136,18 @@ export default function IncomePage(): React.JSX.Element {
   const historyCharacterIncomes = historyRecord?.characterIncomes as
     | WeeklyIncomeCharacterIncome[]
     | undefined
-  /** 결산 기록에 남은 캐릭터의 월드 (예전 기록에는 없다) */
-  const recordedWorldOf = (
-    record: WeeklyIncomeRecord | undefined,
-    characterId: string
-  ): string | undefined =>
-    record?.bossIncomes?.find((item) => item.characterId === characterId && item.worldName)
-      ?.worldName
+  // 결산 기록에 남은 캐릭터의 월드 (예전 기록에는 없다)
+  const historyWorlds = latestWorldByCharacter(historyRecord?.bossIncomes)
   const weekCharCrystalList: CharacterContribution[] = (() => {
     if (swIsCurrent) {
-      return characters
+      return allCharacters
         .filter((c) => weekCharCrystalMap.has(c.id))
-        .map((c) => ({ id: c.id, name: c.name, amount: weekCharCrystalMap.get(c.id)! }))
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          worldName: currentWeekWorlds.get(c.id),
+          amount: weekCharCrystalMap.get(c.id)!
+        }))
         .sort((a, b) => b.amount - a.amount)
     }
     if (historyCharacterIncomes && historyCharacterIncomes.length > 0) {
@@ -1152,14 +1160,14 @@ export default function IncomePage(): React.JSX.Element {
         fallbackMap.set(key, {
           id: ci.characterId,
           name: ci.characterName,
-          worldName: recordedWorldOf(historyRecord, ci.characterId),
+          worldName: historyWorlds.get(ci.characterId),
           amount: (prev?.amount ?? 0) + ci.crystalIncome
         })
       }
       return Array.from(fallbackMap.values()).sort((a, b) => b.amount - a.amount)
     }
     if (weekCharCrystalMap.size > 0) {
-      return characters
+      return allCharacters
         .filter((c) => weekCharCrystalMap.has(c.id))
         .map((c) => ({ id: c.id, name: c.name, amount: weekCharCrystalMap.get(c.id)! }))
         .sort((a, b) => b.amount - a.amount)
@@ -1172,7 +1180,7 @@ export default function IncomePage(): React.JSX.Element {
   const monthCharCrystalMap = new Map<string, number>(
     getMonthKey(currentWeekKey) === summaryMonth
       ? toWeeklyCharacterIncomes(
-          summarizeCrystalIncome(collectWeekClears(characters, bossMap, currentWeekKey))
+          summarizeScopedWeek(allCharacters, world, bossMap, currentWeekKey)
         ).map((income) => [income.characterId, income.crystalIncome] as const)
       : []
   )
@@ -1183,9 +1191,13 @@ export default function IncomePage(): React.JSX.Element {
     // 1) live: 현재 월인 경우에만 현재 주차의 clearedAt 기반 반영
     if (summaryMonth === currentMonthKey) {
       for (const [id, amount] of monthCharCrystalMap.entries()) {
-        const char = characters.find((c) => c.id === id)
+        const char = allCharacters.find((c) => c.id === id)
         if (!char) continue
-        mergedMap.set(id, { name: char.name, worldName: char.worldName ?? undefined, amount })
+        mergedMap.set(id, {
+          name: char.name,
+          worldName: currentWeekWorlds.get(id) ?? char.worldName ?? undefined,
+          amount
+        })
       }
     }
     // 2) history: 해당 월의 과거 주차들 — weekKey 기준 dedup 후 characterIncomes 합산
@@ -1199,13 +1211,14 @@ export default function IncomePage(): React.JSX.Element {
     })
     for (const rec of historyForMonth) {
       if (rec.bossIncomes && rec.bossIncomes.length > 0) {
+        const recordedWorlds = latestWorldByCharacter(rec.bossIncomes)
         for (const bossIncome of rec.bossIncomes) {
           const bossMonth = getMonthKey(rec.weekKey)
           if (bossMonth !== summaryMonth || bossIncome.income <= 0) continue
           const prev = mergedMap.get(bossIncome.characterId)
           mergedMap.set(bossIncome.characterId, {
             name: bossIncome.characterName,
-            worldName: prev?.worldName ?? bossIncome.worldName,
+            worldName: prev?.worldName ?? recordedWorlds.get(bossIncome.characterId),
             amount: (prev?.amount ?? 0) + bossIncome.income
           })
         }
@@ -1514,9 +1527,16 @@ export default function IncomePage(): React.JSX.Element {
                       const historyRecord = incomeHistory.find((r) => r.weekKey === sw.weekKey)
 
                       // 결산 기록이 없거나 비어 있으면 현재 캐릭터 기록에서 결산과 같은 규칙으로 계산한다
-                      const computedBossIncomes = collectWeekClears(characters, bossMap, sw.weekKey)
+                      const computedBossIncomes = collectScopedWeekClears(
+                        allCharacters,
+                        world,
+                        bossMap,
+                        sw.weekKey
+                      )
                       const computedCharacterIncomes: WeeklyIncomeCharacterIncome[] =
-                        toWeeklyCharacterIncomes(summarizeCrystalIncome(computedBossIncomes))
+                        toWeeklyCharacterIncomes(
+                          summarizeScopedWeek(allCharacters, world, bossMap, sw.weekKey)
+                        )
 
                       const targetWeekDropRecords = records.filter(
                         (dr) => dr.weekKey === sw.weekKey
@@ -2981,6 +3001,7 @@ export default function IncomePage(): React.JSX.Element {
       {selectedScoreboardRecord && (
         <WeeklyScoreboard
           record={selectedScoreboardRecord}
+          isScoped
           onClose={() => setSelectedScoreboardRecord(null)}
         />
       )}

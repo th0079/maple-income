@@ -8,7 +8,7 @@ import type {
   WeeklyIncomeRecord
 } from '@shared/types'
 import { WEEK_MS, getWeekKeyFromIso } from '@shared/kstTime'
-import { collectWeekClears } from '@shared/crystalIncome'
+import { collectWeekClears, crystalWorldKey, type CrystalShareFilter } from '@shared/crystalIncome'
 import { getBossRegistryEntry } from '../registries/boss'
 import { migrateSeasonBossKey } from '@shared/seasonBossMigration'
 import { getNow as getNowForCalendar, getVirtualNowIso } from './resetTracker'
@@ -133,6 +133,8 @@ export interface BuildCalendarParams {
    * 다른 월드로 리프한 캐릭터의 예전 기록도 이름이 나오도록 모든 캐릭터를 넘긴다
    */
   lookupCharacters?: Character[]
+  /** 월드 보기에 드는 이번 주 처치 (useWorldScope의 includeShare, 없으면 characters의 모든 처치) */
+  includeShare?: CrystalShareFilter
   incomeHistory: WeeklyIncomeRecord[]
   dropRecords: DropRecord[]
   dropItems: DropItem[]
@@ -232,7 +234,13 @@ export function buildCalendarActivity(params: BuildCalendarParams): {
   // 1. 이번 주 보스 처치 — 대시보드 실현 수익과 같은 기준(@shared/crystalIncome collectWeekClears)으로 모은다.
   //    일간 초기화로 clearedAt이 비워진 앞선 날 일간 처치와, 결산용으로 옮겨 둔 처치(pendingWeeklySnapshotClearedAt)도 들어간다
   const currentWeekKey = getWeekKeyFromIso(getNowForCalendar().toISOString())
-  for (const clear of collectWeekClears(characters, params.bossMap, currentWeekKey)) {
+  const { includeShare } = params
+  const currentClears = includeShare
+    ? collectWeekClears(params.lookupCharacters ?? characters, params.bossMap, currentWeekKey, {
+        includeClear: (clear) => includeShare(clear.characterId, crystalWorldKey(clear.worldName))
+      })
+    : collectWeekClears(characters, params.bossMap, currentWeekKey)
+  for (const clear of currentClears) {
     const char = charMap.get(clear.characterId)
     const entry = char?.bosses.find((candidate) => candidate.bossKey === clear.bossKey)
     // 일간 보스는 날짜만 남는다 — 그날 체크한 시각(clearedAt)이 있으면 그 시각을 쓴다
@@ -256,7 +264,7 @@ export function buildCalendarActivity(params: BuildCalendarParams): {
       characterName: char?.name ?? clear.characterName,
       characterAvatarUrl: char?.avatarUrl,
       characterClass: char?.className,
-      characterWorldName: char?.worldName,
+      characterWorldName: clear.worldName ?? char?.worldName,
       bossKey: clear.bossKey,
       bossName: template?.name ?? clear.bossKey.split('__')[0],
       difficulty: (template?.difficulty ?? clear.bossKey.split('__')[1] ?? '노멀') as Difficulty,

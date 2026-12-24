@@ -1,4 +1,5 @@
-import type { Character } from '@shared/types'
+import type { Character, CharacterPreviousWorld } from '@shared/types'
+import { crystalWorldKey } from '@shared/crystalIncome'
 
 export type LineageFields = Pick<Character, 'name' | 'ocid' | 'worldName' | 'className'> & {
   level?: number | null
@@ -40,4 +41,16 @@ export function mergePreviousOcids(
     if (ocid && ocid !== currentOcid && !merged.includes(ocid)) merged.push(ocid)
   }
   return merged
+}
+
+/** 리프로 떠난 월드를 이전 월드 목록 뒤에 남긴다. 월드가 그대로거나 어느 한쪽을 모르면 그대로 둔다 */
+export function appendPreviousWorld(
+  character: Pick<Character, 'worldName' | 'previousWorlds'>,
+  nextWorldName: string | null,
+  leftAt: string
+): CharacterPreviousWorld[] | undefined {
+  const left = crystalWorldKey(character.worldName)
+  const next = crystalWorldKey(nextWorldName)
+  if (!left || !next || left === next) return character.previousWorlds
+  return [...(character.previousWorlds ?? []), { worldName: left, until: leftAt }]
 }

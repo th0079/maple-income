@@ -3,6 +3,7 @@ import type { BossTemplate, Character, CharacterBossEntry } from './types'
 import { BOSS_MAP, bossKey } from './bossRegistry'
 import {
   applyWorldCrystalLimit,
+  characterWorldAt,
   crystalLimitKey,
   scopeCrystalIncomeSummary,
   summarizeBossIncomes,
@@ -489,5 +490,103 @@ describe('월드 보기 — 판매 한도는 모든 월드로 적용하고 그 �
     )
     expect(scoped.total).toBe(filtered.total)
     expect(scoped.total).toBe(4 * sum12)
+  })
+})
+
+describe('리프한 주 — 처치는 잡은 월드로 센다', () => {
+  const AFTER_KEY = '2026-11-19'
+  const BEFORE_LEAP = '2026-11-20T12:00:00.000Z'
+  const LEAP_AT = '2026-11-21T03:00:00.000Z' // 11/21(토) 12:00 KST
+  const AFTER_LEAP = '2026-11-22T12:00:00.000Z'
+  const cheapest = priceOf(WEEKLY_KEYS_BY_PRICE[11])
+  const sumOf = (keys: string[]): number => keys.reduce((sum, key) => sum + priceOf(key), 0)
+  const leaped = (id: string, bosses: CharacterBossEntry[]): Character => ({
+    ...makeCharacter(id, bosses),
+    worldName: '루나',
+    mapleIdGroup: 'm:a',
+    previousWorlds: [{ worldName: '챌린저스', until: LEAP_AT }]
+  })
+  const inWorld = (world: string) => (_id: string, worldName: string) => worldName === world
+
+  it('처치 시각에 있던 월드를 찾는다 (여러 번 리프해도, 잠금 표시가 붙어 있어도)', () => {
+    const character = {
+      worldName: '엘리시움',
+      previousWorlds: [
+        { worldName: '챌린저스', until: '2026-11-20T00:00:00.000Z' },
+        { worldName: '루나', until: '2026-11-22T00:00:00.000Z' }
+      ]
+    }
+    expect(characterWorldAt(character, '2026-11-19T12:00:00.000Z')).toBe('챌린저스')
+    expect(characterWorldAt(character, '2026-11-21T12:00:00.000Z#locked')).toBe('루나')
+    expect(characterWorldAt(character, '2026-11-22T00:00:00.000Z')).toBe('엘리시움')
+    expect(characterWorldAt({ worldName: null }, '2026-11-22T00:00:00.000Z')).toBe('')
+  })
+
+  it('리프 전 처치는 이전 월드, 리프한 뒤 처치는 새 월드 수익이 되고 둘을 더하면 전체와 같다', () => {
+    const [first, second] = WEEKLY_KEYS_BY_PRICE
+    const character = leaped('a', [
+      bossEntry(first, BEFORE_LEAP),
+      bossEntry(second, AFTER_LEAP),
+      // 리프한 날(11/21)의 일간 처치는 날짜만 남아 이전 월드로 본다
+      bossEntry(CYGNUS_NORMAL, null, { weeklyDailyClearedDates: ['2026-11-21', '2026-11-22'] })
+    ])
+    const summary = summarizeCrystalIncome(collectWeekClears([character], BOSS_MAP, AFTER_KEY))
+    const old = scopeCrystalIncomeSummary(summary, inWorld('챌린저스'))
+    const now = scopeCrystalIncomeSummary(summary, inWorld('루나'))
+    expect(old.total).toBe(priceOf(first) + priceOf(CYGNUS_NORMAL))
+    expect(now.total).toBe(priceOf(second) + priceOf(CYGNUS_NORMAL))
+    expect(old.total + now.total).toBe(summary.total)
+    // 전체 보기에서는 캐릭터 하나로 합친다
+    expect(summary.characters).toHaveLength(1)
+    expect(summary.characters[0]).toMatchObject({ weeklyCount: 2, dailyCount: 2, crystalCount: 4 })
+    expect(summary.limitGroups.map((group) => [group.key, group.crystalCount])).toEqual([
+      ['maple:m:a|world:챌린저스', 2],
+      ['maple:m:a', 2]
+    ])
+  })
+
+  it('캐릭터당 주간 12개 한도는 두 월드를 합쳐 적용한다', () => {
+    const top13 = WEEKLY_KEYS_BY_PRICE.slice(0, 13)
+    const character = leaped(
+      'a',
+      top13.map((key, index) => bossEntry(key, index < 6 ? BEFORE_LEAP : AFTER_LEAP))
+    )
+    const summary = summarizeCrystalIncome(collectWeekClears([character], BOSS_MAP, AFTER_KEY))
+    expect(summary.total).toBe(sumOf(top13.slice(0, 12)))
+    expect(scopeCrystalIncomeSummary(summary, inWorld('챌린저스')).total).toBe(
+      sumOf(top13.slice(0, 6))
+    )
+    expect(scopeCrystalIncomeSummary(summary, inWorld('루나')).total).toBe(
+      sumOf(top13.slice(6, 12))
+    )
+  })
+
+  it('리프 전 결정은 새 월드의 90개 한도를 쓰지 않는다', () => {
+    const top12 = WEEKLY_KEYS_BY_PRICE.slice(0, 12)
+    const luna = Array.from({ length: 7 }, (_, i) => ({
+      ...makeCharacter(
+        `l${i}`,
+        top12.map((key) => bossEntry(key, BEFORE_LEAP))
+      ),
+      worldName: '루나',
+      mapleIdGroup: 'm:a'
+    }))
+    // 루나 84개 + 리프한 캐릭터 12개 — 리프 전에 잡았으면 한도가 따로라 모두 팔고, 뒤에 잡았으면 6개가 빠진다
+    const total = (clearedAt: string): number =>
+      summarizeCrystalIncome(
+        collectWeekClears(
+          [
+            ...luna,
+            leaped(
+              'x',
+              top12.map((key) => bossEntry(key, clearedAt))
+            )
+          ],
+          BOSS_MAP,
+          AFTER_KEY
+        )
+      ).total
+    expect(total(BEFORE_LEAP)).toBe(8 * sumOf(top12))
+    expect(total(AFTER_LEAP)).toBe(8 * sumOf(top12) - 6 * cheapest)
   })
 })

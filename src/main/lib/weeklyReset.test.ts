@@ -189,6 +189,26 @@ describe('buildWeeklySnapshot: 보스 결정 수익', () => {
   })
 
   // ARCHITECTURE.md §6.4 #1: 수동 잠금은 클리어가 아니다
+  it('그 주에 리프한 캐릭터의 처치는 잡은 월드로 남긴다', () => {
+    const [first, second] = WEEKLY_KEYS_BY_PRICE
+    const { record } = runSnapshot([
+      {
+        ...makeCharacter('a', [
+          bossEntry(first, IN_WEEK),
+          bossEntry(second, '2026-10-05T12:00:00.000Z')
+        ]),
+        worldName: '루나',
+        previousWorlds: [{ worldName: '챌린저스', until: '2026-10-04T12:00:00.000Z' }]
+      }
+    ])
+    expect(record.bossIncomes?.map((income) => [income.bossKey, income.worldName])).toEqual([
+      [first, '챌린저스'],
+      [second, '루나']
+    ])
+    expect(record.crystalIncome).toBe(priceOf(first) + priceOf(second))
+    expect(record.characterIncomes).toHaveLength(1)
+  })
+
   it('수동 잠금(월초 시각 + #locked)은 결산에서 뺀다', () => {
     const { record } = runSnapshot([
       makeCharacter('a', [bossEntry(BLACK_MAGE_HARD, MANUAL_LOCK, { clearState: 'locked' })])

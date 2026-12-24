@@ -4,9 +4,20 @@ import type {
   DropItem,
   DropRecord,
   LedgerEntry,
+  WeeklyIncomeBossIncome,
+  WeeklyIncomeCharacterIncome,
   WeeklyIncomeRecord
 } from '@shared/types'
-import { crystalWorldKey, summarizeBossIncomes } from '@shared/crystalIncome'
+import {
+  collectWeekClears,
+  crystalWorldKey,
+  scopeCrystalIncomeSummary,
+  summarizeBossIncomes,
+  summarizeCrystalIncome,
+  type CrystalIncomeSummary,
+  type CrystalShareFilter
+} from '@shared/crystalIncome'
+import { stripLockSuffix } from '@shared/bossLock'
 import { calcAccountIncome, crystalLimitGroupLabel, representativeMember } from './crystalOptimizer'
 import { getDropRecordTotal } from './dropAnalytics'
 import { getLedgerNetByRange, getWeekRangeMs } from './incomePage'
@@ -18,6 +29,8 @@ import { getCurrentWeekKey } from './resetTracker'
 // 결정 판매 한도(캐릭터당 12개, 묶음당 90개)는 모든 월드 캐릭터로 먼저 적용하고 그 월드 캐릭터의 몫만 남긴다
 // (scopeCrystalIncomeSummary, 계산 함수의 pool). 2026-11-19 주차부터 90개는 메이플 ID 전체가 나눠 쓰므로 월드만 걸러
 // 다시 계산하면 다른 월드와 나눠 쓰는 몫이 빠진다. 월드 몫을 모두 더하면 전체 보기 합계와 같다.
+// 보스 처치는 캐릭터의 지금 월드가 아니라 잡은 월드(characterWorldAt)로 거른다 — 리프한 주에는 한 캐릭터가 두 월드에 나뉜다.
+// 리프·삭제로 캐릭터가 없어진 월드도 기록이 남아 있으면 `지난 월드`(listPastWorlds)로 고를 수 있다.
 
 // ── 메이플 ID별 보기 ────────────────────────────────────────
 // 보기 값(scope)은 월드 이름이거나 `id:<메이플 ID 묶음>`(toMapleIdScope)이다. ID 보기는 메이플 ID가 둘 이상일 때만
@@ -48,6 +61,30 @@ export function listCharacterWorlds(characters: readonly Character[]): string[] 
     if (world && !worlds.includes(world)) worlds.push(world)
   }
   return worlds
+}
+
+/**
+ * 지금은 캐릭터가 없고 기록에만 남은 월드 (처음 나온 순서) — 리프로 떠난 월드, 지운 캐릭터의 월드.
+ * 기록 당시 월드가 남은 기록만 본다
+ */
+export function listPastWorlds(
+  characters: readonly Character[],
+  records: readonly (readonly { worldName?: string }[])[],
+  history: readonly WeeklyIncomeRecord[]
+): string[] {
+  const current = new Set(listCharacterWorlds(characters))
+  const past = new Set<string>()
+  const add = (item: { worldName?: string }): void => {
+    const world = crystalWorldKey(item.worldName)
+    if (world && !current.has(world)) past.add(world)
+  }
+  for (const character of characters) character.previousWorlds?.forEach(add)
+  for (const items of records) items.forEach(add)
+  for (const record of history) {
+    record.bossIncomes?.forEach(add)
+    record.dropItems?.forEach(add)
+  }
+  return [...past]
 }
 
 /** 메이플 ID 보기 하나 — 메이플 ID는 화면에 쓸 수 없어 대표 캐릭터로 부른다 */
@@ -156,6 +193,54 @@ export function scopeCharacters(characters: Character[], world: string): Charact
   return characters.filter((character) => crystalWorldKey(character.worldName) === world)
 }
 
+/** 이 보기에 드는 결정 몫 — 월드 보기는 잡은 월드로, 메이플 ID 보기는 캐릭터로 고른다 */
+export function crystalShareFilter(characters: Character[], scope: string): CrystalShareFilter {
+  if (scope === ALL_WORLDS) return () => true
+  if (!isMapleIdScope(scope)) return (_characterId, worldName) => worldName === scope
+  const ids = new Set(scopeCharacters(characters, scope).map((character) => character.id))
+  return (characterId) => ids.has(characterId)
+}
+
+/** 모든 캐릭터의 한 주차 처치 중 이 보기에 드는 처치 (collectWeekClears와 같은 형식) */
+export function collectScopedWeekClears(
+  characters: Character[],
+  scope: string,
+  bossMap: Map<string, BossTemplate>,
+  weekKey: string
+): WeeklyIncomeBossIncome[] {
+  const include = crystalShareFilter(characters, scope)
+  return collectWeekClears(characters, bossMap, weekKey, {
+    includeClear: (clear) => include(clear.characterId, crystalWorldKey(clear.worldName))
+  })
+}
+
+/** 모든 캐릭터로 판매 한도를 적용한 한 주차 결정 수익에서 이 보기의 몫만 남긴다 */
+export function summarizeScopedWeek(
+  characters: Character[],
+  scope: string,
+  bossMap: Map<string, BossTemplate>,
+  weekKey: string
+): CrystalIncomeSummary {
+  return scopeCrystalIncomeSummary(
+    summarizeCrystalIncome(collectWeekClears(characters, bossMap, weekKey)),
+    crystalShareFilter(characters, scope)
+  )
+}
+
+/** 처치 기록에 남은 캐릭터의 월드 (캐릭터 id → 가장 늦은 처치의 월드, 월드가 없는 예전 기록은 뺀다) */
+export function latestWorldByCharacter(
+  bossIncomes: readonly WeeklyIncomeBossIncome[] | undefined
+): Map<string, string> {
+  const latest = new Map<string, { worldName: string; time: number }>()
+  for (const { characterId, worldName, clearedAt } of bossIncomes ?? []) {
+    if (!worldName) continue
+    const time = Date.parse(stripLockSuffix(clearedAt ?? '')) || 0
+    const current = latest.get(characterId)
+    if (!current || time > current.time) latest.set(characterId, { worldName, time })
+  }
+  return new Map([...latest].map(([characterId, { worldName }]) => [characterId, worldName]))
+}
+
 /**
  * 캐릭터 기록(드롭·보관함·가계부·사냥)을 한 월드(또는 메이플 ID)로 거른다.
  * 월드·메이플 ID를 모르는 기록은 전체 보기에만 남는다
@@ -174,7 +259,8 @@ export function scopeRecords<T extends { characterId?: string; worldName?: strin
 /**
  * 결산 기록 하나를 한 월드 몫으로 줄인다.
  * - 보스: 처치 기록(bossIncomes)을 거른 뒤 결산과 같은 규칙으로 다시 합산한다. 처치 기록이 없는 예전 결산은
- *   캐릭터별 수익을 더한다 (캐릭터의 월드는 처치 기록의 월드, 없으면 지금 월드)
+ *   캐릭터별 수익을 더한다 (캐릭터의 월드는 처치 기록의 월드, 없으면 지금 월드). 그 주에 리프해 두 월드에서 잡은
+ *   캐릭터는 처치마다 잡은 월드로 나누고, 캐릭터별 수익도 그 월드 몫으로 다시 낸다
  * - 드롭: 결산 묶음을 거른 합계
  * - 가계부: 그 월드 가계부 항목으로 그 주 순수익을 다시 낸다 (결산의 ledgerNet은 모든 월드 합계)
  */
@@ -210,19 +296,13 @@ export function scopeWeeklyRecord(
         world
       : characterWorld(characterId) === world
 
-  const characterIncomes = record.characterIncomes.filter((income) => inScope(income.characterId))
   const bossIncomes = record.bossIncomes?.filter((bossIncome) =>
     isMapleIdScope(world)
       ? inScope(bossIncome.characterId)
       : resolve(bossIncome.characterId, bossIncome.worldName) === world
   )
-  // 판매 한도는 그 주의 모든 처치로 적용하고 이 월드(메이플 ID) 캐릭터의 몫만 합친다. 월드가 없는 예전 처치 기록은
+  // 판매 한도는 그 주의 모든 처치로 적용하고 이 월드(메이플 ID) 몫만 합친다. 월드가 없는 예전 처치 기록은
   // 캐릭터의 지금 월드를 채워 넣어 예전처럼 월드마다 한도를 나눈다
-  const worldCharacterIds = new Set(
-    (record.bossIncomes ?? [])
-      .filter((bossIncome) => inScope(bossIncome.characterId))
-      .map((bossIncome) => bossIncome.characterId)
-  )
   const crystal =
     record.bossIncomes && record.bossIncomes.length > 0
       ? summarizeBossIncomes(
@@ -231,19 +311,27 @@ export function scopeWeeklyRecord(
               ? bossIncome
               : { ...bossIncome, worldName: characterWorld(bossIncome.characterId) }
           ),
-          (characterId) => worldCharacterIds.has(characterId)
+          (characterId, worldName) =>
+            isMapleIdScope(world) ? inScope(characterId) : worldName === world
         )
-      : {
-          totalCrystalIncome: characterIncomes.reduce((sum, i) => sum + i.crystalIncome, 0),
-          totalWeeklyBossIncome: characterIncomes.reduce(
-            (sum, i) => sum + (i.weeklyBossIncome ?? 0),
-            0
-          ),
-          totalMonthlyBossIncome: characterIncomes.reduce(
-            (sum, i) => sum + (i.monthlyBossIncome ?? 0),
-            0
-          )
-        }
+      : null
+  // 그 주에 리프해 두 월드에서 잡은 캐릭터 — 결산의 캐릭터별 수익은 두 월드 합계라 이 월드 몫으로 바꾼다
+  const leapedIds = new Set<string>()
+  if (!isMapleIdScope(world)) {
+    for (const { characterId, worldName } of record.bossIncomes ?? []) {
+      if (worldName && crystalWorldKey(worldName) !== characterWorld(characterId)) {
+        leapedIds.add(characterId)
+      }
+    }
+  }
+  const characterIncomes = record.characterIncomes.flatMap((income) => {
+    if (!leapedIds.has(income.characterId)) return inScope(income.characterId) ? [income] : []
+    return (crystal?.characterIncomes ?? []).filter(
+      (scoped) => scoped.characterId === income.characterId
+    )
+  })
+  const sumIncomes = (pick: (income: WeeklyIncomeCharacterIncome) => number): number =>
+    characterIncomes.reduce((sum, income) => sum + pick(income), 0)
 
   const dropItems = record.dropItems?.filter(
     (dropItem) => scopeKeyOf(resolve, world, dropItem.characterId, dropItem.worldName) === world
@@ -252,9 +340,11 @@ export function scopeWeeklyRecord(
 
   return {
     ...record,
-    crystalIncome: crystal.totalCrystalIncome,
-    weeklyBossIncome: crystal.totalWeeklyBossIncome,
-    monthlyBossIncome: crystal.totalMonthlyBossIncome,
+    crystalIncome: crystal?.totalCrystalIncome ?? sumIncomes((income) => income.crystalIncome),
+    weeklyBossIncome:
+      crystal?.totalWeeklyBossIncome ?? sumIncomes((income) => income.weeklyBossIncome ?? 0),
+    monthlyBossIncome:
+      crystal?.totalMonthlyBossIncome ?? sumIncomes((income) => income.monthlyBossIncome ?? 0),
     ...(bossIncomes && { bossIncomes }),
     characterIncomes,
     ...(dropItems && { dropItems }),
@@ -308,7 +398,8 @@ export function summarizeWeekIncomeByWorld({
       scopeCharacters(characters, world),
       bossMap,
       undefined,
-      characters
+      characters,
+      crystalShareFilter(characters, world)
     ).totalOptimalIncome
     const drop = scopeRecords(records, world, resolve)
       .filter((record) => record.weekKey === weekKey)

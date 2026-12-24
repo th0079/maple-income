@@ -9,7 +9,8 @@ import type {
 import {
   collectWeekClears,
   scopeCrystalIncomeSummary,
-  summarizeCrystalIncome
+  summarizeCrystalIncome,
+  type CrystalShareFilter
 } from '@shared/crystalIncome'
 import { addDaysToDateStr, getWeekKeyFromIso } from '@shared/kstTime'
 import { calcExpectedAccountIncome } from './crystalOptimizer'
@@ -285,6 +286,8 @@ export interface IncomePageSummaryInput {
   characters: Character[]
   /** characters가 일부(월드 보기)일 때 모든 캐릭터 — 결정 판매 한도(메이플 ID당 90개)는 pool로 적용한다 */
   poolCharacters?: Character[]
+  /** 월드 보기에 드는 결정 몫 (useWorldScope의 includeShare, 없으면 characters의 모든 몫) */
+  includeShare?: CrystalShareFilter
   entries: LedgerEntry[]
   currentCrystalIncome: number
   /** 시즌 보스 가격을 반영한 보스 맵 (useBossMap) */
@@ -308,6 +311,7 @@ export function buildIncomePageSummary({
   incomeHistory,
   characters,
   poolCharacters,
+  includeShare,
   entries,
   currentCrystalIncome,
   bossMap
@@ -321,7 +325,12 @@ export function buildIncomePageSummary({
       const item = items.find((dropItem) => dropItem.id === record.dropItemId)
       return sum + getDropRecordTotal(record, item)
     }, 0)
-  const expectedIncome = calcExpectedAccountIncome(characters, bossMap, poolCharacters)
+  const expectedIncome = calcExpectedAccountIncome(
+    characters,
+    bossMap,
+    poolCharacters,
+    includeShare
+  )
   const weekMap = new Map<string, AggregatedWeekRecord>()
   const monthlyBossIncomeByMonth = new Map<string, number>()
 
@@ -349,7 +358,7 @@ export function buildIncomePageSummary({
     collectWeekClears(poolCharacters ?? characters, bossMap, currentWeekKey)
   )
   const currentBossSummary = poolCharacters
-    ? scopeCrystalIncomeSummary(weekBossSummary, (id) => characterIds.has(id))
+    ? scopeCrystalIncomeSummary(weekBossSummary, includeShare ?? ((id) => characterIds.has(id)))
     : weekBossSummary
   if (currentBossSummary.characters.length > 0) {
     const previous = weekMap.get(currentWeekKey) ?? {

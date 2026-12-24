@@ -353,10 +353,12 @@ export default function PotionSession(): React.JSX.Element {
 
   const [newDate, setNewDate] = useState(() => toDateInputValue(new Date().toISOString()))
   const [newCharacterId, setNewCharacterId] = useState('')
+  // 지난 월드를 보는 중이면 그 월드에 캐릭터가 없으므로 모든 캐릭터 중에서 고른다
+  const formCharacters = characters.length > 0 ? characters : allCharacters
   // 고른 캐릭터가 없으면(처음·지운 캐릭터) 대표 캐릭터(목록 맨 위)로 기록한다
-  const selectedCharacterId = characters.some((character) => character.id === newCharacterId)
+  const selectedCharacterId = formCharacters.some((character) => character.id === newCharacterId)
     ? newCharacterId
-    : (characters[0]?.id ?? '')
+    : (formCharacters[0]?.id ?? '')
   const [newMemo, setNewMemo] = useState('')
 
   const durationMinutes =
@@ -855,7 +857,7 @@ export default function PotionSession(): React.JSX.Element {
           <div className="flex flex-col gap-1">
             <span className="text-xs text-gray-500">캐릭터</span>
             <CharacterSelect
-              characters={characters}
+              characters={formCharacters}
               selectedId={selectedCharacterId}
               onChange={setNewCharacterId}
               size="sm"

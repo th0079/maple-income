@@ -13,7 +13,7 @@ function readWorldFilter(): string {
 }
 
 interface WorldFilterState {
-  /** 고른 월드 (ALL_WORLDS = 전체). 지금 캐릭터에 없는 월드면 화면은 전체로 본다 (useWorldScope) */
+  /** 고른 월드 (ALL_WORLDS = 전체). 지금 캐릭터에도 기록에도 없는 월드면 화면은 전체로 본다 (useWorldScope) */
   world: string
   setWorld: (world: string) => void
 }

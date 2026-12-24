@@ -48,7 +48,12 @@ import {
 } from '../utils/questTriggers'
 import { DataNotLoadedError, assertLoaded } from './storeGuards'
 import { reportError, reportPersistError } from '../utils/errorReporting'
-import { isWorldLeapOf, mergePreviousOcids, type LineageFields } from '../utils/characterLineage'
+import {
+  appendPreviousWorld,
+  isWorldLeapOf,
+  mergePreviousOcids,
+  type LineageFields
+} from '../utils/characterLineage'
 import { findRankingIdentity } from '../services/characterHistoryService'
 import { todayKST } from '../utils/kstDate'
 import { findNewPeakCombatPower } from '../utils/peakCombatPower'
@@ -553,13 +558,30 @@ function isSameCharacter(existing: Character, incoming: Omit<Character, 'id' | '
   return !existing.ocid && existing.name === incoming.name
 }
 
-/** ocid가 바뀌면(월드 리프) 이전 ocid를 previousOcids에 남긴다 */
-function withOcid(character: Character, nextOcid: string | null): Character {
+/**
+ * ocid가 바뀌면(월드 리프) 이전 ocid를 previousOcids에, 떠난 월드를 previousWorlds에 남긴다.
+ * ocid를 모르던 예전 기록에 ocid를 채우는 것은 리프가 아니다
+ */
+function withOcid(
+  character: Character,
+  nextOcid: string | null,
+  nextWorldName: string | null,
+  /** 떠난 월드 (월드를 잃은 기록은 랭킹에서 되찾은 월드) */
+  leftWorldName: string | null = character.worldName
+): Character {
   if (!nextOcid || nextOcid === character.ocid) return character
+  const previousWorlds = character.ocid
+    ? appendPreviousWorld(
+        { ...character, worldName: leftWorldName },
+        nextWorldName,
+        getNow().toISOString()
+      )
+    : character.previousWorlds
   return {
     ...character,
     ocid: nextOcid,
-    previousOcids: mergePreviousOcids(nextOcid, character.previousOcids, [character.ocid])
+    previousOcids: mergePreviousOcids(nextOcid, character.previousOcids, [character.ocid]),
+    ...(previousWorlds && { previousWorlds })
   }
 }
 
@@ -694,12 +716,20 @@ async function migrateGuildNames(
   }
 }
 
+/** 리프한 캐릭터의 조회 결과 — 판정에 쓴 이전 월드를 함께 넘긴다 */
+type LeapedLookupResponse = CharacterLookupResponse & { leftWorldName: string | null }
+
 function applyCharacterBasic(
   character: Character,
-  basic: CharacterBasicResponse | CharacterLookupResponse
+  basic: CharacterBasicResponse | CharacterLookupResponse | LeapedLookupResponse
 ): Character {
   return {
-    ...withOcid(character, 'ocid' in basic ? basic.ocid : character.ocid),
+    ...withOcid(
+      character,
+      'ocid' in basic ? basic.ocid : character.ocid,
+      basic.world_name,
+      'leftWorldName' in basic ? basic.leftWorldName : undefined
+    ),
     name: basic.character_name,
     worldName: basic.world_name,
     className: basic.character_class,
@@ -745,7 +775,7 @@ async function fetchLatestCharacterBasic(
  * 캐릭터가 다른 월드로 리프하면 기존 ocid는 빈 응답만 준다 (챌린저스 → 일반, 일반 → 일반 모두).
  * 이름으로 새 ocid를 찾아, 다른 월드의 같은 이름·직업 캐릭터면 리프한 캐릭터로 본다.
  */
-async function findLeapedCharacter(character: Character): Promise<CharacterLookupResponse | null> {
+async function findLeapedCharacter(character: Character): Promise<LeapedLookupResponse | null> {
   try {
     const identity = await resolveLeapIdentity(character)
     if (!identity) return null
@@ -758,7 +788,9 @@ async function findLeapedCharacter(character: Character): Promise<CharacterLooku
       className: lookup.character_class,
       level: lookup.character_level
     }
-    return isWorldLeapOf(identity, incoming) ? lookup : null
+    return isWorldLeapOf(identity, incoming)
+      ? { ...lookup, leftWorldName: identity.worldName }
+      : null
   } catch {
     return null
   }
@@ -879,8 +911,18 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       setCharactersAndPersist(set, get, (list) =>
         list.map((character) => {
           if (character.id !== existing.id) return character
-          const { previousOcids } = withOcid(character, charData.ocid)
-          return { ...character, ...charData, id: character.id, previousOcids }
+          const { previousOcids, previousWorlds } = withOcid(
+            character,
+            charData.ocid,
+            charData.worldName
+          )
+          return {
+            ...character,
+            ...charData,
+            id: character.id,
+            previousOcids,
+            ...(previousWorlds && { previousWorlds })
+          }
         })
       )
       void refreshZeroLooks(set, get, [existing.id])

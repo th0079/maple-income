@@ -65,8 +65,23 @@ describe('챌린저스 월드 리프', () => {
       id: 'zero',
       ocid: 'new-ocid',
       worldName: '오로라',
-      previousOcids: ['old-ocid']
+      previousOcids: ['old-ocid'],
+      previousWorlds: [{ worldName: '챌린저스', until: NOW }]
     })
+  })
+
+  it('ocid가 그대로거나 모르던 ocid를 채울 때는 떠난 월드를 남기지 않는다', async () => {
+    await loadWith([challengersCharacter({ worldName: '오로라' })])
+    stubApi('getCharacterBasic', () => ({ ...leapedLookup, ocid: undefined, world_name: '루나' }))
+    await useCharacterStore.getState().refreshCharacters()
+    expect(stored()).toMatchObject({ ocid: 'old-ocid', worldName: '루나' })
+    expect(stored().previousWorlds).toBeUndefined()
+
+    await loadWith([challengersCharacter({ ocid: null })])
+    stubApi('lookupCharacter', () => leapedLookup)
+    await useCharacterStore.getState().refreshCharacters()
+    expect(stored()).toMatchObject({ ocid: 'new-ocid', worldName: '오로라' })
+    expect(stored().previousWorlds).toBeUndefined()
   })
 
   it('빈 응답에 덮여 이름·월드·직업을 잃은 기록도 이전 ocid의 랭킹에서 되찾아 잇는다', async () => {
@@ -115,7 +130,8 @@ describe('챌린저스 월드 리프', () => {
       worldName: '오로라',
       className: '제로',
       level: 285,
-      previousOcids: ['old-ocid']
+      previousOcids: ['old-ocid'],
+      previousWorlds: [{ worldName: '챌린저스', until: NOW }]
     })
   })
 
@@ -202,7 +218,12 @@ describe('챌린저스 월드 리프', () => {
 
     expect(result.status).toBe('merged')
     expect(useCharacterStore.getState().characters).toHaveLength(1)
-    expect(stored()).toMatchObject({ id: 'zero', ocid: 'new-ocid', previousOcids: ['old-ocid'] })
+    expect(stored()).toMatchObject({
+      id: 'zero',
+      ocid: 'new-ocid',
+      previousOcids: ['old-ocid'],
+      previousWorlds: [{ worldName: '챌린저스', until: NOW }]
+    })
   })
 
   it('리프 전 ocid를 나중에 이어 둘 수 있다 (중복은 무시)', async () => {
